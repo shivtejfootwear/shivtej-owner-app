@@ -111,8 +111,10 @@ fun OrdersScreen(app: App, nav: Nav, mode: String) {
     }
 }
 
+// Replaced by OrderDetail.kt (preview layout). Kept only until the next cleanup.
+@Suppress("unused")
 @Composable
-fun OrderDetailScreen(app: App, nav: Nav, id: String) {
+private fun OrderDetailScreenOld(app: App, nav: Nav, id: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val orders by app.repo.orders.collectAsStateWithLifecycle(emptyList())
