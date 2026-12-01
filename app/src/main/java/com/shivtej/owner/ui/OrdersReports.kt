@@ -136,6 +136,12 @@ fun OrderDetailScreen(app: App, nav: Nav, id: String) {
         Text("Mobile: " + custField(o.customerJson, "mobile", "phone").ifBlank { "-" })
         val addr = custField(o.customerJson, "address", "addr")
         if (addr.isNotBlank()) Text("Address: $addr")
+        val city = custField(o.customerJson, "city")
+        val state = custField(o.customerJson, "state")
+        val pin = custField(o.customerJson, "pincode", "pin")
+        if (city.isNotBlank() || state.isNotBlank() || pin.isNotBlank()) {
+            Text("City: ${city.ifBlank { "-" }} · State: ${state.ifBlank { "-" }} · PIN: ${pin.ifBlank { "-" }}", fontSize = 13.sp)
+        }
 
         SectionTitle("Items")
         if (items.isEmpty()) Text("No item details.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -171,7 +177,9 @@ fun OrderDetailScreen(app: App, nav: Nav, id: String) {
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Text("Ship with Shiprocket", fontWeight = FontWeight.SemiBold)
-        ShipmentSection(app, o.id, o.orderStatus, o.trackingNo) { awb, courierName, pickup ->
+        val choice = try { JSONObject(o.customerJson).optJSONObject("courier_choice") } catch (e: Exception) { null }
+        ShipmentSection(app, o.id, o.orderStatus, o.trackingNo, o.courier,
+            choice?.optString("name").orEmpty(), choice?.optDouble("rate", 0.0) ?: 0.0) { awb, courierName, pickup ->
             if (awb.isNotBlank()) tracking = awb
             if (courierName.isNotBlank()) courier = courierName
             if (pickup) status = "Shipped"

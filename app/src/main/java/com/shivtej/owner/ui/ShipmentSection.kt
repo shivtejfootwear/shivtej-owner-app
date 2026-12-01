@@ -23,7 +23,21 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** One Shiprocket courier with its freight charge and delivery days. */
-data class CourierOption(val id: String, val name: String, val rate: Double, val etd: String)
+data class CourierOption(val id: String, val name: String, val rate: Double, val etd: String, val chosen: Boolean = false)
+
+/** Compares courier names loosely: "India Post-Business Parcel Prepaid_2.0" matches "India Post Business Parcel Prepaid 2.0". */
+private fun sameCourier(a: String, b: String): Boolean {
+    fun n(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    return n(a).isNotBlank() && n(a) == n(b)
+}
+
+/** Opens the share sheet with the tracking text (for WhatsApp or SMS). */
+private fun shareTracking(ctx: Context, awb: String, courier: String) {
+    val text = "Your order from Shivtej Footwear is on the way. Courier: $courier. Tracking number: $awb"
+    val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+    ctx.startActivity(android.content.Intent.createChooser(i, "Send tracking").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+}
 
 // ---------- admin login session (saved encrypted on this phone, same as the AI key) ----------
 
@@ -123,9 +137,13 @@ fun ShipmentSection(
     orderId: String,
     orderStatus: String,
     savedAwb: String,
+    bookedCourier: String,
+    customerCourier: String,
+    customerRate: Double,
     onShipped: (awb: String, courier: String, pickup: Boolean) -> Unit
 ) {
     val ctx = LocalContext.current
+    var confirmOther by remember(orderId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var loggedIn by remember { mutableStateOf(SecretStore.adminSession(ctx).isNotBlank()) }
     var mobile by remember { mutableStateOf("") }
@@ -138,7 +156,35 @@ fun ShipmentSection(
 
     Column(Modifier.fillMaxWidth()) {
         if (savedAwb.isNotBlank()) {
-            Text("Shipment created. AWB: $savedAwb", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            val bookedRate = couriers.firstOrNull { sameCourier(it.name, bookedCourier) }?.rate ?: 0.0
+            val differs = customerCourier.isNotBlank() && !sameCourier(customerCourier, bookedCourier)
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Shipment booked", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("AWB: $savedAwb", fontSize = 14.sp)
+                    Text("Courier booked: ${bookedCourier.ifBlank { "-" }}", fontSize = 13.sp)
+                    if (differs) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFFF1D6)),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text("Different courier from customer's choice", fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                                    color = androidx.compose.ui.graphics.Color(0xFF5C3A00))
+                                Text("Customer chose: $customerCourier ${money(app, customerRate)}", fontSize = 12.sp,
+                                    color = androidx.compose.ui.graphics.Color(0xFF5C3A00))
+                                if (bookedRate > 0) Text("Booked: $bookedCourier ${money(app, bookedRate)}", fontSize = 12.sp,
+                                    color = androidx.compose.ui.graphics.Color(0xFF5C3A00))
+                                if (bookedRate > 0 && customerRate > 0) Text("Extra cost to shop: ${money(app, bookedRate - customerRate)}",
+                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color(0xFF5C3A00))
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = { shareTracking(ctx, savedAwb, bookedCourier) }, modifier = Modifier.padding(top = 6.dp)) {
+                        Text("Send tracking")
+                    }
+                }
+            }
         }
 
         if (!loggedIn) {
@@ -220,14 +266,18 @@ fun ShipmentSection(
                                 for (i in 0 until arr.length()) {
                                     arr.optJSONObject(i)?.let { c ->
                                         list += CourierOption(
-                                            c.optString("courier_id"), c.optString("name"),
-                                            c.optDouble("rate", 0.0), c.optString("etd")
+                                            c.optString("courier_id"),
+                                            c.optString("name").replace("★ ", "").replace(" (customer's choice)", ""),
+                                            c.optDouble("rate", 0.0), c.optString("etd"),
+                                            c.optBoolean("chosen", false)
                                         )
                                     }
                                 }
                             }
                             couriers = list
-                            picked = ""
+                            // The customer's choice is selected by default, so it is not missed.
+                            picked = list.firstOrNull { it.chosen }?.id ?: ""
+                            confirmOther = false
                             if (list.isEmpty()) note = "No courier can deliver to this pincode right now."
                         } catch (e: Exception) {
                             note = shipMsg(e)
@@ -241,12 +291,12 @@ fun ShipmentSection(
 
             couriers.forEach { c ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { picked = c.id }.padding(vertical = 2.dp),
+                    Modifier.fillMaxWidth().clickable { picked = c.id; confirmOther = false }.padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RadioButton(selected = picked == c.id, onClick = { picked = c.id })
+                    RadioButton(selected = picked == c.id, onClick = { picked = c.id; confirmOther = false })
                     Column(Modifier.weight(1f)) {
-                        Text(c.name, fontWeight = FontWeight.SemiBold)
+                        Text(if (c.chosen) "${c.name}  ★ customer's choice" else c.name, fontWeight = FontWeight.SemiBold)
                         val days = if (c.etd.isBlank()) "" else "${c.etd} days · "
                         Text(days + money(app, c.rate), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -254,8 +304,18 @@ fun ShipmentSection(
             }
 
             if (couriers.isNotEmpty()) {
+                val chosenId = couriers.firstOrNull { it.chosen }?.id.orEmpty()
+                val chosenName = couriers.firstOrNull { it.chosen }?.name.orEmpty()
+                val pickedName = couriers.firstOrNull { it.id == picked }?.name.orEmpty()
                 Button(
                     onClick = {
+                        // Booking another courier than the customer chose needs a second tap to confirm.
+                        if (chosenId.isNotBlank() && picked != chosenId && !confirmOther) {
+                            confirmOther = true
+                            note = "Not the customer's choice ($chosenName). Tap Create shipment again to confirm."
+                            return@Button
+                        }
+                        confirmOther = false
                         scope.launch {
                             busy = true
                             note = ""
@@ -277,7 +337,7 @@ fun ShipmentSection(
                     },
                     enabled = !busy && picked.isNotBlank() && savedAwb.isBlank(),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                ) { Text("Create shipment") }
+                ) { Text(if (pickedName.isBlank()) "Create shipment" else "Create shipment with $pickedName") }
             }
 
             TextButton(onClick = {
