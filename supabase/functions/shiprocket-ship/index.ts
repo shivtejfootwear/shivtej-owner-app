@@ -294,7 +294,8 @@ async function createShipment(orderId: string, bearer: string, action: string, c
   await dbPatch(`orders?id=eq.${encodeURIComponent(orderId)}`, {
     tracking_no: awb,
     courier,
-    order_status: pickup ? "Shipped" : o.order_status,
+    // Packed = courier booked and AWB printed (ready for pickup). Shipped comes later from the courier's pickup scan (webhook).
+    order_status: ["Shipped", "Delivered"].includes(o.order_status) ? o.order_status : "Packed",
     updated_at: new Date().toISOString(),
   });
 

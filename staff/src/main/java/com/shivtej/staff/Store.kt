@@ -23,6 +23,10 @@ class Store(ctx: Context) {
     var token: String?
         get() = sp.getString("token", null)
         set(v) = sp.edit().putString("token", v).apply()
+    /** The staff member's mobile (10 digits) given at login: the walkie-talkie identity of this phone. */
+    var mobile: String
+        get() = sp.getString("mobile", "") ?: ""
+        set(v) = sp.edit().putString("mobile", v.filter(Char::isDigit).takeLast(10)).apply()
     var name: String
         get() = sp.getString("name", "") ?: ""
         set(v) = sp.edit().putString("name", v).apply()

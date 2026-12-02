@@ -269,7 +269,8 @@ fun Shell(app: App) {
             DrawerItem("Size requests", Icons.Filled.Notifications, Route.SizeRequests, DrawerRed)
         )),
         DrawerSection("Team", listOf(
-            DrawerItem("Staff", Icons.Filled.Group, Route.Staff, DrawerPurple)
+            DrawerItem("Staff", Icons.Filled.Group, Route.Staff, DrawerPurple),
+            DrawerItem("Staff Talk", Icons.Filled.Mic, Route.StaffTalk, DrawerPurple)
         )),
         DrawerSection("Reports & Settings", listOf(
             DrawerItem("Reports", Icons.Filled.BarChart, Route.Reports, DrawerTeal),
@@ -313,6 +314,7 @@ fun Shell(app: App) {
         Route.BillDesign -> "Bill Design"
         Route.Reports -> "Reports"
         Route.Assistant -> "AI Assistant"
+        Route.StaffTalk -> "Staff Talk"
         Route.Settings -> "Settings"
         Route.ThemeSettings -> "Theme & Wallpaper"
         Route.Tasks -> "Tasks & Reminders"
@@ -414,7 +416,7 @@ fun Shell(app: App) {
                     is Route.Stock -> StockScreen(app, route.tab, route.filter)
                     Route.Pos -> PosScreen(app, nav)
                     is Route.Receipt -> ReceiptScreen(app, nav, route.billId)
-                    is Route.Orders -> OrdersScreen(app, nav, route.mode)
+                    is Route.Orders -> if (route.mode == "all") OnlineOrdersScreen(app, nav) else OrdersScreen(app, nav, route.mode)
                     is Route.OrderDetail -> OrderDetailScreen(app, nav, route.id)
                     Route.Customers -> CustomersScreen(app, nav, fixedKind = "shop")
                     Route.CustomersOnline -> OnlineCustomerNumbersScreen(app, nav)
@@ -434,6 +436,7 @@ fun Shell(app: App) {
                     Route.BillDesign -> BillDesignScreen(app, nav)
                     Route.Reports -> ReportsScreen(app, nav)
                     Route.Assistant -> AssistantScreen(app)
+                    Route.StaffTalk -> StaffTalkScreen(app, nav)
                     Route.Settings -> SettingsScreen(app) { nav.go(it) }
                     Route.ThemeSettings -> ThemeSettingsScreen(app)
                     Route.Tasks -> TasksScreen(app)

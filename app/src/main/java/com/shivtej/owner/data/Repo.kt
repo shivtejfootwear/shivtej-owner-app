@@ -1779,7 +1779,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             val st = ALL_ORDER_STATUSES.firstOrNull { it.equals(o.str("order_status"), true) } ?: "New"
             list.add(OrderE(id, o.jsonText("customer", "{}"), o.jsonText("items", "[]"),
                 o.optDouble("subtotal", 0.0), o.optDouble("shipping", 0.0), o.optDouble("total", 0.0),
-                o.str("payment_status"), st, parseTime(o.str("created_at")), o.str("tracking_no"), o.str("courier"), false))
+                o.str("payment_status"), st, parseTime(o.str("created_at")), o.str("tracking_no"), o.str("courier"), false,
+                o.str("shipment_status"), o.jsonText("shipment_scans", "[]")))
         }
         dao.putOrders(list)
     }

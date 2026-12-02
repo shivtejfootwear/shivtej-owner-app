@@ -267,6 +267,15 @@ class Prefs(ctx: Context) {
         sp.edit().putString("uploaded", o.toString()).apply()
     }
 
+    /** Orders marked as test on this phone. The "Include test orders" switch hides them when it is off. */
+    fun testOrderIds(): Set<String> = sp.getStringSet("test_orders", emptySet())?.toSet() ?: emptySet()
+
+    fun setTestOrder(id: String, on: Boolean) {
+        val s = testOrderIds().toMutableSet()
+        if (on) s.add(id) else s.remove(id)
+        sp.edit().putStringSet("test_orders", s).apply()
+    }
+
     fun resetSyncState() {
         sp.edit().remove("last_log_id").remove("last_sync").remove("uploaded").apply()
     }

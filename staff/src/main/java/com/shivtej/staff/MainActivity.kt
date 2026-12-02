@@ -121,9 +121,17 @@ fun StaffApp() {
         else -> {
             var screen by remember { mutableStateOf("catalog") }
             val logout = { store.logout(closedByOwner = true); token = null }
-            when (screen) {
-                "makebill" -> MakeBillScreen(store, onBack = { screen = "catalog" }, onClosed = logout)
-                else -> CatalogScreen(store, name, onMakeBill = { screen = "makebill" }, onClosed = logout)
+            Box(Modifier.fillMaxSize()) {
+                when (screen) {
+                    "makebill" -> MakeBillScreen(store, onBack = { screen = "catalog" }, onClosed = logout)
+                    "talk" -> TalkScreen(onBack = { screen = "catalog" })
+                    else -> CatalogScreen(store, name, onMakeBill = { screen = "makebill" }, onClosed = logout)
+                }
+                // Staff Talk button: opens the walkie-talkie screen
+                if (screen == "catalog") Button(
+                    onClick = { screen = "talk" },
+                    modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)
+                ) { Text("Talk") }
             }
         }
     }
@@ -221,6 +229,7 @@ private fun LoginScreen(store: Store, onLoggedIn: (String, String) -> Unit) {
                             "WRONG_CODE" -> error = "कोड गलत है। 5 बार गलत होने पर कोड बंद हो जाता है।"
                             "NO_CODE" -> error = "इस नंबर के लिए कोई चालू कोड नहीं है। दुकान मालिक से नया कोड लें।"
                             else -> {
+                                store.mobile = mobile
                                 store.saveHours(r.optJSONObject("hours"))
                                 store.closedNote = false
                                 onLoggedIn(r.getString("token"), r.optString("name"))

@@ -6,8 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shivtej.owner.App
 import com.shivtej.owner.data.*
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -35,9 +36,23 @@ private val PvPurpleSoft = Color(0xFFE8E6FF)
 private val PvBg = Color(0xFFF5F6FA)
 private val PvGrey = Color(0xFF6B7280)
 private val PvInk = Color(0xFF1C1F26)
+private val PvRed = Color(0xFFC62828)
+
+/** The order's journey. Each step is set by the server (booking, courier pickup, delivery), never by hand. */
+private val JOURNEY = listOf("New", "Confirmed", "Packed", "Shipped", "Delivered")
+
+private data class Scan(val date: String, val status: String, val activity: String, val location: String)
+
+private fun parseScans(json: String): List<Scan> = try {
+    val a = JSONArray(json)
+    (0 until a.length()).map { i ->
+        val x = a.getJSONObject(i)
+        Scan(x.optString("date"), x.optString("status"), x.optString("activity"), x.optString("location"))
+    }
+} catch (e: Exception) { emptyList() }
 
 @Composable
-private fun PvCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun PvCard(title: String, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
         shape = RoundedCornerShape(14.dp),
@@ -45,7 +60,10 @@ private fun PvCard(title: String, content: @Composable ColumnScope.() -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Text(title.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PvGrey)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PvGrey, modifier = Modifier.weight(1f))
+                if (trailing != null) trailing()
+            }
             Spacer(Modifier.height(6.dp))
             content()
         }
@@ -61,11 +79,10 @@ fun OrderDetailScreen(app: App, nav: Nav, id: String) {
     val o = orders.firstOrNull { it.id == id }
     if (o == null) { EmptyState("Order not found."); return }
 
-    var status by remember(o.id) { mutableStateOf(o.orderStatus) }
-    var courier by remember(o.id) { mutableStateOf(o.courier) }
-    var tracking by remember(o.id) { mutableStateOf(o.trackingNo) }
-    var shipping by remember(o.id) { mutableStateOf(if (o.shipping == 0.0) "" else o.shipping.toString()) }
+    var askCancel by remember(o.id) { mutableStateOf(false) }
+    var testOn by remember(o.id) { mutableStateOf(app.prefs.testOrderIds().contains(o.id)) }
     val items = remember(o.itemsJson, products) { parseOrderItems(o.itemsJson, products) }
+    val scans = remember(o.shipmentScans) { parseScans(o.shipmentScans) }
     val fmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
 
     val name = custField(o.customerJson, "name").ifBlank { "Customer" }
@@ -75,12 +92,35 @@ fun OrderDetailScreen(app: App, nav: Nav, id: String) {
     val state = custField(o.customerJson, "state")
     val pin = custField(o.customerJson, "pincode", "pin")
     val choice = try { JSONObject(o.customerJson).optJSONObject("courier_choice") } catch (e: Exception) { null }
+    val cancelled = o.orderStatus == "Cancelled"
+    val canCancel = !cancelled && o.orderStatus != "Delivered" && o.orderStatus != "Returned" && o.orderStatus != "Exchanged"
+    // the current city is the place of the newest scan that has one
+    val currentCity = scans.firstOrNull { it.location.isNotBlank() }?.location.orEmpty()
 
     val scheme = MaterialTheme.colorScheme.copy(
         primary = PvPurple, onPrimary = Color.White, secondary = PvPurple,
         secondaryContainer = PvPurpleSoft, onSecondaryContainer = PvPurple,
         outline = Color(0xFFCFD4E0)
     )
+
+    if (askCancel) {
+        AlertDialog(
+            onDismissRequest = { askCancel = false },
+            title = { Text("Cancel this order?") },
+            text = { Text("The items go back to stock. The refund is done by hand in the Razorpay dashboard.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askCancel = false
+                    scope.launch {
+                        app.repo.updateOrder(o.id, "Cancelled", o.trackingNo, o.courier, o.shipping)
+                        toast(ctx, "Order cancelled")
+                    }
+                }) { Text("Yes, cancel", color = PvRed, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { askCancel = false }) { Text("No") } }
+        )
+    }
+
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         Column(Modifier.fillMaxSize().background(PvBg).verticalScroll(rememberScrollState()).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -89,8 +129,10 @@ fun OrderDetailScreen(app: App, nav: Nav, id: String) {
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(fmt.format(Date(o.createdAt)), fontSize = 12.sp, color = PvGrey)
                 }
-                Text(o.orderStatus.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PvPurple,
-                    modifier = Modifier.background(PvPurpleSoft, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
+                Text(o.orderStatus.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    color = if (cancelled) PvRed else PvPurple,
+                    modifier = Modifier.background(if (cancelled) Color(0xFFFDECEA) else PvPurpleSoft, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp))
             }
             Spacer(Modifier.height(12.dp))
 
@@ -136,50 +178,78 @@ fun OrderDetailScreen(app: App, nav: Nav, id: String) {
                 Text("Payment: ${o.paymentStatus.ifBlank { "-" }}", fontSize = 13.sp, color = PvGrey)
             }
 
-            PvCard("Status") {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ORDER_STATUSES.forEach { s ->
-                        FilterChip(selected = status == s, onClick = { status = s }, label = { Text(s) })
+            PvCard("Status", trailing = if (canCancel) ({
+                OutlinedButton(
+                    onClick = { askCancel = true },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(30.dp)
+                ) { Text("Cancel order", fontSize = 11.sp, color = PvRed) }
+            }) else null) {
+                if (cancelled) {
+                    Text("This order is cancelled. Its items are back in stock.", color = PvRed, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                } else {
+                    // one status bar: it moves by itself from the courier's data
+                    val idx = JOURNEY.indexOf(o.orderStatus)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        JOURNEY.forEachIndexed { i, step ->
+                            val done = idx >= i
+                            val now = idx == i
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    Modifier.size(if (now) 26.dp else 22.dp).background(if (done) PvPurple else Color(0xFFE3E6EE), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(if (done) "✓" else "", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Text(step, fontSize = 10.sp, textAlign = TextAlign.Center,
+                                    fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (done) PvInk else PvGrey, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
                     }
+                    Text("Moves by itself: Packed when the courier is booked, Shipped at the courier's pickup, Delivered when delivered.",
+                        fontSize = 11.sp, color = PvGrey, modifier = Modifier.padding(top = 8.dp))
                 }
-                Text("Confirming an order removes its items from stock once. Cancelling a confirmed order puts them back.",
-                    fontSize = 11.sp, color = PvGrey, modifier = Modifier.padding(top = 6.dp))
             }
 
             PvCard("Shipping") {
-                OutlinedTextField(courier, { courier = it }, label = { Text("Courier") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(tracking, { tracking = it }, label = { Text("Tracking number") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                OutlinedTextField(shipping, { shipping = it }, label = { Text("Shipping charge") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                Text("Ship with Shiprocket", fontWeight = FontWeight.Bold)
+                if (o.trackingNo.isNotBlank()) {
+                    Row { Text("Courier", Modifier.weight(1f), color = PvGrey); Text(o.courier.ifBlank { "-" }, fontWeight = FontWeight.SemiBold) }
+                    Row { Text("Tracking no.", Modifier.weight(1f), color = PvGrey); Text(o.trackingNo, fontWeight = FontWeight.SemiBold) }
+                    Row { Text("Courier status", Modifier.weight(1f), color = PvGrey); Text(o.shipmentStatus.ifBlank { "Waiting for pickup" }, fontWeight = FontWeight.SemiBold) }
+                    Row { Text("Current city", Modifier.weight(1f), color = PvGrey); Text(currentCity.ifBlank { "-" }, fontWeight = FontWeight.SemiBold) }
+                    if (scans.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                        Text("Tracking steps", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PvGrey)
+                        scans.take(8).forEach { sc ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Text(sc.status.ifBlank { sc.activity }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                val sub = listOf(sc.location, sc.date.take(16)).filter { it.isNotBlank() }.joinToString(" · ")
+                                if (sub.isNotBlank()) Text(sub, fontSize = 11.sp, color = PvGrey)
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    }
+                }
                 ShipmentSection(app, o.id, o.orderStatus, o.trackingNo, o.courier,
-                    choice?.optString("name").orEmpty(), choice?.optDouble("rate", 0.0) ?: 0.0) { awb, courierName, pickup ->
-                    val newStatus = if (pickup) "Shipped" else status
-                    status = newStatus
-                    if (awb.isNotBlank()) tracking = awb
-                    if (courierName.isNotBlank()) courier = courierName
-                    // Save at once, so the order knows it is booked and the button stops offering a second booking.
+                    choice?.optString("name").orEmpty(), choice?.optDouble("rate", 0.0) ?: 0.0) { awb, courierName, _ ->
+                    // booked: the order is Packed now. Shipped comes later from the courier's pickup scan.
                     scope.launch {
-                        app.repo.updateOrder(o.id, newStatus, awb.ifBlank { tracking }, courierName.ifBlank { courier },
-                            shipping.toDoubleOrNull() ?: 0.0)
+                        app.repo.updateOrder(o.id, "Packed", awb.ifBlank { o.trackingNo }, courierName.ifBlank { o.courier }, o.shipping)
                     }
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
-            Button(
-                onClick = {
-                    scope.launch {
-                        app.repo.updateOrder(o.id, status, tracking.trim(), courier.trim(), shipping.toDoubleOrNull() ?: 0.0)
-                        toast(ctx, "Order updated")
-                        nav.back()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(54.dp)
-            ) { Text("Save order") }
+            PvCard("Test order") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mark as test order (hidden when \"Include test orders\" is off on Online Orders)", fontSize = 12.sp,
+                        color = PvGrey, modifier = Modifier.weight(1f))
+                    Switch(checked = testOn, onCheckedChange = {
+                        testOn = it
+                        app.prefs.setTestOrder(o.id, it)
+                    })
+                }
+            }
             Spacer(Modifier.height(32.dp))
         }
     }

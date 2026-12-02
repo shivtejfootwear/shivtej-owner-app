@@ -49,6 +49,7 @@ sealed interface Route {
     object SizeRequests : Route
     object Reports : Route
     object Assistant : Route
+    object StaffTalk : Route
     object Settings : Route
     // ---- update 2
     object Staff : Route

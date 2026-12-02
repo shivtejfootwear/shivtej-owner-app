@@ -59,6 +59,15 @@ Deno.serve(async (req: Request) => {
 
     const next = mapStatus(status);
     const change: Record<string, unknown> = { shipment_status: status, updated_at: new Date().toISOString() };
+    // the courier's scan history (newest first), kept for the owner app and the website tracking card
+    if (Array.isArray(body?.scans)) {
+      change.shipment_scans = body.scans.slice(0, 40).map((x: any) => ({
+        date: String(x?.date ?? ""),
+        status: String(x?.status ?? x?.["sr-status-label"] ?? ""),
+        activity: String(x?.activity ?? ""),
+        location: String(x?.location ?? ""),
+      }));
+    }
     if (next && o.order_status !== "Cancelled" && (RANK[next] ?? 0) > (RANK[o.order_status] ?? -1)) {
       change.order_status = next;
     }

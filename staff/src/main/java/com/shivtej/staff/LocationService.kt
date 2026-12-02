@@ -61,6 +61,8 @@ class LocationService : Service() {
         store = Store(this)
         fused = LocationServices.getFusedLocationProviderClient(this)
         if (!startInForeground()) { stopSelf(); return }
+        // Staff Talk: this service runs while the staff is logged in, so the walkie-talkie stays connected
+        if (store.mobile.length == 10) Walkie.start(this, "m:" + store.mobile, store.name)
         scope.launch { loop() }
     }
 
@@ -68,6 +70,7 @@ class LocationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        Walkie.stop()
         stopUpdates()
         scope.cancel()
         super.onDestroy()

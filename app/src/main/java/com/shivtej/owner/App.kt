@@ -66,6 +66,8 @@ class App : Application() {
         // product photos are kept on the phone: whenever the product list changes, the missing photos download
         scope.launch { repo.products.collect { com.shivtej.owner.ui.PhotoCache.syncAll(this@App, it) } }
         net = Net(this)
+        // Staff Talk (walkie-talkie): the owner phone listens for staff replies and alerts while the app is open
+        com.shivtej.owner.util.Walkie.start(this, "owner", "Owner")
         cart = com.shivtej.owner.data.CartStore(prefs)
         printer = com.shivtej.owner.util.PrinterManager(this, prefs)
         repo.onChanged = { sync.kick() }

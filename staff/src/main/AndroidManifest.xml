@@ -13,6 +13,8 @@
     <!-- Camera: only for scanning a product barcode in "Make Bill" -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Staff Talk (walkie-talkie): asked when the staff first holds the talk button -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
