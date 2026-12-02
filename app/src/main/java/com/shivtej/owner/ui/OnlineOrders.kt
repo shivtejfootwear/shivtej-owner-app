@@ -104,9 +104,9 @@ fun OnlineOrdersScreen(app: App, nav: Nav) {
     val statusChips = listOf("All") + ORDER_STATUSES
 
     // ---- list below the dashboard
-    val shown = orders.filter { o ->
-        visible(o) &&
-            (statusFilter == "All" || o.orderStatus == statusFilter) &&
+    // the list follows the chosen period too: 7 days shows only the orders of the last 7 days
+    val shown = periodOrders.filter { o ->
+        (statusFilter == "All" || o.orderStatus == statusFilter) &&
             (query.isBlank() || o.id.contains(query, true) || custField(o.customerJson, "name").contains(query, true) ||
                 custField(o.customerJson, "mobile", "phone").contains(query, true))
     }.sortedByDescending { it.createdAt }
@@ -201,11 +201,11 @@ fun OnlineOrdersScreen(app: App, nav: Nav) {
         SearchField(query, { query = it }, "Search order ID, customer, mobile", Modifier.padding(bottom = 6.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("ORDERS", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DbInk, modifier = Modifier.weight(1f))
-            Text("${shown.size} shown", fontSize = 11.sp, color = DbGrey)
+            Text("${shown.size} in this period", fontSize = 11.sp, color = DbGrey)
         }
         if (shown.isEmpty()) EmptyState(
             if (orders.isEmpty()) "No website orders yet. They appear here after the website saves orders to the database."
-            else "No orders match."
+            else "No orders in this period."
         )
         shown.forEach { o ->
             val cancelled = o.orderStatus == "Cancelled"

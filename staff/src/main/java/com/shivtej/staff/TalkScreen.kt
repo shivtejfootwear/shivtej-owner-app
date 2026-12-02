@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private val TkRed = Color(0xFFC62828)
+private val TkRedDark = Color(0xFFA31C1C)
 private val TkPurple = Color(0xFF4A3FC7)
 private val TkBg = Color(0xFFF5F6FA)
 private val TkGrey = Color(0xFF6B7280)
@@ -46,75 +48,73 @@ fun TalkScreen(onBack: () -> Unit) {
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> micOk = granted }
 
     val voices = listOf(
-        Triple(Walkie.VOICE_MY, "My voice", "Your own voice"),
-        Triple(Walkie.VOICE_MALE, "Male", "Deeper man's voice"),
-        Triple(Walkie.VOICE_FEMALE, "Female", "Woman's voice")
+        Triple(Walkie.VOICE_MY, "My voice", ""),
+        Triple(Walkie.VOICE_MALE, "Male", ""),
+        Triple(Walkie.VOICE_FEMALE, "Female", "")
     )
 
-    Column(Modifier.fillMaxSize().background(TkBg).verticalScroll(rememberScrollState()).padding(12.dp)) {
+    Column(Modifier.fillMaxSize().background(TkBg).verticalScroll(rememberScrollState()).padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Back") }
+            TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("← Back", fontSize = 12.sp) }
             Spacer(Modifier.weight(1f))
-            Text(if (online) "Connected" else "Connecting…", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            Text(if (online) "● Connected" else "● Connecting…", fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 color = if (online) Color(0xFF2F7D55) else TkGrey)
         }
-        Text("Staff Talk", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-        Spacer(Modifier.height(10.dp))
+        Text("Staff Talk", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+        Spacer(Modifier.height(8.dp))
 
         if (!micOk) {
-            Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), shape = RoundedCornerShape(14.dp),
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("Talking needs the microphone. Tap below and allow it.", color = TkGrey, fontSize = 13.sp)
-                    Button(onClick = { askMic.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.padding(top = 8.dp)) {
-                        Text("Allow microphone")
+                Column(Modifier.padding(10.dp)) {
+                    Text("Talking needs the microphone.", color = TkGrey, fontSize = 12.sp)
+                    OutlinedButton(onClick = { askMic.launch(Manifest.permission.RECORD_AUDIO) },
+                        modifier = Modifier.padding(top = 6.dp).height(34.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        Text("Allow microphone", fontSize = 12.sp)
                     }
                 }
             }
         }
 
-        Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), shape = RoundedCornerShape(14.dp),
+        Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(Modifier.padding(12.dp)) {
-                Text("VOICE FOR YOUR TALK", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TkGrey)
+            Column(Modifier.padding(10.dp)) {
+                Text("VOICE FOR YOUR TALK", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TkGrey)
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    voices.forEach { (id, label, sub) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                    voices.forEach { (id, label, _) ->
                         val selected = voice == id
-                        Card(
-                            modifier = Modifier.weight(1f).pointerInput(id) {
-                                detectTapGestures(onTap = { Walkie.setVoice(id) })
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = CardDefaults.cardColors(containerColor = if (selected) TkPurple else Color.White)
+                        Box(
+                            Modifier.weight(1f).height(30.dp)
+                                .background(if (selected) TkPurple else Color.White, RoundedCornerShape(15.dp))
+                                .pointerInput(id) { detectTapGestures(onTap = { Walkie.setVoice(id) }) },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(label, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                                    color = if (selected) Color.White else TkPurple)
-                                Text(sub, fontSize = 9.sp, textAlign = TextAlign.Center,
-                                    color = if (selected) Color.White.copy(alpha = 0.9f) else TkGrey)
-                            }
+                            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                color = if (selected) Color.White else TkPurple)
                         }
                     }
                 }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { Walkie.sendAlert(Walkie.OWNER) }, modifier = Modifier.weight(1f)) { Text("Alert owner") }
-            OutlinedButton(onClick = { Walkie.replay() }, modifier = Modifier.weight(1f)) { Text("Replay") }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { Walkie.sendAlert(Walkie.OWNER) }, modifier = Modifier.weight(1f).height(34.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Alert owner", fontSize = 11.sp) }
+            OutlinedButton(onClick = { Walkie.replay() }, modifier = Modifier.weight(1f).height(34.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Replay", fontSize = 11.sp) }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Mute incoming", modifier = Modifier.weight(1f))
-            Switch(checked = muted, onCheckedChange = { Walkie.setMuted(it) })
+            Text("Mute incoming", fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Switch(checked = muted, onCheckedChange = { Walkie.setMuted(it) }, modifier = Modifier.height(24.dp))
         }
-        if (lastText.isNotBlank()) Text("Last: $lastText", fontSize = 12.sp, color = TkGrey)
-        if (heardFrom.isNotBlank()) Text("$heardFrom is talking…", fontSize = 12.sp, color = TkPurple, fontWeight = FontWeight.Bold)
+        if (lastText.isNotBlank()) Text("Last: $lastText", fontSize = 11.sp, color = TkGrey)
+        if (heardFrom.isNotBlank()) Text("$heardFrom is talking…", fontSize = 11.sp, color = TkPurple, fontWeight = FontWeight.Bold)
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Box(
-            Modifier.fillMaxWidth().height(96.dp).background(TkRed, RoundedCornerShape(50))
+            Modifier.fillMaxWidth().height(60.dp)
+                .background(Brush.linearGradient(listOf(TkRed, TkRedDark)), RoundedCornerShape(30.dp))
                 .pointerInput(micOk) {
                     detectTapGestures(onPress = {
                         if (micOk) {
@@ -128,12 +128,12 @@ fun TalkScreen(onBack: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (talking) "TALKING…" else "HOLD TO TALK", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text("To owner", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+                Text(if (talking) "TALKING…" else "HOLD TO TALK", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("To owner · release to stop", color = Color.White.copy(alpha = 0.85f), fontSize = 9.sp)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text("Hold the button and speak. Let go to stop.", fontSize = 11.sp, color = TkGrey,
+        Spacer(Modifier.height(6.dp))
+        Text("Hold the button and speak. Let go to stop.", fontSize = 10.sp, color = TkGrey,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
