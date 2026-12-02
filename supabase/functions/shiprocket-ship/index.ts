@@ -258,6 +258,11 @@ async function createShipment(orderId: string, bearer: string, action: string, c
   }
   if (!READY_STATUSES.includes(o.order_status)) throw new HttpError(400, "NOT_READY");
 
+  // The customer's courier choice is final: if the customer chose one, no other courier can be booked.
+  const customerCourierId = String(o.customer?.courier_choice?.id ?? "").replace(/\D/g, "");
+  if (o.customer?.courier_choice && !customerCourierId) throw new HttpError(400, "NOT_CUSTOMER_COURIER");
+  if (customerCourierId && courierId && courierId !== customerCourierId) throw new HttpError(400, "NOT_CUSTOMER_COURIER");
+
   const payload = buildPayload(o);
   const token = await srLogin();
 
@@ -274,9 +279,10 @@ async function createShipment(orderId: string, bearer: string, action: string, c
     });
   }
 
-  // 2) Assign courier and AWB. If the admin chose a courier, use it; otherwise Shiprocket's recommended one.
+  // 2) Assign courier and AWB. The customer's chosen courier is always used. Without a customer choice, the admin's pick is used, or Shiprocket's recommended one.
+  const finalCourierId = customerCourierId || courierId;
   const assignBody: Record<string, unknown> = { shipment_id: Number(shipmentId) };
-  if (courierId) assignBody.courier_id = Number(courierId);
+  if (finalCourierId) assignBody.courier_id = Number(finalCourierId);
   const assigned = await sr("/courier/assign/awb", token, assignBody);
   const data = assigned?.response?.data ?? {};
   const awb = String(data.awb_code ?? "");

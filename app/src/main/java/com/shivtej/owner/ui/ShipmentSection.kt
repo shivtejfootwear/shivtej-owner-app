@@ -115,6 +115,7 @@ private fun shipMsg(e: Exception): String {
         c.contains("NOT_LOGGED_IN") -> "Please log in again."
         c.contains("NOT_ADMIN") -> "This login is not an admin account."
         c.contains("NOT_READY") -> "Save the order as Confirmed or Packed first, then try again."
+        c.contains("NOT_CUSTOMER_COURIER") -> "The customer chose another courier. Only that courier can be booked."
         c.contains("PAYMENT_NOT_CONFIRMED") -> "Payment is not received yet."
         c.contains("PINCODE_MISSING") -> "The customer's pincode is missing."
         c.contains("ADDRESS_INCOMPLETE") -> "The customer's address is incomplete. Fix it in the website admin."
@@ -163,22 +164,16 @@ fun ShipmentSection(
                     Text("Shipment booked", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Text("AWB: $savedAwb", fontSize = 14.sp)
                     Text("Courier booked: ${bookedCourier.ifBlank { "-" }}", fontSize = 13.sp)
+                    if (customerCourier.isNotBlank()) {
+                        Text("Customer chose: $customerCourier ${money(app, customerRate)}", fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    }
                     if (differs) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFFFF1D6)),
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                        ) {
-                            Column(Modifier.padding(10.dp)) {
-                                Text("Different courier from customer's choice", fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                                    color = androidx.compose.ui.graphics.Color(0xFF5C3A00))
-                                Text("Customer chose: $customerCourier ${money(app, customerRate)}", fontSize = 12.sp,
-                                    color = androidx.compose.ui.graphics.Color(0xFF5C3A00))
-                                if (bookedRate > 0) Text("Booked: $bookedCourier ${money(app, bookedRate)}", fontSize = 12.sp,
-                                    color = androidx.compose.ui.graphics.Color(0xFF5C3A00))
-                                if (bookedRate > 0 && customerRate > 0) Text("Extra cost to shop: ${money(app, bookedRate - customerRate)}",
-                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color(0xFF5C3A00))
-                            }
-                        }
+                        Text("Booked courier is different from the customer's choice. Check in Shiprocket.", fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color(0xFFB45309),
+                            modifier = Modifier.padding(top = 4.dp))
+                        if (bookedRate > 0 && customerRate > 0) Text("Booked: $bookedCourier ${money(app, bookedRate)}", fontSize = 12.sp,
+                            color = androidx.compose.ui.graphics.Color(0xFFB45309))
                     }
                     OutlinedButton(onClick = { shareTracking(ctx, savedAwb, bookedCourier) }, modifier = Modifier.padding(top = 6.dp)) {
                         Text("Send tracking")
@@ -251,6 +246,40 @@ fun ShipmentSection(
                 TextButton(onClick = { otpSent = false; otp = ""; note = "" }) { Text("Change mobile number") }
             }
         } else {
+            if (customerCourier.isNotBlank()) {
+                // The customer chose the courier at checkout: show it, and book only that one.
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Customer's courier (chosen at checkout)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(customerCourier, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        if (customerRate > 0) Text(money(app, customerRate), fontSize = 13.sp)
+                    }
+                }
+                Button(
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            note = ""
+                            try {
+                                val r = withContext(Dispatchers.IO) {
+                                    shipWithLogin(ctx, JSONObject().put("order_id", orderId))
+                                }
+                                val awb = r.optString("awb")
+                                val courier = r.optString("courier")
+                                val pickup = r.optBoolean("pickup", true)
+                                onShipped(awb, courier, pickup)
+                                note = if (pickup) "Shipment created. AWB $awb" else "AWB $awb saved, but the pickup request failed. Schedule the pickup in Shiprocket."
+                                toast(ctx, "Shipment created")
+                            } catch (e: Exception) {
+                                note = shipMsg(e)
+                            }
+                            busy = false
+                        }
+                    },
+                    enabled = !busy && savedAwb.isBlank(),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                ) { Text("Create shipment with $customerCourier") }
+            } else {
             OutlinedButton(
                 onClick = {
                     scope.launch {
@@ -338,6 +367,8 @@ fun ShipmentSection(
                     enabled = !busy && picked.isNotBlank() && savedAwb.isBlank(),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
                 ) { Text(if (pickedName.isBlank()) "Create shipment" else "Create shipment with $pickedName") }
+            }
+
             }
 
             TextButton(onClick = {
