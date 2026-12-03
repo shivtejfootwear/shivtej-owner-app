@@ -245,6 +245,35 @@ async function createShipment(orderId: string, bearer: string, action: string, c
   const o = rows[0];
   if (!o) throw new HttpError(404, "ORDER_NOT_FOUND");
 
+  // Live tracking from Shiprocket (the Refresh tracking button): saves the scans and the status,
+  // and moves the order on when the courier has picked up or delivered. Never moves a Cancelled order.
+  if (action === "track") {
+    const awb = String(o.tracking_no ?? "");
+    if (!awb) throw new HttpError(400, "NOT_SHIPPED");
+    const token = await srLogin();
+    const res = await srGet(`/courier/track/awb/${encodeURIComponent(awb)}`, token);
+    const td = res?.tracking_data ?? {};
+    const track = Array.isArray(td.shipment_track) ? (td.shipment_track[0] ?? {}) : {};
+    const acts: any[] = Array.isArray(td.shipment_track_activities) ? td.shipment_track_activities : [];
+    const scans = acts.slice(0, 40).map((x: any) => ({
+      date: String(x?.date ?? ""),
+      status: String(x?.["sr-status-label"] ?? x?.status ?? ""),
+      activity: String(x?.activity ?? ""),
+      location: String(x?.location ?? ""),
+    }));
+    const statusText = String(track.current_status ?? td.shipment_status ?? "");
+    const s = statusText.toLowerCase();
+    const change: Record<string, unknown> = { shipment_status: statusText, shipment_scans: scans, updated_at: new Date().toISOString() };
+    if (o.order_status !== "Cancelled") {
+      if (s.includes("delivered") && !s.includes("undelivered")) change.order_status = "Delivered";
+      else if ((s.includes("picked") || s.includes("transit") || s.includes("out for delivery")) && ["Confirmed", "Packed"].includes(o.order_status)) {
+        change.order_status = "Shipped";
+      }
+    }
+    await dbPatch(`orders?id=eq.${encodeURIComponent(orderId)}`, change);
+    return { ok: true, status: statusText, scans: scans.length };
+  }
+
   // Courier list for the admin to choose from (nothing is booked).
   if (action === "couriers") {
     if (!READY_STATUSES.includes(o.order_status)) throw new HttpError(400, "NOT_READY");
@@ -330,7 +359,7 @@ Deno.serve(async (req: Request) => {
   }
   const orderId = String(body?.order_id ?? "").trim();
   if (!/^SW[0-9A-Z]{6,40}$/.test(orderId)) return json(400, { error: "BAD_ORDER" });
-  const action = body?.action === "couriers" ? "couriers" : "ship";
+  const action = body?.action === "couriers" ? "couriers" : body?.action === "track" ? "track" : "ship";
   const courierId = String(body?.courier_id ?? "").replace(/\D/g, "");
 
   try {

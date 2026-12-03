@@ -77,6 +77,10 @@ private fun freshToken(ctx: Context): String? {
 }
 
 /** Runs a Shiprocket action with the saved login. If the server rejects the login, it renews once and tries again. */
+/** Asks the server for the live tracking of the order's AWB and saves it (scans, status, city). */
+fun refreshTracking(ctx: Context, orderId: String): JSONObject =
+    shipWithLogin(ctx, JSONObject().put("action", "track").put("order_id", orderId))
+
 private fun shipWithLogin(ctx: Context, body: JSONObject): JSONObject {
     val token = freshToken(ctx) ?: throw ApiError(401, "NOT_LOGGED_IN", "NOT_LOGGED_IN")
     return try {

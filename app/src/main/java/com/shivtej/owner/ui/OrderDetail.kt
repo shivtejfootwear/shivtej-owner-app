@@ -23,7 +23,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shivtej.owner.App
 import com.shivtej.owner.data.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -80,6 +82,8 @@ fun OrderDetailScreen(app: App, nav: Nav, id: String) {
     if (o == null) { EmptyState("Order not found."); return }
 
     var askCancel by remember(o.id) { mutableStateOf(false) }
+    var refreshing by remember(o.id) { mutableStateOf(false) }
+    var refreshNote by remember(o.id) { mutableStateOf("") }
     var testOn by remember(o.id) { mutableStateOf(app.prefs.testOrderIds().contains(o.id)) }
     val items = remember(o.itemsJson, products) { parseOrderItems(o.itemsJson, products) }
     val scans = remember(o.shipmentScans) { parseScans(o.shipmentScans) }
@@ -230,6 +234,25 @@ fun OrderDetailScreen(app: App, nav: Nav, id: String) {
                         }
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     }
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                refreshing = true
+                                refreshNote = ""
+                                try {
+                                    val r = withContext(Dispatchers.IO) { refreshTracking(ctx, o.id) }
+                                    app.sync.syncNow()
+                                    refreshNote = "Updated: " + r.optString("status").ifBlank { "no new scan yet" }
+                                } catch (e: Exception) {
+                                    refreshNote = "Could not refresh tracking. Check internet and try again."
+                                }
+                                refreshing = false
+                            }
+                        },
+                        enabled = !refreshing,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    ) { Text(if (refreshing) "Refreshing..." else "Refresh tracking") }
+                    if (refreshNote.isNotBlank()) Text(refreshNote, fontSize = 12.sp, color = PvGrey, modifier = Modifier.padding(top = 4.dp))
                 }
                 ShipmentSection(app, o.id, o.orderStatus, o.trackingNo, o.courier,
                     choice?.optString("name").orEmpty(), choice?.optDouble("rate", 0.0) ?: 0.0) { awb, courierName, _ ->
