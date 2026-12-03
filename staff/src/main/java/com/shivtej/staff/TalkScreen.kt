@@ -35,6 +35,12 @@ private val TkGrey = Color(0xFF6B7280)
 @Composable
 fun TalkScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
+    // The voice engine also starts here. Before, it started only when the location service was created,
+    // so a phone whose mobile was not saved at that moment stayed on "Connecting..." forever.
+    LaunchedEffect(Unit) {
+        val store = Store(ctx)
+        if (store.token != null && store.mobile.length == 10) Walkie.start(ctx, "m:" + store.mobile, store.name)
+    }
     val talking by Walkie.talkingNow.collectAsStateWithLifecycle(false)
     val heardFrom by Walkie.talkingFrom.collectAsStateWithLifecycle("")
     val lastText by Walkie.lastTalkText.collectAsStateWithLifecycle("")
