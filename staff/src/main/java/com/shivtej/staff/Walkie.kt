@@ -72,6 +72,7 @@ object Walkie {
     private var playerThread: Thread? = null
     @Volatile private var player: AudioTrack? = null
     private var incomingSid = ""
+    private var incomingSeq = -1
     private var incomingBuf = ByteArrayOutputStream()
     private var replayLast = ByteArray(0)
     @Volatile private var lastChunkAt = 0L
@@ -106,6 +107,7 @@ object Walkie {
         if (talkingNow.value || talkJob?.isActive == true || appCtx == null) return
         stopFlag.set(false)
         talkingNow.value = true
+        playQueue.clear()                                  // half duplex: nothing of the old talk plays while this phone talks
         val sid = "${System.currentTimeMillis()}-$me"
         val mode = voice.value
         talkJob = scope.launch {
@@ -155,9 +157,12 @@ object Walkie {
         send(JSONObject().put("kind", "alert").put("from", me).put("name", myName).put("to", to))
     }
 
-    /** Plays the last talk heard on this phone again. */
+    /** Plays the last talk heard on this phone again. Only one copy, and never while this phone talks. */
     fun replay() {
-        if (replayLast.isNotEmpty()) playQueue.offer(replayLast)
+        if (replayLast.isNotEmpty() && !talkingNow.value) {
+            playQueue.clear()
+            playQueue.offer(replayLast)
+        }
     }
 
     fun stop() {
@@ -269,13 +274,21 @@ object Walkie {
     private fun onTalk(m: JSONObject) {
         val sid = m.optString("sid")
         val name = m.optString("name")
+        val end = m.optBoolean("end")
+        val seq = m.optInt("seq", 0)
         if (sid != incomingSid) {
+            // a new talk: keep the previous one for Replay, even if its end message got lost
+            if (incomingBuf.size() > 0) replayLast = incomingBuf.toByteArray()
             incomingSid = sid
             incomingBuf = ByteArrayOutputStream()
+            incomingSeq = -1
+        } else if (!end && seq <= incomingSeq) {
+            return                                           // the same piece came twice: play it only once
         }
+        if (!end) incomingSeq = seq
         lastChunkAt = System.currentTimeMillis()
         talkingFrom.value = name
-        if (m.optBoolean("end")) {
+        if (end) {
             replayLast = incomingBuf.toByteArray()
             incomingBuf = ByteArrayOutputStream()
             incomingSid = ""
@@ -288,7 +301,7 @@ object Walkie {
         if (data.isEmpty()) return
         val pcm = try { Base64.decode(data, Base64.NO_WRAP) } catch (e: Exception) { return }
         incomingBuf.write(pcm)
-        if (!muted.value) {
+        if (!muted.value && !talkingNow.value) {
             while (playQueue.size > 25) playQueue.poll()     // keep the delay short if the phone falls behind
             playQueue.offer(pcm)
         }
