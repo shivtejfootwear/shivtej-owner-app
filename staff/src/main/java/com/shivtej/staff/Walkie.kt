@@ -1,4 +1,4 @@
-package com.shivtej.staff
+package com.shivtej.staff.util
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -64,6 +64,7 @@ object Walkie {
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refNo = AtomicInteger(1)
+    private val connGen = AtomicInteger(0)     // each connection has its own number; old ones are ignored
     private var heartbeat: Job? = null
     private var talkJob: Job? = null
     private val stopFlag = AtomicBoolean(false)
@@ -102,7 +103,7 @@ object Walkie {
 
     /** Hold to talk: starts sending the mic. Caller checks the RECORD_AUDIO permission first. */
     fun startTalk(to: String) {
-        if (talkingNow.value || talkJob != null || appCtx == null) return
+        if (talkingNow.value || talkJob?.isActive == true || appCtx == null) return
         stopFlag.set(false)
         talkingNow.value = true
         val sid = "${System.currentTimeMillis()}-$me"
@@ -161,6 +162,7 @@ object Walkie {
 
     fun stop() {
         me = ""                      // a stopped engine does not reconnect
+        connGen.incrementAndGet()    // the old socket is ignored from now on
         heartbeat?.cancel()
         try { ws?.close(1000, "bye") } catch (_: Exception) { }
         ws = null
@@ -172,11 +174,13 @@ object Walkie {
     private fun topic() = "realtime:$CHANNEL"
 
     private fun connect() {
+        val gen = connGen.incrementAndGet()
         val base = BuildConfig.SUPABASE_URL.replace("https://", "wss://")
         val url = "$base/realtime/v1/websocket?apikey=${BuildConfig.SUPABASE_KEY}&vsn=1.0.0"
         val req = Request.Builder().url(url).build()
         ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (connGen.get() != gen) return
                 connected.value = true
                 val join = JSONObject()
                     .put("topic", topic())
@@ -201,14 +205,17 @@ object Walkie {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (connGen.get() != gen) return
                 onText(text)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (connGen.get() != gen) return
                 dropped()
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (connGen.get() != gen) return
                 dropped()
             }
         })

@@ -301,6 +301,27 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         return changed
     }
 
+    /**
+     * Owner's one-time reset: every size gets qty 0 and its barcodes are removed.
+     * Photos, articles, colours, sizes and prices stay. Returns (sizes changed, products not saved).
+     */
+    suspend fun resetAllStock(products: List<Product>): Pair<Int, Int> {
+        var changed = 0
+        var failed = 0
+        for (p in products) {
+            var n = 0
+            val variants = p.variants.map { v ->
+                v.copy(sizes = v.sizes.map { s ->
+                    if (s.qty == 0 && s.barcode.isBlank() && s.barcodes.isEmpty()) s
+                    else { n++; s.copy(qty = 0, barcode = "", barcodes = emptyList()) }
+                })
+            }
+            if (n == 0) continue
+            try { saveProduct(p.copy(variants = variants), isNew = false); changed += n } catch (e: Exception) { failed++ }
+        }
+        return changed to failed
+    }
+
     suspend fun saveProduct(p0: Product, isNew: Boolean) {
         // all English names are saved in CAPITAL letters (Hindi stays as it is); the Men / Ladies category is not changed
         val p = p0.copy(article = capName(p0.article), brand = capName(p0.brand), productType = capName(p0.productType), category = capName(p0.category),

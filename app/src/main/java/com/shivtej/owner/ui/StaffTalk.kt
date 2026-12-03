@@ -90,17 +90,12 @@ fun StaffTalkScreen(app: App, nav: com.shivtej.owner.ui.Nav) {
     var micOk by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
-    var pendingTo by remember { mutableStateOf<String?>(null) }
-    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        micOk = granted
-        val to = pendingTo
-        pendingTo = null
-        if (granted && to != null) Walkie.startTalk(to)
-    }
+    // after the permission dialog the user holds the button again; nothing starts on its own
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> micOk = granted }
     // hold a button: check the microphone first, then talk to the chosen target
     val press: (String) -> Unit = { to ->
         if (micOk) Walkie.startTalk(to)
-        else { pendingTo = to; askMic.launch(Manifest.permission.RECORD_AUDIO) }
+        else askMic.launch(Manifest.permission.RECORD_AUDIO)
     }
     val release: () -> Unit = { Walkie.stopTalk() }
 

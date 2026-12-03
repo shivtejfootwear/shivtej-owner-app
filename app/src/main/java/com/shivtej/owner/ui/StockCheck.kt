@@ -45,6 +45,10 @@ import com.shivtej.owner.App
 import com.shivtej.owner.data.Product
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
@@ -142,12 +146,78 @@ internal fun ContinuousScanner(height: Dp = 190.dp, onCode: (String) -> Unit) {
 @Composable
 fun StockCheckPage(app: App) {
     var open by remember { mutableStateOf(true) }
+    val products by app.repo.products.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("स्टॉक चेक", fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Text("स्कैनर खुला रहेगा। हर स्कैन पर वाइब्रेशन होगा।", fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
         Button(onClick = { open = true }) { Text("स्टॉक चेक खोलें") }
+        Spacer(Modifier.height(28.dp))
+        ResetAllStockButton(app, products)
     }
     if (open) StockCheckDialog(app) { open = false }
+}
+
+private const val RESET_PIN = "0000"
+
+/** Sets every size quantity to 0 and removes barcodes. Guarded by a PIN and a final confirm. */
+@Composable
+fun ResetAllStockButton(app: App, products: List<com.shivtej.owner.data.Product>) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var askPin by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var pinWrong by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val red = Color(0xFFC62828)
+
+    OutlinedButton(
+        onClick = { pin = ""; pinWrong = false; askPin = true },
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = red),
+        border = BorderStroke(1.5.dp, red)
+    ) { Text(if (busy) "Resetting…" else "Reset all stock to 0", fontWeight = FontWeight.Bold) }
+
+    if (askPin) AlertDialog(
+        onDismissRequest = { askPin = false },
+        title = { Text("Enter PIN") },
+        text = {
+            Column {
+                Text("Enter the PIN to reset all stock to 0.", fontSize = 13.sp)
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) { pin = it; pinWrong = false } },
+                    singleLine = true,
+                    label = { Text("PIN") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    isError = pinWrong,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                )
+                if (pinWrong) Text("Wrong PIN", color = red, fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            if (pin == RESET_PIN) { askPin = false; confirm = true } else pinWrong = true
+        }) { Text("Next") } },
+        dismissButton = { TextButton(onClick = { askPin = false }) { Text("Cancel") } })
+
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Reset all stock to 0?") },
+        text = { Text("Every size quantity becomes 0 and all barcodes are removed. Photos, articles, colours, sizes and prices stay as they are. Share the stock list as a backup first. This cannot be undone.") },
+        confirmButton = { TextButton(onClick = {
+            confirm = false
+            busy = true
+            scope.launch {
+                val (changed, failed) = app.repo.resetAllStock(products)
+                busy = false
+                toast(ctx, "Stock reset done: $changed sizes changed" +
+                    if (failed > 0) ", $failed products not saved" else "")
+            }
+        }) { Text("Yes, reset", color = red) } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 
 @Composable

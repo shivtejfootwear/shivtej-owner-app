@@ -221,7 +221,10 @@ fun OrderDetailScreen(app: App, nav: Nav, id: String) {
                     Row { Text("Courier", Modifier.weight(1f), color = PvGrey); Text(o.courier.ifBlank { "-" }, fontWeight = FontWeight.SemiBold) }
                     Row { Text("Tracking no.", Modifier.weight(1f), color = PvGrey); Text(o.trackingNo, fontWeight = FontWeight.SemiBold) }
                     Row { Text("Courier status", Modifier.weight(1f), color = PvGrey); Text(o.shipmentStatus.ifBlank { "Waiting for pickup" }, fontWeight = FontWeight.SemiBold) }
-                    Row { Text("Current city", Modifier.weight(1f), color = PvGrey); Text(currentCity.ifBlank { "-" }, fontWeight = FontWeight.SemiBold) }
+                    Column(Modifier.fillMaxWidth()) {
+                        Text("Current city", color = PvGrey)
+                        Text(currentCity.ifBlank { "-" }, fontWeight = FontWeight.SemiBold)
+                    }
                     if (scans.isNotEmpty()) {
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
                         Text("Tracking steps", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PvGrey)
