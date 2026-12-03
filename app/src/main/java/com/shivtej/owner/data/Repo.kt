@@ -423,6 +423,19 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         return dao.pieceByBarcode(c) != null || dao.sizesByBarcode(c).isNotEmpty()
     }
 
+    /** The other product that already has this barcode, as a label. Null when the code is free or belongs to this product. */
+    suspend fun otherOwnerOf(code: String, productId: String): String? {
+        val c = code.trim()
+        if (c.isEmpty()) return null
+        val piece = dao.pieceByBarcode(c)
+        val pid = piece?.productId ?: dao.sizesByBarcode(c).firstOrNull()?.productId ?: return null
+        if (pid == productId) return null
+        val p = load(pid)
+        val name = listOf(p?.brand.orEmpty(), p?.article.orEmpty()).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+        val where = if (piece != null) " · ${piece.colour} · Size ${piece.size}" else ""
+        return (name.ifEmpty { "another product" }) + where
+    }
+
     suspend fun lookup(code: String): Hit? {
         val c = code.trim()
         val piece = dao.pieceByBarcode(c)

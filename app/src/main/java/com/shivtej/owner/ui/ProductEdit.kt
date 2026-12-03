@@ -125,6 +125,15 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val draft = remember { ProductDraft(id ?: UUID.randomUUID().toString()) }
+    // a scanned barcode that belongs to another product: shown at once, not added
+    var foreignCode by remember { mutableStateOf<Pair<String, String>?>(null) }
+    foreignCode?.let { (code, owner) ->
+        AlertDialog(
+            onDismissRequest = { foreignCode = null },
+            title = { Text("Barcode already in use") },
+            text = { Text("$code belongs to:\n$owner\n\nIt is not added to this product.") },
+            confirmButton = { TextButton(onClick = { foreignCode = null }) { Text("OK") } })
+    }
     var loaded by remember { mutableStateOf(id == null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -271,11 +280,15 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                         if (code.isEmpty()) return
                         if (size.codes.contains(code)) { Beeps.again(ctx); toast(ctx, "This barcode is already on this size"); keepHere(size); return }
                         if (draft.takenCodes().contains(code)) { Beeps.fail(ctx); toast(ctx, "This barcode is already used on this product"); keepHere(size); return }
-                        size.codes.add(code)
-                        Beeps.ok(ctx)
-                        // every scan adds one piece to this size's quantity by itself
-                        size.qty = ((size.qty.toIntOrNull() ?: 0) + 1).toString()
-                        keepHere(size)
+                        scope.launch {
+                            val other = app.repo.otherOwnerOf(code, draft.id)
+                            if (other != null) { Beeps.fail(ctx); foreignCode = code to other; keepHere(size); return@launch }
+                            size.codes.add(code)
+                            Beeps.ok(ctx)
+                            // every scan adds one piece to this size's quantity by itself
+                            size.qty = ((size.qty.toIntOrNull() ?: 0) + 1).toString()
+                            keepHere(size)
+                        }
                     }
                     v.sizes.forEach { s ->
                         Column(Modifier.padding(top = 6.dp)) {
@@ -395,10 +408,14 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                 c.isEmpty() -> Unit
                 s.codes.contains(c) -> { Beeps.again(ctx); toast(ctx, "This barcode is already on this size") }
                 draft.takenCodes().contains(c) -> { Beeps.fail(ctx); toast(ctx, "This barcode is already used on this product") }
-                else -> {
-                    Beeps.ok(ctx)
-                    s.codes.add(c)
-                    s.qty = ((s.qty.toIntOrNull() ?: 0) + 1).toString()
+                else -> scope.launch {
+                    val other = app.repo.otherOwnerOf(c, draft.id)
+                    if (other != null) { Beeps.fail(ctx); foreignCode = c to other }
+                    else {
+                        Beeps.ok(ctx)
+                        s.codes.add(c)
+                        s.qty = ((s.qty.toIntOrNull() ?: 0) + 1).toString()
+                    }
                 }
             }
             scanTarget = null
