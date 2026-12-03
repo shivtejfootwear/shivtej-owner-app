@@ -1,4 +1,4 @@
-package com.shivtej.staff.util
+package com.shivtej.staff
 
 import android.content.Context
 import android.content.SharedPreferences
