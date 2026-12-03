@@ -374,7 +374,8 @@ private fun Photo(productId: String, src: String?, modifier: Modifier) {
             Icon(Icons.Filled.Image, null, tint = Color(0xFFB0B0B0))
         }
     } else {
-        AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+        // the whole shoe shows (fit), on a white background: nothing is cut off
+        AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.background(Color.White))
     }
 }
 

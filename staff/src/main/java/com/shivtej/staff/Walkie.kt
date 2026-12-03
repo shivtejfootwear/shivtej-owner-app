@@ -56,6 +56,24 @@ object Walkie {
     val voice = MutableStateFlow(VOICE_MY)
     val muted = MutableStateFlow(false)
 
+    /** One received talk, kept for the last-10 list. */
+    class Clip(val id: String, val from: String, val name: String, val time: String, val pcm: ByteArray) {
+        val seconds: Double get() = pcm.size / (RATE * 2.0)
+    }
+    val recent = MutableStateFlow<List<Clip>>(emptyList())
+    /** Playback from the list: clip id ("" = nothing), position in seconds, paused. */
+    data class PlayState(val id: String = "", val pos: Double = 0.0, val paused: Boolean = false)
+    val play = MutableStateFlow(PlayState())
+    /** Staff phones seen in the last minute: identity -> name (the owner phone sees the staff and the staff see each other). */
+    val seen = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val seenAt = HashMap<String, Pair<Long, String>>()
+    private var presenceJob: Job? = null
+    @Volatile private var clipGen = 0
+    @Volatile private var clipOffset = 0
+    @Volatile private var clipPaused = false
+    @Volatile private var clipSeekReq = false
+    @Volatile private var clipCurrent: Clip? = null
+
     @Volatile private var me = ""
     @Volatile private var myName = ""
     @Volatile private var appCtx: Context? = null
@@ -73,6 +91,8 @@ object Walkie {
     @Volatile private var player: AudioTrack? = null
     private var incomingSid = ""
     private var incomingSeq = -1
+    private var lastFrom = ""
+    private var lastName = ""
     private var incomingBuf = ByteArrayOutputStream()
     private var replayLast = ByteArray(0)
     @Volatile private var lastChunkAt = 0L
@@ -90,6 +110,13 @@ object Walkie {
         myName = name
         startPlayer()
         if (ws == null) connect()
+        presenceJob?.cancel()
+        presenceJob = scope.launch {
+            while (true) {
+                if (me.isNotEmpty()) send(JSONObject().put("kind", "here").put("from", me).put("name", myName).put("to", ALL))
+                delay(20_000)
+            }
+        }
     }
 
     fun setVoice(v: String) {
@@ -108,6 +135,7 @@ object Walkie {
         stopFlag.set(false)
         talkingNow.value = true
         playQueue.clear()                                  // half duplex: nothing of the old talk plays while this phone talks
+        stopClip()
         val sid = "${System.currentTimeMillis()}-$me"
         val mode = voice.value
         talkJob = scope.launch {
@@ -167,6 +195,8 @@ object Walkie {
 
     fun stop() {
         me = ""                      // a stopped engine does not reconnect
+        presenceJob?.cancel()
+        stopClip()
         connGen.incrementAndGet()    // the old socket is ignored from now on
         heartbeat?.cancel()
         try { ws?.close(1000, "bye") } catch (_: Exception) { }
@@ -268,6 +298,7 @@ object Walkie {
         when (m.optString("kind")) {
             "alert" -> ringAndBuzz(m.optString("name"))
             "talk" -> onTalk(m)
+            "here" -> onHere(from, m.optString("name"))
         }
     }
 
@@ -278,7 +309,7 @@ object Walkie {
         val seq = m.optInt("seq", 0)
         if (sid != incomingSid) {
             // a new talk: keep the previous one for Replay, even if its end message got lost
-            if (incomingBuf.size() > 0) replayLast = incomingBuf.toByteArray()
+            if (incomingBuf.size() > 0) { replayLast = incomingBuf.toByteArray(); keepClip(lastFrom, lastName, replayLast) }
             incomingSid = sid
             incomingBuf = ByteArrayOutputStream()
             incomingSeq = -1
@@ -288,8 +319,11 @@ object Walkie {
         if (!end) incomingSeq = seq
         lastChunkAt = System.currentTimeMillis()
         talkingFrom.value = name
+        lastFrom = m.optString("from")
+        lastName = name
         if (end) {
             replayLast = incomingBuf.toByteArray()
+            keepClip(lastFrom, name, replayLast)
             incomingBuf = ByteArrayOutputStream()
             incomingSid = ""
             talkingFrom.value = ""
@@ -326,6 +360,96 @@ object Walkie {
             vib?.vibrate(VibrationEffect.createWaveform(pattern, -1))
         } catch (_: Exception) { }
         lastTalkText.value = "Alert from $name"
+    }
+
+    private fun onHere(from: String, name: String) {
+        if (!from.startsWith("m:")) return
+        val now = System.currentTimeMillis()
+        seenAt[from] = now to name
+        seenAt.entries.removeAll { now - it.value.first > 60_000 }
+        seen.value = seenAt.mapValues { it.value.second }
+    }
+
+    private fun keepClip(from: String, name: String, pcm: ByteArray) {
+        if (pcm.isEmpty()) return
+        val t = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+        val c = Clip(System.nanoTime().toString(), from, name, t, pcm)
+        recent.value = (listOf(c) + recent.value).take(10)
+    }
+
+    // ------------------------------------------------------------ list player (play, pause, 5 s back and forward)
+
+    /** Plays one clip from the last-10 list, from a position in seconds. Starts a new player; the old one stops. */
+    fun playClip(c: Clip, fromSec: Double = 0.0) {
+        if (talkingNow.value) return
+        val gen = ++clipGen
+        clipCurrent = c
+        clipPaused = false
+        clipSeekReq = false
+        clipOffset = (fromSec * RATE * 2).toInt().coerceIn(0, c.pcm.size) and 1.inv()
+        play.value = PlayState(c.id, clipOffset / (RATE * 2.0), false)
+        Thread {
+            try {
+                val min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(AudioFormat.Builder()
+                        .setSampleRate(RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                    .setBufferSizeInBytes(maxOf(min, FRAME_BYTES * 4))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+                try {
+                    track.play()
+                    val pcm = c.pcm
+                    while (gen == clipGen) {
+                        if (clipPaused) { Thread.sleep(100); continue }
+                        if (clipSeekReq) {
+                            clipSeekReq = false
+                            track.pause(); track.flush(); track.play()
+                        }
+                        val off = clipOffset
+                        if (off >= pcm.size) break
+                        val n = minOf(FRAME_BYTES / 2, pcm.size - off)
+                        track.write(pcm, off, n)
+                        clipOffset = off + n
+                        if (gen == clipGen) play.value = PlayState(c.id, clipOffset / (RATE * 2.0), false)
+                    }
+                } finally {
+                    try { track.stop() } catch (_: Exception) { }
+                    track.release()
+                }
+            } catch (_: Exception) {
+                // the phone could not start the player: nothing to play
+            } finally {
+                if (gen == clipGen) play.value = PlayState()
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
+    /** Pause or resume the clip that is playing. */
+    fun togglePause() {
+        if (play.value.id.isEmpty()) return
+        clipPaused = !clipPaused
+        play.value = play.value.copy(paused = clipPaused)
+    }
+
+    /** Moves the clip back (negative) or forward (positive) by some seconds. */
+    fun seekClip(deltaSec: Double) {
+        val c = clipCurrent ?: return
+        if (play.value.id.isEmpty()) return
+        clipOffset = (clipOffset + deltaSec * RATE * 2).toInt().coerceIn(0, c.pcm.size) and 1.inv()
+        clipSeekReq = true
+        play.value = play.value.copy(pos = clipOffset / (RATE * 2.0))
+    }
+
+    fun stopClip() {
+        clipGen++
+        clipCurrent = null
+        play.value = PlayState()
     }
 
     // ------------------------------------------------------------ playback
