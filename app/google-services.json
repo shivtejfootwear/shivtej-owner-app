@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "837706630690",
+    "project_id": "shivtej-owner",
+    "storage_bucket": "shivtej-owner.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:837706630690:android:ea508c52e53481b7ac6c7b",
+        "android_client_info": {
+          "package_name": "com.shivtej.owner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjVb2cfXqQJzVixR7grjOYqLu5Uw_7xvQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
