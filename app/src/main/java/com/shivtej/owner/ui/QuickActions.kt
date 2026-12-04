@@ -74,64 +74,63 @@ private fun List<String>.swapAt(i: Int, j: Int): List<String> {
  * Edit the dashboard Quick actions: choose which shortcuts show, their order, and restore the default.
  * Nothing is saved until Done. [onSave] gets the new comma separated list of ids.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Edit the dashboard Quick actions: choose which shortcuts show, their order, add any screen, remove, and restore the default.
+ * Nothing is saved until Done. [onSave] gets the new comma separated list of ids.
+ * "Add shortcut" switches this same dialog to the list of every screen (no second window, so it always opens).
+ */
 @Composable
 fun QuickActionsEditor(initialCsv: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
     var ids by remember { mutableStateOf(quickActionsFrom(initialCsv).map { it.id }) }
     var adding by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Edit Quick actions") },
+        title = { Text(if (adding) "Add shortcut" else "Edit Quick actions") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("On your dashboard, top to bottom. Use the arrows to change the order.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (ids.isEmpty()) Text("No shortcuts yet. Add some from the list below.", fontSize = 13.sp)
-                ids.forEachIndexed { i, id ->
-                    val a = QUICK_CATALOG.firstOrNull { it.id == id } ?: return@forEachIndexed
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(20.dp))
-                        Text(a.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                        IconButton(onClick = { ids = ids.swapAt(i, i - 1) }, enabled = i > 0) {
-                            Icon(Icons.Filled.KeyboardArrowUp, "Move up")
+                if (adding) {
+                    Text("Every screen in the app. Tap Add to put it on the dashboard.", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val left = QUICK_CATALOG.filter { it.id !in ids }
+                    if (left.isEmpty()) Text("All screens are already on the dashboard.", fontSize = 13.sp)
+                    left.forEach { a ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(20.dp))
+                            Text(a.label, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                            TextButton(onClick = { ids = ids + a.id }) { Text("Add") }
                         }
-                        IconButton(onClick = { ids = ids.swapAt(i, i + 1) }, enabled = i < ids.lastIndex) {
-                            Icon(Icons.Filled.KeyboardArrowDown, "Move down")
-                        }
-                        IconButton(onClick = { ids = ids.filter { it != id } }) { Icon(Icons.Filled.Close, "Remove") }
                     }
-                }
-                OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Add, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add shortcut")
-                }
-                TextButton(onClick = { ids = quickActionsFrom(Prefs.DEFAULT_QUICK_ACTIONS).map { it.id } }) {
-                    Text("Restore default arrangement")
+                    TextButton(onClick = { adding = false }, modifier = Modifier.fillMaxWidth()) { Text("Back to shortcuts") }
+                } else {
+                    Text("On your dashboard, top to bottom. Use the arrows to change the order.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (ids.isEmpty()) Text("No shortcuts yet. Tap Add shortcut below.", fontSize = 13.sp)
+                    ids.forEachIndexed { i, id ->
+                        val a = QUICK_CATALOG.firstOrNull { it.id == id } ?: return@forEachIndexed
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(20.dp))
+                            Text(a.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                            IconButton(onClick = { ids = ids.swapAt(i, i - 1) }, enabled = i > 0) {
+                                Icon(Icons.Filled.KeyboardArrowUp, "Move up")
+                            }
+                            IconButton(onClick = { ids = ids.swapAt(i, i + 1) }, enabled = i < ids.lastIndex) {
+                                Icon(Icons.Filled.KeyboardArrowDown, "Move down")
+                            }
+                            IconButton(onClick = { ids = ids.filter { it != id } }) { Icon(Icons.Filled.Close, "Remove") }
+                        }
+                    }
+                    OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Add, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add shortcut")
+                    }
+                    TextButton(onClick = { ids = quickActionsFrom(Prefs.DEFAULT_QUICK_ACTIONS).map { it.id } }) {
+                        Text("Restore default arrangement")
+                    }
                 }
             }
         },
         confirmButton = { TextButton(onClick = { onSave(ids.joinToString(",")) }) { Text("Done") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } }
     )
-    if (adding) {
-        ModalBottomSheet(onDismissRequest = { adding = false }) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                Text("Add shortcut", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("Every screen in the app. Tap Add to put it on the dashboard.", fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                val left = QUICK_CATALOG.filter { it.id !in ids }
-                if (left.isEmpty()) Text("All screens are already on the dashboard.", fontSize = 13.sp)
-                left.forEach { a ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(22.dp))
-                        Text(a.label, modifier = Modifier.weight(1f).padding(start = 10.dp))
-                        TextButton(onClick = { ids = ids + a.id }) { Text("Add") }
-                    }
-                }
-                TextButton(onClick = { adding = false }, modifier = Modifier.align(Alignment.End)) { Text("Done") }
-            }
-        }
-    }
 }
