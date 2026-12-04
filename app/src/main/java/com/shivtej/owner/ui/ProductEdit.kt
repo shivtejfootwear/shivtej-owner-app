@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,7 +68,7 @@ class VariantDraft(colour: String = "", images: List<String> = emptyList(), size
     val sizes = mutableStateListOf<SizeDraft>().apply { addAll(sizes) }
 }
 
-class ProductDraft(val id: String) {
+class ProductDraft(var id: String) {
     var article by mutableStateOf("")
     var name by mutableStateOf("")
     var brand by mutableStateOf("")
@@ -125,6 +126,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val draft = remember { ProductDraft(id ?: UUID.randomUUID().toString()) }
+    val blankId = remember { draft.id }   // the id a NEW item gets; used again when the owner types over a suggested article
     // a scanned barcode that belongs to another product: shown at once, not added
     var foreignCode by remember { mutableStateOf<Pair<String, String>?>(null) }
     foreignCode?.let { (code, owner) ->
@@ -144,6 +146,19 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     var typeList by remember { mutableStateOf<List<String>>(PRODUCT_TYPE_START) }
     val categoryTree = app.repo.categoryTree()   // read again on every change, so a new category shows at once
     var articleList by remember { mutableStateOf<List<String>>(emptyList()) }
+    var savedProducts by remember { mutableStateOf<List<Product>>(emptyList()) }   // article suggestions (with photo)
+    var pickedFrom by remember { mutableStateOf<Product?>(null) }   // a suggestion was tapped: this item is updated, not a new one
+    val saveNow: () -> Unit = {
+        scope.launch {
+            try {
+                app.repo.saveProduct(draft.build(), isNew = id == null && pickedFrom == null)
+                toast(ctx, "Saved")
+                nav.back()
+            } catch (e: IllegalArgumentException) {
+                error = e.message
+            }
+        }
+    }
     var colourList by remember { mutableStateOf<List<String>>(COLOUR_START) }
     var categories by remember { mutableStateOf(categoriesFrom(app.repo.prefs.categoryList)) }
     var reorderingCategories by remember { mutableStateOf(false) }
@@ -159,6 +174,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
         brandList = app.repo.knownBrands()
         typeList = (app.repo.knownProductTypes() + app.repo.categoryTree().map { it.name }).distinctBy { it.lowercase() }
         articleList = app.repo.knownArticles()
+        savedProducts = app.repo.products.first()
         colourList = (COLOUR_START + app.repo.products.first().flatMap { p -> p.variants.map { it.colour.trim() } })
             .map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
     }
@@ -234,7 +250,10 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
         VideoList(draft.videos, onAdd = { pickVideos(-1) }, onReplace = { i -> pickVideos(i) })
 
         SectionTitle("Product details")
-        ArticleField(draft.article, articleList) { draft.article = it }
+        if (id == null) ArticleSuggestField(draft.article, savedProducts, pickedFrom,
+            onTyped = { draft.article = it; pickedFrom = null; draft.id = blankId },
+            onPick = { p -> draft.fill(p); draft.id = p.id; pickedFrom = p })
+        else ArticleField(draft.article, articleList) { draft.article = it }
         BrandField(draft.brand, brandList) { draft.brand = it }
         TypeField(draft.productType, typeList) { draft.productType = it }
         SubCategoryField(draft.productType, draft.subCategory, categoryTree) { draft.subCategory = it }
@@ -358,17 +377,9 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
         Button(
             modifier = Modifier.fillMaxWidth().height(54.dp),
             onClick = {
-                scope.launch {
-                    try {
-                        app.repo.saveProduct(draft.build(), isNew = id == null)
-                        toast(ctx, "Saved")
-                        nav.back()
-                    } catch (e: IllegalArgumentException) {
-                        error = e.message
-                    }
-                }
+                saveNow()
             }
-        ) { Text(if (id == null) "Save item" else "Save changes") }
+        ) { Text(if (id == null && pickedFrom == null) "Save item" else "Save changes") }
 
         if (id != null) {
             Spacer(Modifier.height(8.dp))
@@ -644,5 +655,41 @@ private fun ImageRow(list: SnapshotStateList<String>, onGallery: () -> Unit, onC
         }
         OutlinedButton(onClick = onGallery) { Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(4.dp)); Text("Gallery") }
         OutlinedButton(onClick = onCamera) { Icon(Icons.Filled.PhotoCamera, null); Spacer(Modifier.width(4.dp)); Text("Camera") }
+    }
+}
+
+/** Article field for a NEW item. While typing, saved items with that article show as small suggestions (photo, brand, name, price, stock). Tap one to load its full details: then save updates that item. Without a tap, the save makes a new article. */
+@Composable
+private fun ArticleSuggestField(value: String, saved: List<Product>, picked: Product?,
+    onTyped: (String) -> Unit, onPick: (Product) -> Unit) {
+    val q = value.trim().lowercase()
+    val matches = if (q.isEmpty() || picked != null) emptyList() else
+        (saved.filter { it.article.trim().lowercase().startsWith(q) } +
+            saved.filter { !it.article.trim().lowercase().startsWith(q) && it.article.trim().lowercase().contains(q) })
+            .distinctBy { it.id }.take(5)
+    Column {
+        Field("Article *", value, onChange = onTyped)
+        if (picked != null) Text("Saved article ${picked.article} is loaded. Save changes will update that item.",
+            fontSize = 12.sp, color = Color(0xFF2E7D32), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+        if (matches.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                Column {
+                    matches.forEachIndexed { i, p ->
+                        if (i > 0) HorizontalDivider()
+                        Row(Modifier.fillMaxWidth().clickable { onPick(p) }.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Thumb(p.allImages.firstOrNull(), 40.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(p.article, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("${p.brand.ifBlank { "-" }} · ${p.name}", fontSize = 12.sp, maxLines = 1)
+                                Text("₹${"%.0f".format(p.price)} · ${p.variants.size} colour · ${p.totalStock} pcs",
+                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
