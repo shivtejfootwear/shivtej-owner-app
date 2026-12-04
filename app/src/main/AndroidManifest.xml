@@ -52,9 +52,12 @@
         </activity>
 
         <service
-            android:name=".util.StaffAlertService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:name=".util.FcmService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"
