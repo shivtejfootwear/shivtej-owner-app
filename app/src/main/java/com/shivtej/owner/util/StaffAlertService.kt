@@ -65,6 +65,7 @@ class StaffAlertService : Service() {
                     val code = app.prefs.ownerCode
                     if (code.isBlank()) break
                     runCatching { StaffBillAlert.check(applicationContext, code) }
+                    runCatching { UdhaarReminder.dailyCheck(app) }
                     delay(60_000)
                 }
                 stopSelf()

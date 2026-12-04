@@ -98,6 +98,13 @@ fun DashboardScreen(app: App, nav: Nav) {
         }
     }
     val noBarcodePcs = remember(products) { noBarcodeRows(products).sumOf { it.missing } }
+    // udhaar reminders: customers whose reminder day has come (after a tap the list refreshes)
+    val rctx = LocalContext.current
+    var reminderTick by remember { mutableStateOf(0) }
+    val reminderRows = remember(dues, posCustomers, reminderTick) {
+        com.shivtej.owner.util.UdhaarReminder.dueNow(rctx, dues, posCustomers.associate {
+            com.shivtej.owner.util.BillMath.normMobile(it.mobile) to it.name })
+    }
     var editingQuick by remember { mutableStateOf(false) }
     val productById = products.associateBy { it.id }
     val topToday = remember(todayBills) {
@@ -149,6 +156,32 @@ fun DashboardScreen(app: App, nav: Nav) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { a -> QuickTile(a, nav, Modifier.weight(1f)) }
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+
+        if (reminderRows.isNotEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = cardBorder()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Udhaar reminders (${reminderRows.size})", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Customers who owe money for 30 days or more. Tap WhatsApp: the message is ready, press Send.",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        reminderRows.forEach { r ->
+                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(r.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                                    Text("${r.days} days · ${moneyG(app, r.outstanding)} due", fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { com.shivtej.owner.util.UdhaarReminder.stop(rctx, r); reminderTick++ }) { Text("Stop") }
+                                Button(onClick = {
+                                    if (com.shivtej.owner.util.UdhaarReminder.openWhatsApp(rctx, r)) reminderTick++
+                                    else toast(rctx, "WhatsApp could not open")
+                                }) { Text("WhatsApp") }
+                            }
+                        }
                     }
                 }
             }
