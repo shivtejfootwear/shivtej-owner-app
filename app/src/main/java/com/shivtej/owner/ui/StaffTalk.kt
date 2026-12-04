@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -253,6 +255,25 @@ fun StaffTalkScreen(app: App, nav: com.shivtej.owner.ui.Nav) {
                             Text(c.name.ifBlank { c.from }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TkInk)
                             Text("${c.time} · ${mmss(c.seconds)}", fontSize = 10.sp, color = TkGrey)
                         }
+                        Box(
+                            Modifier.size(34.dp).border(1.dp, TkPurple, CircleShape)
+                                .pointerInput(c.id) {
+                                    detectTapGestures(onTap = {
+                                        Thread {
+                                            val where = com.shivtej.owner.util.TalkSave.save(ctx, c)
+                                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                                android.widget.Toast.makeText(ctx,
+                                                    if (where != null) "Saved: $where" else "Could not save this talk",
+                                                    android.widget.Toast.LENGTH_LONG).show()
+                                            }
+                                        }.start()
+                                    })
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Download, "Download talk", tint = TkPurple, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
                         Box(
                             Modifier.size(34.dp).background(TkPurple, CircleShape)
                                 .pointerInput(c.id, isNow) {

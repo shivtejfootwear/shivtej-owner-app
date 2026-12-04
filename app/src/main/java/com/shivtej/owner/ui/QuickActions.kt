@@ -55,7 +55,10 @@ val QUICK_CATALOG: List<QuickActionDef> = listOf(
     QuickActionDef("size_requests", "Size requests", Icons.Filled.Straighten, Color(0xFF6A1B9A), Route.SizeRequests),
     QuickActionDef("shop_settings", "Shop & Bill Settings", Icons.Filled.Store, Color(0xFF6D4C41), Route.ShopSettings),
     QuickActionDef("bill_design", "Bill Design", Icons.Filled.Brush, Color(0xFF6D4C41), Route.BillDesign),
-    QuickActionDef("settings", "Settings", Icons.Filled.Settings, Color(0xFF455A64), Route.Settings)
+    QuickActionDef("settings", "Settings", Icons.Filled.Settings, Color(0xFF455A64), Route.Settings),
+    QuickActionDef("staff_talk", "Staff Talk", Icons.Filled.Mic, Color(0xFF4A3FC7), Route.StaffTalk),
+    QuickActionDef("dashboard", "Dashboard", Icons.Filled.Dashboard, Color(0xFFC62828), Route.Dashboard),
+    QuickActionDef("sales_trend", "Sales trend", Icons.Filled.TrendingUp, Color(0xFF00838F), Route.SalesTrend)
 )
 
 /** The shortcuts for a saved list of ids, in that order. Unknown and repeated ids are ignored. */
