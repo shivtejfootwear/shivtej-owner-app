@@ -83,6 +83,21 @@ fun DashboardScreen(app: App, nav: Nav) {
     }
     val totalDue = BillMath.round2(dues.sumOf { it.outstanding })
     var quickCsv by remember { mutableStateOf(app.prefs.quickActions) }
+    // staff bills waiting to be made: the number on the Staff Bills shortcut (checked every minute while the dashboard is open)
+    var staffBillCount by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    (com.shivtej.owner.net.Api.rpc("owner_staff_bills_list", org.json.JSONObject().put("p_code", app.prefs.ownerCode))
+                        as? org.json.JSONArray)?.length()
+                }.getOrNull()
+            }
+            if (n != null) staffBillCount = n
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
+    val noBarcodePcs = remember(products) { noBarcodeRows(products).sumOf { it.missing } }
     var editingQuick by remember { mutableStateOf(false) }
     val productById = products.associateBy { it.id }
     val topToday = remember(todayBills) {
@@ -122,7 +137,12 @@ fun DashboardScreen(app: App, nav: Nav) {
             }
         }
         item {
-            val actions = quickActionsFrom(quickCsv).map { QuickAction(it.label, it.icon, it.color, it.route) }
+            val actions = quickActionsFrom(quickCsv).map { d ->
+                QuickAction(d.label, d.icon, d.color, d.route,
+                    badge = if (d.id == "staff_bills") staffBillCount else 0,
+                    note = if (d.id == "orders" && pending > 0) "$pending new orders" else null,
+                    sub = if (d.id == "no_barcode") "$noBarcodePcs pcs" else null)
+            }
             if (actions.isEmpty()) EmptyState("No shortcuts yet. Tap the pencil to add some.")
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 actions.chunked(4).forEach { row ->
@@ -306,7 +326,8 @@ private object BillMathNorm {
     fun mobile(raw: String): String = com.shivtej.owner.util.BillMath.normMobile(raw)
 }
 
-private data class QuickAction(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val color: Color, val route: Route)
+private data class QuickAction(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val color: Color, val route: Route,
+    val badge: Int = 0, val note: String? = null, val sub: String? = null)
 
 @Composable
 private fun QuickTile(a: QuickAction, nav: Nav, modifier: Modifier) {
@@ -314,12 +335,31 @@ private fun QuickTile(a: QuickAction, nav: Nav, modifier: Modifier) {
         onClick = { nav.go(a.route) }, modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = cardBorder()
     ) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(38.dp).background(a.color.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(22.dp))
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            // a green line above the shortcut, e.g. "✔ 2 new orders"
+            a.note?.let {
+                Row(Modifier.fillMaxWidth().background(Color(0xFFE8F5E9)).padding(vertical = 3.dp, horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CheckCircle, null, tint = Color(0xFF2E7D32), modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(it, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32), maxLines = 1, softWrap = false)
+                }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(a.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(38.dp).background(a.color.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(22.dp))
+                    // red number on the icon: how many are waiting (hidden when 0)
+                    if (a.badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp)
+                        .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+                        .background(Color(0xFFC62828), RoundedCornerShape(10.dp)).padding(horizontal = 5.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text("${a.badge}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(a.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+                a.sub?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF6C00)) }
+            }
         }
     }
 }

@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Task reminders: asked at runtime on Android 13 and newer -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Staff bill alerts: a small background watcher keeps them instant (see StaffAlertService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Bluetooth receipt printer (ATPOS AT-301 and other 80mm ESC/POS printers) -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -47,6 +50,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".util.StaffAlertService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

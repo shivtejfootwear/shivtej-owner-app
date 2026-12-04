@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as App
+        com.shivtej.owner.util.StaffAlertService.start(this)
 
         App.dbRefusal?.let { msg ->
             // nothing is opened, changed or deleted: the data stays on the phone as it is
@@ -143,7 +144,7 @@ fun SetupScreen(app: App, onDone: (String) -> Unit) {
                     busy = false
                     val e = r.exceptionOrNull()
                     when {
-                        e == null -> { app.prefs.ownerCode = code.trim(); app.sync.kick(); onDone(code.trim()) }
+                        e == null -> { app.prefs.ownerCode = code.trim(); com.shivtej.owner.util.StaffAlertService.start(app); app.sync.kick(); onDone(code.trim()) }
                         e is ApiError && e.isAuth -> error = "Wrong owner code."
                         e is ApiError && e.code == "PGRST202" -> error = "Supabase setup SQL has not been run yet."
                         e is ApiError -> error = e.message

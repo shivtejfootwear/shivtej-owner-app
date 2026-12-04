@@ -142,7 +142,7 @@ object Walkie {
             var rec: AudioRecord? = null
             try {
                 val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-                rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE, AudioFormat.CHANNEL_IN_MONO,
+                rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(min, FRAME_BYTES * 2))
                 val shifter = if (mode == VOICE_MY) null else PitchShifter(factorOf(mode))
                 rec.startRecording()
@@ -487,8 +487,8 @@ object Walkie {
     }
 
     private fun factorOf(mode: String): Double = when (mode) {
-        VOICE_FEMALE -> 1.28
-        VOICE_MALE -> 0.88
+        VOICE_FEMALE -> 1.15
+        VOICE_MALE -> 0.90
         else -> 1.0
     }
 }
@@ -498,8 +498,8 @@ object Walkie {
  * factor > 1 = higher voice, factor < 1 = deeper voice.
  */
 class PitchShifter(private val factor: Double) {
-    private val size = 4096
-    private val span = 1024
+    private val size = 8192
+    private val span = 1536
     private val buf = FloatArray(size)
     private var w = 0
     private var phase = 0.0
@@ -509,8 +509,9 @@ class PitchShifter(private val factor: Double) {
         val p2 = (phase + 0.5) % 1.0
         val i1 = ((w - (span * phase).toInt()) % size + size) % size
         val i2 = ((w - (span * p2).toInt()) % size + size) % size
-        val g1 = 1f - kotlin.math.abs(2f * phase.toFloat() - 1f)
-        val g2 = 1f - kotlin.math.abs(2f * p2.toFloat() - 1f)
+        // Hann crossfade (the two gains add up to 1): smoother than the old triangle, less warble
+        val g1 = (0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * phase)).toFloat()
+        val g2 = (0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * p2)).toFloat()
         val out = buf[i1] * g1 + buf[i2] * g2
         phase = ((phase + (1.0 - factor) / span) % 1.0 + 1.0) % 1.0
         w = (w + 1) % size

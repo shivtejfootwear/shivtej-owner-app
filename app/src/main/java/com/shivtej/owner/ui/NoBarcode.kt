@@ -18,7 +18,7 @@ import com.shivtej.owner.data.titleOf
 import kotlinx.coroutines.launch
 
 /** One size that still has pieces without a barcode. */
-private data class NoBcRow(
+internal data class NoBcRow(
     val pid: String, val title: String, val article: String, val colour: String, val size: String,
     val total: Int, val barcoded: Int, val photo: String?
 ) {
@@ -29,7 +29,7 @@ private data class NoBcRow(
 private data class NoBcTarget(val pid: String, val colour: String, val size: String, val label: String)
 
 /** Every size where the stock is more than the barcoded pieces: those pieces have no barcode yet. */
-private fun noBarcodeRows(products: List<Product>): List<NoBcRow> {
+internal fun noBarcodeRows(products: List<Product>): List<NoBcRow> {
     val out = ArrayList<NoBcRow>()
     products.forEach { p ->
         val title = titleOf(p.brand, p.article, p.name)

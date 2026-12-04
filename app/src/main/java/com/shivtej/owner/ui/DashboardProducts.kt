@@ -58,14 +58,17 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
         val q = query.trim().lowercase()
         val matches = q.isEmpty() || listOf(p.name, p.article, p.brand, p.category).any { it.lowercase().contains(q) } ||
             p.variants.any { v -> v.colour.lowercase().contains(q) || v.sizes.any { s -> (s.barcodes + s.barcode).any { it.lowercase().contains(q) } } }
+        // the size chip (if chosen) decides which stock counts: that size's pieces, otherwise the whole product
+        val sizeQty = if (sizeFilter == "all") null else sizeQtyOf(p, sizeFilter)
+        val stockNow = sizeQty ?: p.totalStock
         val ok = when (filter) {
-            "active" -> p.active
-            "inactive" -> !p.active
-            "low" -> p.variants.any { v -> v.sizes.any { it.qty in 1..low } }
-            "out" -> p.totalStock <= 0 || p.variants.any { v -> v.sizes.any { it.qty <= 0 } }
-            else -> true
+            "active" -> p.active && stockNow > 0          // switched on AND has stock to sell
+            "inactive" -> !p.active                        // switched off, any stock
+            "low" -> if (sizeQty != null) sizeQty in 1..low else p.variants.any { v -> v.sizes.any { it.qty in 1..low } }
+            "out" -> stockNow <= 0                         // no stock (that size, or the whole product)
+            else -> sizeFilter == "all" || stockNow > 0    // All: with a size chosen, only the sizes in stock
         }
-        val sizeOk = sizeFilter == "all" || p.variants.any { v -> v.sizes.any { it.size == sizeFilter } }
+        val sizeOk = sizeFilter == "all" || sizeQty != null   // the product must have that size at all
         matches && ok && sizeOk
     }
 
@@ -86,6 +89,9 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
                     .forEach { (k, l) -> Chip(l, filter == k) { filter = k } }
             }
             SizeFilterRow(allSizes, sizeFilter) { sizeFilter = it }
+            val hidden = products.size - shown.size
+            if (hidden > 0 && (filter != "all" || sizeFilter != "all")) Text("$hidden products hidden by this filter", fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
             if (shown.isEmpty()) EmptyState(if (products.isEmpty()) "No products yet. Tap + to add your first item." else "No products match.")
             LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
                 items(shown, key = { it.id }) { p ->
@@ -102,6 +108,7 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
                             Text("${money(app, p.price)}  (MRP ${money(app, p.mrp)})", fontSize = 13.sp)
                             Text("${p.variants.size} colour(s)" + if (!p.active) " · INACTIVE" else "", fontSize = 12.sp,
                                 color = if (p.active) MaterialTheme.colorScheme.onSurfaceVariant else RedOut)
+                            if (sizeFilter != "all") Text("Size $sizeFilter: ${sizeQtyOf(p, sizeFilter) ?: 0} pcs", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         StockBadge(p.totalStock, low)
                     }
@@ -115,4 +122,10 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
         ) { Icon(Icons.Filled.Add, "Add item") }
     }
     if (showCategories) CategoryDialog(app, products) { showCategories = false }
+}
+
+/** Pieces in stock of one size (all colours), or null when the product has no such size. */
+private fun sizeQtyOf(p: com.shivtej.owner.data.Product, size: String): Int? {
+    val rows = p.variants.flatMap { it.sizes }.filter { it.size == size }
+    return if (rows.isEmpty()) null else rows.sumOf { it.qty }
 }

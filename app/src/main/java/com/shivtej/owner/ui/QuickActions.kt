@@ -42,7 +42,20 @@ val QUICK_CATALOG: List<QuickActionDef> = listOf(
     QuickActionDef("stock_check", "Stock check", Icons.Filled.QrCodeScanner, Color(0xFF2E7D32), Route.StockCheck),
     QuickActionDef("no_barcode", "No barcode pieces", Icons.Filled.LabelOff, Color(0xFFEF6C00), Route.NoBarcode),
     QuickActionDef("returns", "Returns (वापसी)", Icons.Filled.Undo, Color(0xFFC62828), Route.Returns),
-    QuickActionDef("item_history", "Item History", ItemHistoryIcon, Color(0xFF3949AB), Route.ItemHistory)
+    QuickActionDef("item_history", "Item History", ItemHistoryIcon, Color(0xFF3949AB), Route.ItemHistory),
+    // ---- screens from the side menu and the rest of the app (any of them can be added)
+    QuickActionDef("pos", "POS Billing", Icons.Filled.PointOfSale, BrandRed, Route.Pos),
+    QuickActionDef("shipping", "Shipping", Icons.Filled.LocalShipping, Color(0xFFC62828), Route.Orders("shipping")),
+    QuickActionDef("products", "Products", Icons.Filled.Inventory2, Color(0xFFEF6C00), Route.Products()),
+    QuickActionDef("add_item", "Add Item", Icons.Filled.AddCircle, Color(0xFF2E7D32), Route.ProductEdit(null)),
+    QuickActionDef("supplier_orders", "Supplier order list", Icons.Filled.Storefront, Color(0xFF5D4037), Route.SupplierOrders),
+    QuickActionDef("online_customers", "Online customers", Icons.Filled.Language, Color(0xFF00838F), Route.CustomersOnline),
+    QuickActionDef("customer_numbers", "Customer numbers", Icons.Filled.ContactPhone, Color(0xFF1565C0), Route.CustomerNumbers),
+    QuickActionDef("change_log", "Change log", Icons.Filled.History, Color(0xFF455A64), Route.ChangeLog),
+    QuickActionDef("size_requests", "Size requests", Icons.Filled.Straighten, Color(0xFF6A1B9A), Route.SizeRequests),
+    QuickActionDef("shop_settings", "Shop & Bill Settings", Icons.Filled.Store, Color(0xFF6D4C41), Route.ShopSettings),
+    QuickActionDef("bill_design", "Bill Design", Icons.Filled.Brush, Color(0xFF6D4C41), Route.BillDesign),
+    QuickActionDef("settings", "Settings", Icons.Filled.Settings, Color(0xFF455A64), Route.Settings)
 )
 
 /** The shortcuts for a saved list of ids, in that order. Unknown and repeated ids are ignored. */
@@ -61,9 +74,11 @@ private fun List<String>.swapAt(i: Int, j: Int): List<String> {
  * Edit the dashboard Quick actions: choose which shortcuts show, their order, and restore the default.
  * Nothing is saved until Done. [onSave] gets the new comma separated list of ids.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickActionsEditor(initialCsv: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
     var ids by remember { mutableStateOf(quickActionsFrom(initialCsv).map { it.id }) }
+    var adding by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text("Edit Quick actions") },
@@ -86,13 +101,10 @@ fun QuickActionsEditor(initialCsv: String, onSave: (String) -> Unit, onCancel: (
                         IconButton(onClick = { ids = ids.filter { it != id } }) { Icon(Icons.Filled.Close, "Remove") }
                     }
                 }
-                Text("Available shortcuts", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                QUICK_CATALOG.filter { it.id !in ids }.forEach { a ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(20.dp))
-                        Text(a.label, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                        TextButton(onClick = { ids = ids + a.id }) { Text("Add") }
-                    }
+                OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add shortcut")
                 }
                 TextButton(onClick = { ids = quickActionsFrom(Prefs.DEFAULT_QUICK_ACTIONS).map { it.id } }) {
                     Text("Restore default arrangement")
@@ -102,4 +114,24 @@ fun QuickActionsEditor(initialCsv: String, onSave: (String) -> Unit, onCancel: (
         confirmButton = { TextButton(onClick = { onSave(ids.joinToString(",")) }) { Text("Done") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } }
     )
+    if (adding) {
+        ModalBottomSheet(onDismissRequest = { adding = false }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                Text("Add shortcut", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Every screen in the app. Tap Add to put it on the dashboard.", fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                val left = QUICK_CATALOG.filter { it.id !in ids }
+                if (left.isEmpty()) Text("All screens are already on the dashboard.", fontSize = 13.sp)
+                left.forEach { a ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(22.dp))
+                        Text(a.label, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                        TextButton(onClick = { ids = ids + a.id }) { Text("Add") }
+                    }
+                }
+                TextButton(onClick = { adding = false }, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+            }
+        }
+    }
 }
