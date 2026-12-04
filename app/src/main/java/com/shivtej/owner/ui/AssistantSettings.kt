@@ -166,6 +166,7 @@ fun SettingsScreen(app: App, onOpen: (Route) -> Unit = {}) {
     val failed by app.repo.failedOps.collectAsStateWithLifecycle(0)
     val failedList by app.repo.failedOpList.collectAsStateWithLifecycle(emptyList())
     val st by app.sync.state.collectAsStateWithLifecycle()
+    val products by app.repo.products.collectAsStateWithLifecycle(emptyList())
 
     var name by remember { mutableStateOf(prefs.storeName) }
     var address by remember { mutableStateOf(prefs.storeAddress) }
@@ -334,6 +335,10 @@ fun SettingsScreen(app: App, onOpen: (Route) -> Unit = {}) {
         OutlinedButton(onClick = { confirmClear = true }) { Text("Clear temporary cache") }
         Text("Deletes only temporary camera photos. Products, photos, stock, bills, returns, purchases, customers and unsynced changes are NOT touched.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SectionTitle("Stock reset")
+        Text("Sets every size quantity to 0 and removes all barcodes. PIN needed. Keep a stock backup first.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ResetAllStockButton(app, products)
         Spacer(Modifier.height(32.dp))
     }
 

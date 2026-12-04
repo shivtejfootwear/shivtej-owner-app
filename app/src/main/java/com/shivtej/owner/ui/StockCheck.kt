@@ -146,13 +146,10 @@ internal fun ContinuousScanner(height: Dp = 190.dp, onCode: (String) -> Unit) {
 @Composable
 fun StockCheckPage(app: App) {
     var open by remember { mutableStateOf(true) }
-    val products by app.repo.products.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("स्टॉक चेक", fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Text("स्कैनर खुला रहेगा। हर स्कैन पर वाइब्रेशन होगा।", fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
         Button(onClick = { open = true }) { Text("स्टॉक चेक खोलें") }
-        Spacer(Modifier.height(28.dp))
-        ResetAllStockButton(app, products)
     }
     if (open) StockCheckDialog(app) { open = false }
 }
