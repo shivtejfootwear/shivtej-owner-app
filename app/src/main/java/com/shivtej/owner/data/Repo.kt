@@ -77,8 +77,12 @@ data class CartLine(
     val qty: Int,
     val price: Double,                 // SELLING RATE (the owner can change it while billing)
     val maxQty: Int,
-    val mrp: Double = 0.0              // printed MRP (0 = unknown -> the rate is used)
+    val mrp: Double = 0.0,             // printed MRP (0 = unknown -> the rate is used)
+    val image: String = ""             // first product photo name (empty = no photo)
 ) { val total: Double get() = price * qty }
+
+/** The first photo of a product as saved in the database (empty when it has none). */
+fun firstImage(p: ProductE?): String = p?.let { runCatching { JSONArray(it.images).optString(0) }.getOrNull() }.orEmpty()
 
 data class BillItem(
     val productId: String, val article: String, val name: String, val colour: String,
@@ -828,7 +832,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             val maxQ = dao.qtyOf(pid, colour, size) ?: 0
             out.add(CartLine(pid, o.str("article").ifBlank { prod?.article ?: "" },
                 o.str("name").ifBlank { prod?.name ?: "" }, colour, size, keepCodes.joinToString(","),
-                qty, maxOf(mrp, price), maxQ, mrp))
+                qty, maxOf(mrp, price), maxQ, mrp, firstImage(prod)))
         }
         return PendingLines(out, sold)
     }
@@ -864,7 +868,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     suspend fun cartLinesFromBill(bill: BillE): List<CartLine> = parseBillItems(bill.itemsJson).map { l ->
         val now = dao.qtyOf(l.productId, l.colour, l.size)
         val maxQ = if (now == null) l.qty else now + l.qty      // product gone -> can keep but not increase
-        CartLine(l.productId, l.article, l.name, l.colour, l.size, l.barcode, l.qty, l.price, maxQ, l.mrp)
+        CartLine(l.productId, l.article, l.name, l.colour, l.size, l.barcode, l.qty, l.price, maxQ, l.mrp,
+            firstImage(dao.product(l.productId)))
     }
 
     /**

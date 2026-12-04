@@ -132,7 +132,7 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
                     if (same + 1 > h.size.qty) { Beeps.fail(ctx); toast(ctx, "Only ${h.size.qty} in stock") }
                     else {
                         lines.add(CartLine(h.product.id, h.product.article, h.product.name, h.colour, h.size.size,
-                            c, 1, maxOf(h.product.mrp, h.product.price), h.size.qty, h.product.mrp))
+                            c, 1, maxOf(h.product.mrp, h.product.price), h.size.qty, h.product.mrp, h.product.allImages.firstOrNull() ?: ""))
                         Beeps.ok(ctx)
                     }
                 }

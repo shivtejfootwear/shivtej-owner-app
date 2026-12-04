@@ -121,7 +121,7 @@ fun PosScreen(app: App, nav: Nav) {
                 cart.lines.any { line -> c in line.barcode.split(",") } -> { Beeps.again(ctx); toast(ctx, "This piece is already in the bill") }
                 else -> {
                     val err = cart.add(CartLine(h.product.id, h.product.article, h.product.name, h.colour, h.size.size,
-                        c, 1, maxOf(h.product.mrp, h.product.price), h.size.qty, h.product.mrp))
+                        c, 1, maxOf(h.product.mrp, h.product.price), h.size.qty, h.product.mrp, h.product.allImages.firstOrNull() ?: ""))
                     if (err != null) { Beeps.fail(ctx); toast(ctx, err) } else { Beeps.ok(ctx); toast(ctx, "Added: ${h.product.article} ${h.size.size}") }
                 }
             }
@@ -444,7 +444,7 @@ fun PosScreen(app: App, nav: Nav) {
                     } catch (e: Exception) { toast(ctx, e.message ?: "Failed") }
                 }
             } else {
-                val err = cart.add(CartLine(p.id, p.article, p.name, colour, size.size, size.barcode, qty, maxOf(p.mrp, p.price), size.qty, p.mrp))
+                val err = cart.add(CartLine(p.id, p.article, p.name, colour, size.size, size.barcode, qty, maxOf(p.mrp, p.price), size.qty, p.mrp, p.allImages.firstOrNull() ?: ""))
                 if (err != null) toast(ctx, err) else { picker = null; query = "" }
             }
         }
@@ -488,22 +488,27 @@ private fun CartLineCard(app: App, i: Int, l: CartLine, onRateDone: () -> Unit) 
     val discount = BillMath.lineDiscount(l.mrp, l.price, l.qty)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // small product photo on the left (about 1/4 of the card), details on the right
+            Row(verticalAlignment = Alignment.Top) {
+                Thumb(l.image.ifBlank { null }, 56.dp)
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(l.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text("${l.article} · ${l.colour} / Size ${l.size}", fontSize = 12.sp)
                     Text("Barcode ${l.barcode.ifBlank { "-" }} · in stock ${l.maxQty}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = { cart.remove(i) }) { Icon(Icons.Filled.Delete, "Remove") }
+                IconButton(onClick = { cart.remove(i) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Delete, "Remove") }
             }
             // one barcode = one piece: no quantity buttons (scan the next piece to add it)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("MRP ${moneyG(app, mrp)}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("MRP ${moneyG(app, mrp)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Amount ${moneyG(app, BillMath.round2(l.price * l.qty))}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     if (l.qty > 1) Text("Qty ${l.qty}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (discount > 0.0) Text("Discount ${moneyG(app, discount)}", fontSize = 12.sp, color = GreenOk)
                 }
                 Spacer(Modifier.width(8.dp))
-                // the selling rate: a bigger, bold box so it is easy to see and tap (the owner sets it here)
+                // the selling rate: a bold box so it is easy to see and tap (the owner sets it here)
                 OutlinedTextField(
                     value = rateText,
                     onValueChange = { v ->
@@ -512,19 +517,14 @@ private fun CartLineCard(app: App, i: Int, l: CartLine, onRateDone: () -> Unit) 
                         // a cleared or invalid rate must not keep the old price in the cart (Complete bill then refuses it)
                         cart.setPrice(i, f.toDoubleOrNull() ?: 0.0)
                     },
-                    label = { Text("RATE ₹", fontWeight = FontWeight.Bold) }, singleLine = true, modifier = Modifier.width(132.dp),
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    label = { Text("RATE ₹", fontWeight = FontWeight.Bold) }, singleLine = true, modifier = Modifier.width(112.dp),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center),
                     isError = rateText.toDoubleOrNull() == null || (rateText.toDoubleOrNull() ?: 0.0) <= 0.0,
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = BrandRed, unfocusedBorderColor = BrandRed),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { onRateDone() })
                 )
-            }
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (discount > 0.0) Text("Discount ${moneyG(app, discount)}", fontSize = 12.sp, color = GreenOk, modifier = Modifier.weight(1f))
-                else Spacer(Modifier.weight(1f))
-                Text("Amount ${moneyG(app, BillMath.round2(l.price * l.qty))}", fontWeight = FontWeight.Bold)
             }
         }
     }

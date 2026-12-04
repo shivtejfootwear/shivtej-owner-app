@@ -67,7 +67,7 @@ class CartStore(private val prefs: Prefs) {
                 val o = a.getJSONObject(i)
                 lines.add(CartLine(o.str("productId"), o.str("article"), o.str("name"), o.str("colour"),
                     o.str("size"), o.str("barcode"), o.optInt("qty", 1), o.optDouble("price", 0.0), o.optInt("maxQty", 1),
-                    o.optDouble("mrp", 0.0)))
+                    o.optDouble("mrp", 0.0), o.str("image")))
             }
         } catch (_: Exception) { }
         try {
@@ -90,7 +90,7 @@ class CartStore(private val prefs: Prefs) {
         lines.forEach {
             a.put(JSONObject().put("productId", it.productId).put("article", it.article).put("name", it.name)
                 .put("colour", it.colour).put("size", it.size).put("barcode", it.barcode)
-                .put("qty", it.qty).put("price", it.price).put("maxQty", it.maxQty).put("mrp", it.mrp))
+                .put("qty", it.qty).put("price", it.price).put("maxQty", it.maxQty).put("mrp", it.mrp).put("image", it.image))
         }
         prefs.draftCart = a.toString()
     }

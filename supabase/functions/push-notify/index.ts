@@ -54,11 +54,26 @@ async function accessToken(sa: { client_email: string; private_key: string }): P
 }
 
 // What to show for each event. null = no notification for this row.
-export function message(table: string, rec: Record<string, any>): { title: string; body: string } | null {
+// The staff member's name from staff_app_users. Falls back to "Staff", never the raw id.
+async function staffNameOf(staffId: string): Promise<string> {
+  try {
+    const r = await fetch(
+      `${SUPABASE_URL}/rest/v1/staff_app_users?select=name&staff_id=eq.${encodeURIComponent(staffId)}`,
+      { headers: DB },
+    );
+    if (!r.ok) return "Staff";
+    const rows = await r.json();
+    return rows?.[0]?.name || "Staff";
+  } catch {
+    return "Staff";
+  }
+}
+
+export function message(table: string, rec: Record<string, any>, staffName = "Staff"): { title: string; body: string } | null {
   if (table === "staff_pending_bills") {
     if (rec.status !== "pending") return null;
     const count = Array.isArray(rec.items) ? rec.items.length : 0;
-    return { title: "Staff bill received", body: `${rec.staff_id ?? "Staff"} sent a bill: ${count} item(s)` };
+    return { title: "Staff bill received", body: `${staffName} sent a bill: ${count} item(s)` };
   }
   if (table === "orders") {
     const paid = String(rec.payment_status ?? "").toLowerCase();
@@ -76,7 +91,10 @@ Deno.serve(async (req: Request) => {
   try { payload = await req.json(); } catch { return json(400, { error: "BAD_JSON" }); }
   if (payload?.type && payload.type !== "INSERT") return json(200, { ok: true, skipped: "not insert" });
 
-  const msg = message(String(payload?.table ?? ""), payload?.record ?? {});
+  const table = String(payload?.table ?? "");
+  const rec = payload?.record ?? {};
+  const staffName = table === "staff_pending_bills" && rec.staff_id ? await staffNameOf(String(rec.staff_id)) : "Staff";
+  const msg = message(table, rec, staffName);
   if (!msg) return json(200, { ok: true, skipped: true });
 
   const devices = await fetch(`${SUPABASE_URL}/rest/v1/owner_push_devices?select=token`, { headers: DB });
