@@ -62,6 +62,9 @@
   .sumline { display:flex; justify-content:space-between; padding:3px 0; }
   .sumline.big { font-size:18px; font-weight:700; }
   .foot { font-size:12px; color:#777; margin-top:18px; }
+  #scanner { position:fixed; inset:0; background:#000; z-index:20; display:flex; flex-direction:column; color:#fff; }
+  #scanner .bar { display:flex; align-items:center; gap:10px; padding:12px; background:#111; }
+  #reader { flex:1; width:100%; }
   @media print { header, .noprint { display:none !important; } }
 </style>
 </head>
@@ -75,6 +78,11 @@
 
 <main id="view"></main>
 <div id="toast" class="toast"></div>
+<div id="scanner" class="hidden">
+  <div class="bar"><span id="scanMsg" class="grow">Point the camera at the barcode</span><button class="btn sm" onclick="closeScanner()">Done</button></div>
+  <div id="reader"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 
 <script>
 // ============ setup (same Supabase project as the Android app; the publishable key is the one the app already uses)
@@ -182,7 +190,7 @@ function go(name, arg, noPush) {
   render();
   window.scrollTo(0, 0);
 }
-function back() { const prev = history_.pop(); current = prev || { name: "home", arg: null }; render(); }
+function back() { closeScanner(); const prev = history_.pop(); current = prev || { name: "home", arg: null }; render(); }
 function logout() { try { localStorage.removeItem(STORE); } catch (e) {} history_.length = 0; showLogin(""); }
 
 const TITLES = { home: "Dashboard", billing: "POS Billing", products: "Products", product: "Product", stock: "Stock", bills: "Bills", bill: "Bill", orders: "Online Orders", order: "Order", customers: "Customers", login: "Owner App" };
@@ -280,6 +288,7 @@ function viewBilling() {
     <div class="card soft">
       <label class="lbl">Scan or search product (article, name or barcode)</label>
       <input id="q" placeholder="Type article, name or barcode" autocomplete="off" oninput="searchProducts()">
+      <div style="margin-top:8px"><button class="btn sm dark" onclick="openScanner()">&#128247; Scan barcode with camera</button></div>
       <div id="results" style="margin-top:8px"></div>
     </div>
     <div class="sec">Items (${cart.length})</div>
@@ -436,6 +445,41 @@ async function removeSoldBarcodes(lines) {
     await owner("owner_upsert_product", { p: body });
     Object.assign(p, body);
   }
+}
+
+// ============ camera barcode scanner (works in iPhone Safari; the camera opens when the button is tapped)
+let qrScanner = null, lastScan = "", lastScanAt = 0;
+function openScanner() {
+  if (!window.Html5Qrcode) { toast("Scanner did not load. Check the internet and try again."); return; }
+  $("#scanner").classList.remove("hidden");
+  $("#scanMsg").textContent = "Point the camera at the barcode";
+  if (qrScanner) closeScanner(true);
+  qrScanner = new Html5Qrcode("reader");
+  qrScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 280, height: 150 } }, onScanned, () => {})
+    .catch(() => { $("#scanMsg").textContent = "Camera did not open. Allow camera in Settings > Safari, then try again."; });
+}
+function closeScanner(keepOpen) {
+  const sc = qrScanner; qrScanner = null;
+  if (sc) sc.stop().then(() => sc.clear()).catch(() => {});
+  if (!keepOpen) $("#scanner").classList.add("hidden");
+}
+function onScanned(text) {
+  const now = Date.now();
+  if (text === lastScan && now - lastScanAt < 2500) return;   // the same piece is read again and again while it stays in view
+  lastScan = text; lastScanAt = now;
+  if (navigator.vibrate) navigator.vibrate(60);
+  const ok = addByBarcode(String(text).trim());
+  $("#scanMsg").textContent = ok ? "Added. Scan the next piece or press Done." : "Not found: " + text;
+}
+// finds the piece with this barcode and adds it to the bill (returns false when no product has it)
+function addByBarcode(code) {
+  if (!cache.products) { toast("Products are still loading."); return false; }
+  for (const p of cache.products) for (const x of allSizes(p)) {
+    const bcs = (Array.isArray(x.s.barcodes) && x.s.barcodes.length ? x.s.barcodes : [x.s.barcode].filter(Boolean)).map(String);
+    if (bcs.includes(code)) { addLine(p, x.colour, x.s, code); return true; }
+  }
+  toast("Barcode not found in products: " + code);
+  return false;
 }
 
 // ============ products
