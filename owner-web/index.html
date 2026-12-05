@@ -9,33 +9,39 @@
 <title>Shivtej Owner</title>
 <style>
   :root { --red:#E30613; --red2:#C62828; --green:#2E7D32; --amber:#EF6C00; --blue:#1565C0; --ink:#111; --muted:#555; --line:#DDD; --soft:#F2F2F2; }
-  * { box-sizing: border-box; }
+  * { box-sizing:border-box; }
   html, body { margin:0; padding:0; }
-  body { background:#fff; color:var(--ink); font-family: -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; min-height:100vh; }
-  header { background:var(--red); color:#fff; height:52px; display:flex; align-items:center; padding:0 16px; font-weight:700; font-size:17px; position:sticky; top:0; z-index:5; }
-  header .grow { flex:1; }
+  body { background:#fff; color:var(--ink); font-family:-apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; min-height:100vh; font-size:15px; }
+  header { background:var(--red); color:#fff; height:52px; display:flex; align-items:center; gap:8px; padding:0 12px; font-weight:700; font-size:17px; position:sticky; top:0; z-index:5; }
+  header .title { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.7); border-radius:16px; padding:5px 12px; font-size:13px; font-weight:600; }
-  main { padding:12px 16px 40px; max-width:640px; margin:0 auto; }
+  header button.plain { border:0; font-size:22px; padding:2px 8px; }
+  main { padding:12px 14px 60px; max-width:720px; margin:0 auto; }
   .hidden { display:none !important; }
-  /* login */
-  .login { padding:32px 8px; }
-  .brand { color:var(--red); font-size:26px; font-weight:700; margin:0; }
-  .sub { font-size:17px; margin:2px 0 22px; }
-  .txt { font-size:14px; color:#333; margin:0 0 14px; line-height:1.4; }
-  label.field { display:block; position:relative; margin-bottom:8px; }
-  label.field span { position:absolute; top:-9px; left:12px; background:#fff; padding:0 4px; font-size:12px; color:#555; }
-  input { width:100%; height:52px; border:1px solid #6B6B6B; border-radius:6px; padding:0 14px; font-size:17px; outline:none; }
-  input:focus { border:2px solid var(--red); }
-  .btn { display:flex; align-items:center; justify-content:center; width:100%; height:48px; border:0; border-radius:24px; background:var(--red); color:#fff; font-size:16px; font-weight:700; margin-top:12px; }
-  .btn[disabled] { opacity:.6; }
-  .err { color:#B00020; font-size:14px; min-height:20px; margin-top:8px; }
-  /* dashboard */
-  .banner { border-radius:8px; padding:9px 12px; font-size:13px; margin:0 0 10px; }
-  .banner.warn { background:#FFE0B2; }
-  .banner.bad { background:#FFCDD2; }
-  .sec { font-weight:700; font-size:16px; margin:14px 0 8px; display:flex; align-items:center; }
-  .sec .grow { flex:1; }
-  .sec .link { color:var(--red); font-size:13px; font-weight:600; background:none; border:0; padding:0; }
+  .card { border:1px solid var(--line); border-radius:12px; padding:12px; background:#fff; margin-bottom:10px; }
+  .soft { background:var(--soft); }
+  .row { display:flex; align-items:center; gap:8px; }
+  .grow { flex:1; min-width:0; }
+  .muted { color:var(--muted); font-size:12px; }
+  .b { font-weight:700; }
+  .red { color:var(--red); }
+  .green { color:var(--green); }
+  .amber { color:var(--amber); }
+  .sec { font-weight:700; font-size:16px; margin:14px 0 8px; display:flex; align-items:center; gap:8px; }
+  .link { color:var(--red); font-size:13px; font-weight:600; background:none; border:0; padding:4px; }
+  input, select, textarea { width:100%; height:44px; border:1px solid #888; border-radius:8px; padding:0 12px; font-size:16px; outline:none; background:#fff; color:var(--ink); }
+  textarea { height:auto; padding:10px 12px; }
+  input:focus, select:focus { border:2px solid var(--red); }
+  input.small { width:90px; height:40px; text-align:center; }
+  .lbl { font-size:12px; color:var(--muted); margin:8px 0 4px; display:block; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; height:44px; padding:0 18px; border:0; border-radius:22px; background:var(--red); color:#fff; font-size:15px; font-weight:700; }
+  .btn.alt { background:#fff; color:var(--red); border:1px solid var(--red); }
+  .btn.dark { background:#333; }
+  .btn.sm { height:34px; padding:0 12px; font-size:13px; }
+  .btn.full { width:100%; }
+  .btn[disabled] { opacity:.5; }
+  .chip { display:inline-block; border:1px solid #888; border-radius:16px; padding:6px 12px; font-size:13px; margin:0 6px 6px 0; background:#fff; }
+  .chip.on { background:var(--red); color:#fff; border-color:var(--red); }
   .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   .tile { border:1px solid var(--line); border-radius:12px; padding:10px 4px; text-align:center; font-size:12px; font-weight:600; line-height:1.2; background:#fff; color:var(--ink); }
   .tile .ic { width:36px; height:36px; border-radius:50%; margin:0 auto 6px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:15px; }
@@ -44,65 +50,54 @@
   .kpi .t { font-size:12px; color:var(--muted); }
   .kpi .v { font-size:20px; font-weight:700; margin:2px 0; }
   .kpi .s { font-size:11px; color:#777; }
-  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 16px; border-radius:20px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .thumb { width:52px; height:52px; border-radius:8px; background:#DDD; object-fit:cover; flex:0 0 52px; }
+  .thumb.big { width:84px; height:84px; flex:0 0 84px; }
+  .banner { border-radius:8px; padding:9px 12px; font-size:13px; margin:0 0 10px; background:#FFE0B2; }
+  .banner.bad { background:#FFCDD2; }
+  .login { padding:32px 8px; }
+  .brand { color:var(--red); font-size:26px; font-weight:700; margin:0; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 16px; border-radius:20px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90%; text-align:center; z-index:9; }
   .toast.show { opacity:1; }
+  .rate { width:110px; text-align:center; font-weight:700; font-size:18px; border:2px solid var(--red); }
+  .sumline { display:flex; justify-content:space-between; padding:3px 0; }
+  .sumline.big { font-size:18px; font-weight:700; }
+  .foot { font-size:12px; color:#777; margin-top:18px; }
+  @media print { header, .noprint { display:none !important; } }
 </style>
 </head>
 <body>
 
 <header>
-  <span>Shivtej Owner</span>
-  <span class="grow"></span>
-  <button id="btnLogout" class="hidden">Logout</button>
+  <button id="btnBack" class="plain hidden" onclick="back()">&#8592;</button>
+  <span id="title" class="title">Shivtej Owner</span>
+  <button id="btnLogout" class="hidden" onclick="logout()">Logout</button>
 </header>
 
-<main>
-  <!-- Owner code screen (opens first) -->
-  <section id="login" class="login hidden">
-    <h1 class="brand">Shivtej Footwear</h1>
-    <div class="sub">Owner App</div>
-    <p class="txt">Enter your secret owner code (the one you set in the Supabase SQL). It is saved only on this browser.</p>
-    <label class="field"><span>Owner code</span>
-      <input id="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
-    </label>
-    <button id="btnLogin" class="btn">Continue</button>
-    <div id="loginErr" class="err"></div>
-  </section>
-
-  <!-- Dashboard (after login) -->
-  <section id="home" class="hidden">
-    <div id="banner"></div>
-
-    <div class="sec"><span class="grow">Quick actions</span></div>
-    <div class="tiles" id="tiles"></div>
-
-    <div class="sec"><span class="grow">Overview</span>
-      <button id="btnRefresh" class="link">Refresh</button>
-    </div>
-    <div class="kpis" id="kpis"><div class="kpi"><div class="t">Loading...</div></div></div>
-    <div id="updated" style="font-size:12px;color:#777;margin-top:10px;"></div>
-  </section>
-</main>
-
+<main id="view"></main>
 <div id="toast" class="toast"></div>
 
 <script>
+// ============ setup (same Supabase project as the Android app; the publishable key is the one the app already uses)
 const SB_URL = "https://rvufigsdclnzelmepigb.supabase.co";
 const SB_KEY = "sb_publishable_YFlygJkQiunpibtfKOBv5w_sR96do0w";
-const LOW_LIMIT = 2;           // same as the app's default low-stock limit
 const STORE = "shivtej_owner_code";
+const ORDER_STATUSES = ["New", "Confirmed", "Packed", "Shipped", "Delivered", "Cancelled", "Returned", "Exchanged"];
+const PAY_METHODS = ["Cash", "UPI", "Card", "Other"];
 
+// ============ small helpers
 const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (v) => Number(v) || 0;
+const r2 = (v) => Math.round(num(v) * 100) / 100;
+const money = (v) => "₹" + Math.round(num(v)).toLocaleString("en-IN");
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "x" + Date.now() + Math.random().toString(16).slice(2));
+const code = () => { try { return localStorage.getItem(STORE) || ""; } catch (e) { return ""; } };
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2000); }
+function fmtTime(iso) { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); }
+function startOfToday() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function yymmdd(d) { const p = (n) => String(n).padStart(2, "0"); return String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()); }
 
-function getCode() { try { return localStorage.getItem(STORE) || ""; } catch (e) { return ""; } }
-function setCode(c) { try { localStorage.setItem(STORE, c); } catch (e) {} }
-function clearCode() { try { localStorage.removeItem(STORE); } catch (e) {} }
-
-function toast(msg) {
-  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
-}
-
+// ============ server calls
 async function rpc(fn, args) {
   const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
@@ -113,135 +108,556 @@ async function rpc(fn, args) {
   if (!r.ok) { const e = new Error(text); e.status = r.status; throw e; }
   return text ? JSON.parse(text) : null;
 }
+const owner = (fn, extra) => rpc(fn, Object.assign({ p_code: code() }, extra || {}));
+const isAuthErr = (e) => e.status === 401 || e.status === 403 || String(e.message).includes("INVALID_OWNER_CODE");
 
-function money(n) {
-  return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
+// product photos: "products/<id>/<file>" are private (signed link from the server); old ones are plain links
+const photoCache = {};
+function photoUrl(name) {
+  if (!name) return Promise.resolve("");
+  if (/^https?:/.test(name)) return Promise.resolve(name);
+  if (photoCache[name]) return photoCache[name];
+  const parts = name.split("/");
+  const pid = parts[1] || "";
+  photoCache[name] = fetch(`${SB_URL}/functions/v1/b2-media-url?product_id=${encodeURIComponent(pid)}&file=${encodeURIComponent(name)}`,
+    { headers: { apikey: SB_KEY } }).then((r) => r.json()).then((j) => j.url || "").catch(() => "");
+  return photoCache[name];
+}
+function loadPhotos(root) {
+  root.querySelectorAll("img[data-photo]").forEach((img) => {
+    photoUrl(img.dataset.photo).then((u) => { if (u) img.src = u; });
+  });
 }
 
-function showLogin(msg) {
-  $("#home").classList.add("hidden");
-  $("#btnLogout").classList.add("hidden");
-  $("#login").classList.remove("hidden");
-  $("#loginErr").textContent = msg || "";
-  $("#code").value = "";
-  $("#code").focus();
+// shrink a phone photo to a small JPEG before upload (the server takes up to 5 MB)
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 1280, k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error("photo"))), "image/jpeg", 0.82);
+    };
+    img.onerror = () => reject(new Error("This photo can not be read."));
+    img.src = URL.createObjectURL(file);
+  });
+}
+async function uploadPhoto(productId, file) {
+  const blob = await shrink(file);
+  const r = await fetch(`${SB_URL}/functions/v1/b2-upload`, {
+    method: "POST",
+    headers: { apikey: SB_KEY, "x-owner-code": code(), "x-kind": "image", "x-product-id": productId, "Content-Type": "image/jpeg" },
+    body: blob,
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(text.slice(0, 160));
+  return JSON.parse(text).file_name;
 }
 
-function showHome() {
-  $("#login").classList.add("hidden");
-  $("#home").classList.remove("hidden");
-  $("#btnLogout").classList.remove("hidden");
+// ============ cache (the data the screens share)
+const cache = { products: null, bills: null, orders: null, customers: null };
+async function loadCache(which) {
+  const jobs = {
+    products: () => owner("owner_list_products"),
+    bills: () => owner("owner_list_bills"),
+    orders: () => owner("owner_list_orders"),
+    customers: () => owner("owner_list_customers"),
+  };
+  const list = which ? [which] : Object.keys(jobs);
+  const res = await Promise.all(list.map((k) => jobs[k]().then((v) => { cache[k] = Array.isArray(v) ? v : []; })));
+  return res;
 }
+const liveBills = () => (cache.bills || []).filter((b) => !b.deleted);
+function allSizes(p) { const out = []; for (const c of (p.colours || [])) for (const s of (c.sizes || [])) if (s && typeof s === "object") out.push({ colour: c.name || "", s }); return out; }
+function productStock(p) { return allSizes(p).reduce((a, x) => a + Math.max(0, num(x.s.qty)), 0); }
 
-// ---------- login
+// ============ navigation
+const history_ = [];
+let current = { name: "home", arg: null };
+function go(name, arg, noPush) {
+  if (!noPush) history_.push(current);
+  current = { name, arg: arg ?? null };
+  render();
+  window.scrollTo(0, 0);
+}
+function back() { const prev = history_.pop(); current = prev || { name: "home", arg: null }; render(); }
+function logout() { try { localStorage.removeItem(STORE); } catch (e) {} history_.length = 0; showLogin(""); }
+
+const TITLES = { home: "Dashboard", billing: "POS Billing", products: "Products", product: "Product", stock: "Stock", bills: "Bills", bill: "Bill", orders: "Online Orders", order: "Order", customers: "Customers", login: "Owner App" };
+function render() {
+  const n = current.name;
+  $("#title").textContent = TITLES[n] || "Shivtej Owner";
+  $("#btnBack").classList.toggle("hidden", n === "home" || n === "login");
+  $("#btnLogout").classList.toggle("hidden", n !== "home");
+  const R = { home: viewHome, billing: viewBilling, products: viewProducts, product: viewProduct, stock: viewStock, bills: viewBills, bill: viewBill, orders: viewOrders, order: viewOrder, customers: viewCustomers, login: viewLogin };
+  (R[n] || viewHome)(current.arg);
+}
+function setView(html) { const v = $("#view"); v.innerHTML = html; loadPhotos(v); }
+
+// ============ login
+function showLogin(msg) { history_.length = 0; current = { name: "login", arg: null }; render(); const e = $("#loginErr"); if (e) e.textContent = msg || ""; }
+function viewLogin() {
+  setView(`<div class="login">
+    <h1 class="brand">Shivtej Footwear</h1>
+    <div class="sub" style="font-size:17px;margin:2px 0 22px">Owner App</div>
+    <p class="muted" style="font-size:14px;color:#333">Enter your secret owner code. It is saved only on this browser.</p>
+    <label class="lbl">Owner code</label>
+    <input id="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div style="margin-top:12px"><button id="btnLogin" class="btn full" onclick="doLogin()">Continue</button></div>
+    <div id="loginErr" class="red" style="min-height:20px;margin-top:8px"></div>
+  </div>`);
+  const i = $("#code"); if (i) i.addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
+}
 async function doLogin() {
-  const code = $("#code").value.trim();
-  if (!code) { $("#loginErr").textContent = "Enter the owner code."; return; }
-  const btn = $("#btnLogin");
-  btn.disabled = true; btn.textContent = "Checking...";
+  const c = ($("#code").value || "").trim();
+  if (!c) { $("#loginErr").textContent = "Enter the owner code."; return; }
+  const b = $("#btnLogin"); b.disabled = true; b.textContent = "Checking...";
   try {
-    await rpc("owner_ping", { p_code: code });
-    setCode(code);
-    await openHome();
+    await rpc("owner_ping", { p_code: c });
+    try { localStorage.setItem(STORE, c); } catch (e) {}
+    history_.length = 0; current = { name: "home", arg: null }; render();
   } catch (e) {
-    if (String(e.message).includes("INVALID_OWNER_CODE")) $("#loginErr").textContent = "Wrong owner code.";
-    else $("#loginErr").textContent = "Could not check the owner code. It needs internet.";
-  } finally {
-    btn.disabled = false; btn.textContent = "Continue";
-  }
+    $("#loginErr").textContent = String(e.message).includes("INVALID_OWNER_CODE") ? "Wrong owner code." : "Could not check the owner code. It needs internet.";
+  } finally { b.disabled = false; b.textContent = "Continue"; }
 }
 
-// ---------- quick actions (phase 1: the buttons show, the screens come next)
-const QUICK = [
-  ["New Bill", "#E30613", "B"], ["Add Customer", "#1565C0", "C"], ["Add Product", "#2E7D32", "P"],
-  ["Staff", "#6A1B9A", "S"], ["Customers", "#EF6C00", "C"], ["Customer Dues", "#C62828", "D"],
+// ============ dashboard
+const TILE_ROUTES = [
+  ["New Bill", "#E30613", "B", "billing"], ["Add Product", "#2E7D32", "P", "add"], ["Products", "#EF6C00", "P", "products"],
+  ["Stock", "#2E7D32", "S", "stock"], ["Bills", "#1565C0", "B", "bills"], ["Online Orders", "#283593", "O", "orders"],
+  ["Customers", "#00838F", "C", "customers"],
 ];
-function renderTiles() {
-  $("#tiles").innerHTML = QUICK.map(([label, color, letter]) =>
-    `<button class="tile" data-label="${label}"><div class="ic" style="background:${color}">${letter}</div>${label}</button>`
-  ).join("");
-  $("#tiles").querySelectorAll(".tile").forEach(b => b.addEventListener("click", () =>
-    toast(b.dataset.label + ": next step")));
+function viewHome() {
+  if (!code()) return showLogin("");
+  const tiles = TILE_ROUTES.map(([label, color, letter, to]) =>
+    `<button class="tile" onclick="${to === 'add' ? "go('product', null)" : `go('${to}')`}"><div class="ic" style="background:${color}">${letter}</div>${label}</button>`).join("");
+  setView(`
+    <div class="sec">Quick actions</div>
+    <div class="tiles">${tiles}</div>
+    <div class="sec"><span class="grow">Overview</span><button class="link" onclick="refreshHome()">Refresh</button></div>
+    <div id="kpis" class="kpis"><div class="kpi"><div class="t">Loading...</div></div></div>
+    <div id="updated" class="muted" style="margin-top:8px"></div>
+    <div class="foot">Not on the web yet: Staff bills, Returns, Suppliers, Purchases, Reports, Settings, Admin Portal, Printer, Tasks, Staff.</div>`);
+  refreshHome();
 }
-
-// ---------- dashboard figures (same rules as the Android dashboard)
-async function openHome() {
-  renderTiles();
-  showHome();
-  $("#banner").innerHTML = "";
-  await loadDashboard();
-}
-
-async function loadDashboard() {
-  const code = getCode();
-  $("#btnRefresh").disabled = true;
+async function refreshHome() {
   try {
-    const [products, bills, orders] = await Promise.all([
-      rpc("owner_list_products", { p_code: code }),
-      rpc("owner_list_bills", { p_code: code }),
-      rpc("owner_list_orders", { p_code: code }),
-    ]);
-    const pl = Array.isArray(products) ? products : [];
-    const bl = (Array.isArray(bills) ? bills : []).filter(b => !b.deleted);
-    const ol = Array.isArray(orders) ? orders : [];
-
+    await loadCache();
+    const pl = cache.products, bl = liveBills(), ol = cache.orders;
     let stock = 0, low = 0, out = 0;
-    for (const p of pl) for (const c of (p.colours || [])) for (const s of (c.sizes || [])) {
-      if (typeof s !== "object" || s === null) continue;
-      const q = Number(s.qty) || 0;
-      if (q > 0) stock += q;
-      if (q <= 0) out++; else if (q <= LOW_LIMIT) low++;
-    }
-    const active = pl.filter(p => p.active !== false).length;
-
-    const start = new Date(); start.setHours(0, 0, 0, 0);
-    const today = bl.filter(b => new Date(b.created_at).getTime() >= start.getTime());
-    const todaySales = today.reduce((a, b) => a + (Number(b.total) || 0), 0);
-    const pending = ol.filter(o => o.order_status === "New").length;
-
+    for (const p of pl) for (const x of allSizes(p)) { const q = num(x.s.qty); if (q > 0) stock += q; if (q <= 0) out++; else if (q <= 2) low++; }
+    const start = startOfToday();
+    const today = bl.filter((b) => new Date(b.created_at).getTime() >= start);
+    const todaySales = today.reduce((a, b) => a + num(b.total), 0);
     const kpis = [
-      ["Total Products", pl.length, `${active} active`, "#111"],
+      ["Total Products", pl.length, `${pl.filter((p) => p.active !== false).length} active`, "#111"],
       ["Total Stock", stock, "pairs in stock", "#2E7D32"],
-      ["Low Stock", low, `sizes with 1-${LOW_LIMIT} left`, "#EF6C00"],
+      ["Low Stock", low, "sizes with 1-2 left", "#EF6C00"],
       ["Out of Stock", out, "sizes at 0", "#C62828"],
       ["Today's POS Sales", money(todaySales), "shop sales today", "#E30613"],
       ["Today's Bills", today.length, "bills today", "#1565C0"],
       ["Website Orders", ol.length, "all online orders", "#283593"],
-      ["Pending Orders", pending, "new, not confirmed", "#EF6C00"],
+      ["Pending Orders", ol.filter((o) => o.order_status === "New").length, "new, not confirmed", "#EF6C00"],
     ];
-    $("#kpis").innerHTML = kpis.map(([t, v, s, c]) =>
-      `<div class="kpi"><div class="t">${t}</div><div class="v" style="color:${c}">${v}</div><div class="s">${s}</div></div>`
-    ).join("");
-    $("#updated").textContent = "Updated " + new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-    $("#banner").innerHTML = "";
+    if ($("#kpis")) $("#kpis").innerHTML = kpis.map(([t, v, s, c]) => `<div class="kpi"><div class="t">${t}</div><div class="v" style="color:${c}">${v}</div><div class="s">${s}</div></div>`).join("");
+    if ($("#updated")) $("#updated").textContent = "Updated " + new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
   } catch (e) {
-    if (e.status === 401 || e.status === 403 || String(e.message).includes("INVALID_OWNER_CODE")) {
-      clearCode(); showLogin("Wrong owner code. Please enter it again.");
-      return;
-    }
-    $("#banner").innerHTML = `<div class="banner bad">Could not load. Check the internet and press Refresh.</div>`;
-  } finally {
-    $("#btnRefresh").disabled = false;
+    if (isAuthErr(e)) return showLogin("Wrong owner code. Please enter it again.");
+    toast("Could not load. Check the internet and press Refresh.");
   }
 }
 
-// ---------- events
-$("#btnLogin").addEventListener("click", doLogin);
-$("#code").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
-$("#btnRefresh").addEventListener("click", loadDashboard);
-$("#btnLogout").addEventListener("click", () => { clearCode(); showLogin(""); });
-
-// ---------- start
-(async function start() {
-  const code = getCode();
-  if (!code) { showLogin(""); return; }
-  try {
-    await rpc("owner_ping", { p_code: code });
-    await openHome();
-  } catch (e) {
-    if (String(e.message).includes("INVALID_OWNER_CODE")) { clearCode(); showLogin("Wrong owner code."); }
-    else { openHome(); }   // no internet: show the screen; Refresh tries again
+// ============ POS billing
+let cart = [];          // lines: productId, article, name, colour, size, barcode, qty, price, mrp, maxQty
+let draft = { mobile: "", name: "", method: "Cash", paid: "" };
+let pickProduct = null; // product whose colours/sizes are being chosen
+function lineMrp(l) { return l.mrp > 0 ? l.mrp : l.price; }
+function viewBilling() {
+  if (!cache.products) { setView(`<div class="card">Loading products...</div>`); loadCache().then(() => render()).catch(() => showLogin("Wrong owner code.")); return; }
+  setView(`
+    <div class="card soft">
+      <label class="lbl">Scan or search product (article, name or barcode)</label>
+      <input id="q" placeholder="Type article, name or barcode" autocomplete="off" oninput="searchProducts()">
+      <div id="results" style="margin-top:8px"></div>
+    </div>
+    <div class="sec">Items (${cart.length})</div>
+    <div id="lines"></div>
+    <div class="card">
+      <div class="sumline"><span>Total MRP</span><span id="sMrp"></span></div>
+      <div class="sumline"><span>Discount</span><span id="sDisc" class="green"></span></div>
+      <div class="sumline big"><span>Grand Total</span><span id="sTotal" class="red"></span></div>
+    </div>
+    <div class="card">
+      <label class="lbl">Customer mobile (10 digits, optional)</label>
+      <input id="cMob" inputmode="numeric" maxlength="10" value="${esc(draft.mobile)}" oninput="draft.mobile=this.value.replace(/\\D/g,'')">
+      <label class="lbl">Customer name</label>
+      <input id="cName" value="${esc(draft.name)}" oninput="draft.name=this.value">
+      <label class="lbl">Payment</label>
+      <div>${PAY_METHODS.map((m) => `<span class="chip ${draft.method === m ? 'on' : ''}" onclick="draft.method='${m}';viewBillingKeep()">${m}</span>`).join("")}</div>
+      <label class="lbl">Amount paid (empty = full amount)</label>
+      <input id="paid" inputmode="decimal" value="${esc(draft.paid)}" oninput="draft.paid=this.value.replace(/[^0-9.]/g,'');updateTotals()">
+      <div class="sumline" style="margin-top:8px"><span>Balance</span><span id="sBal" class="b"></span></div>
+    </div>
+    <button class="btn full" id="btnSave" onclick="saveBill()">Complete bill</button>
+    <div style="height:8px"></div>
+    <button class="btn alt full" onclick="clearCart()">Clear</button>`);
+  renderLines();
+  updateTotals();
+}
+function viewBillingKeep() { const q = $("#q") ? $("#q").value : ""; viewBilling(); if ($("#q")) $("#q").value = q; }
+function searchProducts() {
+  const q = ($("#q").value || "").trim().toLowerCase();
+  const box = $("#results");
+  if (!q) { box.innerHTML = ""; return; }
+  // a full barcode goes straight into the bill
+  for (const p of cache.products) for (const x of allSizes(p)) {
+    const bcs = Array.isArray(x.s.barcodes) && x.s.barcodes.length ? x.s.barcodes : [x.s.barcode].filter(Boolean);
+    if (bcs.map(String).includes(q)) { addLine(p, x.colour, x.s, String(q)); $("#q").value = ""; box.innerHTML = ""; return; }
   }
+  const hits = cache.products.filter((p) => (p.article || "").toLowerCase().includes(q) || (p.name || "").toLowerCase().includes(q)).slice(0, 12);
+  box.innerHTML = hits.map((p) => `<div class="row" style="padding:8px 0;border-bottom:1px solid #eee" onclick="chooseProduct('${p.id}')">
+      <img class="thumb" data-photo="${esc((p.images || [])[0] || '')}" alt="">
+      <div class="grow"><div class="b">${esc(p.article)} · ${esc(p.name)}</div><div class="muted">${money(p.price)} · stock ${productStock(p)}</div></div></div>`).join("")
+    || `<div class="muted">No product found.</div>`;
+  loadPhotos(box);
+}
+function chooseProduct(id) {
+  const p = cache.products.find((x) => x.id === id); if (!p) return;
+  const sizes = allSizes(p).filter((x) => num(x.s.qty) > 0);
+  $("#results").innerHTML = `<div class="b" style="margin-bottom:6px">${esc(p.article)} · ${esc(p.name)}</div>
+    ${sizes.length ? sizes.map((x, i) => `<span class="chip" onclick="pickSize('${p.id}',${i})">${esc(x.colour)} / ${esc(x.s.size)} (${num(x.s.qty)})</span>`).join("") : `<div class="muted">No size in stock.</div>`}
+    <div style="margin-top:6px"><button class="link" onclick="$('#results').innerHTML=''">Close</button></div>`;
+  pickProduct = { p, sizes };
+}
+function pickSize(id, i) { const pk = pickProduct; if (!pk) return; const x = pk.sizes[i]; addLine(pk.p, x.colour, x.s, ""); $("#q").value = ""; $("#results").innerHTML = ""; }
+function addLine(p, colour, s, scanned) {
+  const barcodes = Array.isArray(s.barcodes) && s.barcodes.length ? s.barcodes.map(String) : [s.barcode].filter(Boolean).map(String);
+  if (scanned) {
+    if (cart.some((l) => l.barcode === scanned)) { toast("This piece is already in the bill"); return; }
+    if (num(s.qty) <= 0) { toast("No stock for this piece"); return; }
+  } else {
+    const same = cart.filter((l) => l.productId === p.id && l.colour === colour && l.size === s.size).reduce((a, l) => a + l.qty, 0);
+    if (same + 1 > num(s.qty)) { toast("Only " + num(s.qty) + " in stock"); return; }
+  }
+  const price = num(s.price) > 0 ? num(s.price) : num(p.price) > 0 ? num(p.price) : num(s.mrp) || num(p.mrp);
+  const mrp = num(s.mrp) > 0 ? num(s.mrp) : num(p.mrp) > 0 ? num(p.mrp) : price;
+  cart.push({ productId: p.id, article: p.article || "", name: p.name || "", colour, size: s.size, barcode: scanned || "", qty: 1, price, mrp, maxQty: num(s.qty) });
+  renderLines(); updateTotals();
+  toast("Added: " + p.article + " " + s.size);
+}
+function renderLines() {
+  const box = $("#lines"); if (!box) return;
+  box.innerHTML = cart.length ? cart.map((l, i) => `<div class="card">
+      <div class="row">
+        <div class="grow"><div class="b">${esc(l.name)}</div>
+          <div>${esc(l.article)} · ${esc(l.colour)} / Size ${esc(l.size)}</div>
+          <div class="muted">${l.barcode ? "Barcode " + esc(l.barcode) : "No barcode"} · in stock ${l.maxQty}</div></div>
+        <button class="link" onclick="removeLine(${i})">Remove</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div class="grow"><div>MRP ${money(lineMrp(l))}</div><div class="b">Amount ${money(l.price * l.qty)}</div></div>
+        <div><span class="lbl" style="margin:0">RATE ₹</span><input class="rate" inputmode="decimal" value="${l.price}" oninput="setRate(${i},this.value)"></div>
+      </div></div>`).join("") : `<div class="card muted">Scan a barcode or search a product to start a bill.</div>`;
+}
+function setRate(i, v) { const f = String(v).replace(/[^0-9.]/g, ""); cart[i].price = num(f); updateTotals(); }
+function removeLine(i) { cart.splice(i, 1); renderLines(); updateTotals(); }
+function clearCart() { cart = []; draft = { mobile: "", name: "", method: "Cash", paid: "" }; viewBilling(); }
+function totals() {
+  const mrp = cart.reduce((a, l) => a + lineMrp(l) * l.qty, 0);
+  const total = r2(cart.reduce((a, l) => a + l.price * l.qty, 0));
+  return { mrp: r2(mrp), discount: r2(Math.max(0, mrp - total)), total };
+}
+function updateTotals() {
+  const t = totals();
+  if ($("#sMrp")) {
+    $("#sMrp").textContent = money(t.mrp); $("#sDisc").textContent = "-" + money(t.discount); $("#sTotal").textContent = money(t.total);
+    const paid = draft.paid === "" ? t.total : num(draft.paid);
+    $("#sBal").textContent = money(Math.max(0, t.total - paid));
+  }
+}
+
+async function nextBillNo() {
+  const d = new Date(), prefix = "B" + yymmdd(d) + "-";
+  let max = 0;
+  for (const b of (cache.bills || [])) { const s = String(b.bill_no || ""); if (s.startsWith(prefix)) max = Math.max(max, parseInt(s.slice(prefix.length), 10) || 0); }
+  return prefix + String(max + 1).padStart(4, "0");
+}
+async function saveBill() {
+  if (!cart.length) { toast("Add an item first."); return; }
+  if (cart.some((l) => !(l.price > 0))) { toast("Enter the rate for every item."); return; }
+  if (draft.mobile && draft.mobile.length !== 10) { toast("Mobile must be 10 digits."); return; }
+  const btn = $("#btnSave"); btn.disabled = true; btn.textContent = "Saving...";
+  try {
+    const t = totals();
+    const paid = draft.paid === "" ? t.total : r2(num(draft.paid));
+    const id = uid(), billNo = await nextBillNo(), now = new Date();
+    const items = cart.map((l) => ({ productId: l.productId, article: l.article, name: l.name, colour: l.colour, size: l.size, barcode: l.barcode, qty: l.qty, price: l.price, mrp: lineMrp(l) }));
+    const p = {
+      id, bill_no: billNo, total: t.total, payment_method: draft.method, items,
+      created_at: now.toISOString(), sales_person_id: "", sales_person: "",
+      customer_name: draft.name.trim(), customer_mobile: draft.mobile, customer_address: "",
+      total_mrp: t.mrp, total_discount: t.discount, sub_total: t.total, tax_percent: 0, tax_amount: 0,
+      amount_paid: paid, balance: r2(Math.max(0, t.total - paid)), meta: {},
+    };
+    await owner("owner_create_bill", { p });
+    cache.bills = [Object.assign({ deleted: false }, p)].concat(cache.bills || []);
+    const soldLines = cart.slice();
+    cart = []; draft = { mobile: "", name: "", method: "Cash", paid: "" };
+    // the server took the sold pieces out of stock; now the barcodes sold here are removed from the product too
+    try { await removeSoldBarcodes(soldLines); toast("Bill saved: " + billNo); }
+    catch (e2) { toast("Bill saved: " + billNo + ". Barcode update failed, check the product."); }
+    viewBilling();
+  } catch (e) {
+    if (isAuthErr(e)) return showLogin("Wrong owner code. Please enter it again.");
+    toast("Bill not saved. " + String(e.message).slice(0, 120));
+    btn.disabled = false; btn.textContent = "Complete bill";
+  }
+}
+async function removeSoldBarcodes(lines) {
+  const byProduct = {};
+  for (const l of lines) (byProduct[l.productId] = byProduct[l.productId] || []).push(l);
+  for (const pid of Object.keys(byProduct)) {
+    const p = cache.products.find((x) => x.id === pid); if (!p) continue;
+    const sold = byProduct[pid];
+    const colours = (p.colours || []).map((c) => ({
+      name: c.name, images: c.images || [],
+      sizes: (c.sizes || []).map((s) => {
+        const hits = sold.filter((l) => l.colour === c.name && l.size === s.size);
+        if (!hits.length) return s;
+        const codes = (Array.isArray(s.barcodes) && s.barcodes.length ? s.barcodes : [s.barcode].filter(Boolean)).map(String);
+        const left = codes.filter((x) => !hits.some((h) => h.barcode === x));
+        const qty = Math.max(0, num(s.qty) - hits.reduce((a, h) => a + h.qty, 0));
+        return Object.assign({}, s, { qty, barcode: left[0] || "", barcodes: left });
+      }),
+    }));
+    const body = Object.assign({}, p, { colours });
+    await owner("owner_upsert_product", { p: body });
+    Object.assign(p, body);
+  }
+}
+
+// ============ products
+let productFilter = "";
+function viewProducts() {
+  if (!cache.products) { setView(`<div class="card">Loading...</div>`); loadCache().then(() => render()).catch(() => showLogin("Wrong owner code.")); return; }
+  setView(`<div class="row"><input id="pq" placeholder="Search article or name" value="${esc(productFilter)}" oninput="productFilter=this.value;drawProducts()" class="grow"></div>
+    <div style="margin:10px 0"><button class="btn sm" onclick="go('product', null)">+ Add product</button></div>
+    <div id="plist"></div>`);
+  drawProducts();
+}
+function drawProducts() {
+  const q = productFilter.trim().toLowerCase();
+  const list = cache.products.filter((p) => !q || (p.article || "").toLowerCase().includes(q) || (p.name || "").toLowerCase().includes(q));
+  $("#plist").innerHTML = list.slice(0, 200).map((p) => `<div class="card row" onclick="go('product','${p.id}')">
+      <img class="thumb" data-photo="${esc((p.images || [])[0] || '')}" alt="">
+      <div class="grow"><div class="b">${esc(p.article)} · ${esc(p.name)}</div>
+      <div class="muted">${money(p.price)} · stock ${productStock(p)} ${p.active === false ? "· inactive" : ""}</div></div></div>`).join("")
+    || `<div class="muted">No product.</div>`;
+  loadPhotos($("#plist"));
+}
+let editP = null;   // the product being edited (a working copy)
+function viewProduct(id) {
+  const isNew = !id;
+  if (!cache.products) { loadCache().then(() => render()); setView(`<div class="card">Loading...</div>`); return; }
+  const src = isNew ? null : cache.products.find((x) => x.id === id);
+  if (!isNew && !src) { toast("Product not found"); return back(); }
+  editP = src ? JSON.parse(JSON.stringify(src)) : { id: uid(), article: "", name: "", description: "", brand: "", category: "", product_type: "", sub_category: "", price: 0, mrp: 0, active: true, new_item: false, images: [], colours: [], videos: [] };
+  drawProduct();
+}
+function drawProduct() {
+  const p = editP;
+  const photos = (p.images || []).map((n, i) => `<div style="position:relative"><img class="thumb big" data-photo="${esc(n)}" alt=""><button class="link" style="position:absolute;top:0;right:0;background:#fff;border-radius:8px" onclick="removePhoto(${i})">x</button></div>`).join("");
+  const colours = (p.colours || []).map((c, ci) => `<div class="card soft">
+      <div class="row"><input value="${esc(c.name)}" placeholder="Colour" oninput="editP.colours[${ci}].name=this.value" class="grow"><button class="link" onclick="editP.colours.splice(${ci},1);drawProduct()">Remove colour</button></div>
+      <div class="muted" style="margin:8px 0 4px">Sizes: size · qty · barcode(s) · MRP · rate</div>
+      ${(c.sizes || []).map((s, si) => `<div class="row" style="margin-bottom:6px">
+          <input class="small" style="width:64px" value="${esc(s.size)}" oninput="editP.colours[${ci}].sizes[${si}].size=this.value">
+          <input class="small" style="width:64px" inputmode="numeric" value="${num(s.qty)}" oninput="editP.colours[${ci}].sizes[${si}].qty=parseInt(this.value)||0">
+          <input style="flex:1" value="${esc((s.barcodes && s.barcodes.length ? s.barcodes : [s.barcode].filter(Boolean)).join(','))}" placeholder="barcode" oninput="setBarcodes(${ci},${si},this.value)">
+          <input class="small" style="width:72px" inputmode="decimal" value="${num(s.mrp) || ''}" placeholder="MRP" oninput="editP.colours[${ci}].sizes[${si}].mrp=num(this.value)">
+          <input class="small" style="width:72px" inputmode="decimal" value="${num(s.price) || ''}" placeholder="Rate" oninput="editP.colours[${ci}].sizes[${si}].price=num(this.value)">
+          <button class="link" onclick="editP.colours[${ci}].sizes.splice(${si},1);drawProduct()">x</button></div>`).join("")}
+      <button class="link" onclick="editP.colours[${ci}].sizes.push({size:'',qty:0,barcode:'',barcodes:[],mrp:0,price:0});drawProduct()">+ Add size</button>
+    </div>`).join("");
+  setView(`
+    <div class="card">
+      <label class="lbl">Article</label><input value="${esc(p.article)}" oninput="editP.article=this.value">
+      <label class="lbl">Name</label><input value="${esc(p.name)}" oninput="editP.name=this.value">
+      <div class="row"><div class="grow"><label class="lbl">MRP ₹</label><input inputmode="decimal" value="${num(p.mrp) || ''}" oninput="editP.mrp=num(this.value)"></div>
+      <div class="grow"><label class="lbl">Selling price ₹</label><input inputmode="decimal" value="${num(p.price) || ''}" oninput="editP.price=num(this.value)"></div></div>
+      <label class="lbl">Category</label><input value="${esc(p.category)}" oninput="editP.category=this.value">
+      <label class="row" style="margin-top:10px"><input type="checkbox" style="width:auto;height:auto" ${p.active !== false ? "checked" : ""} onchange="editP.active=this.checked"> Active (shows in the shop)</label>
+    </div>
+    <div class="sec">Photos</div>
+    <div class="row" style="flex-wrap:wrap">${photos || '<span class="muted">No photo yet.</span>'}</div>
+    <div style="margin:8px 0"><label class="btn sm alt" style="display:inline-flex;cursor:pointer">+ Add photo<input type="file" accept="image/*" style="display:none" onchange="addPhoto(this)"></label></div>
+    <div class="sec">Colours and sizes</div>
+    ${colours || '<div class="muted">No colour yet.</div>'}
+    <button class="btn alt sm" onclick="editP.colours.push({name:'',images:[],sizes:[]});drawProduct()">+ Add colour</button>
+    <div style="height:14px"></div>
+    <button class="btn full" id="btnPSave" onclick="saveProduct()">Save product</button>`);
+}
+function num2(v) { return num(v); }
+function setBarcodes(ci, si, v) {
+  const list = String(v).split(",").map((x) => x.trim()).filter(Boolean);
+  const s = editP.colours[ci].sizes[si]; s.barcodes = list; s.barcode = list[0] || "";
+}
+async function addPhoto(input) {
+  const f = input.files && input.files[0]; if (!f) return;
+  toast("Uploading photo...");
+  try {
+    if (!editP.id) editP.id = uid();
+    const name = await uploadPhoto(editP.id, f);
+    editP.images = (editP.images || []).concat([name]);
+    drawProduct(); toast("Photo added. Press Save product.");
+  } catch (e) { toast("Photo not uploaded. " + String(e.message).slice(0, 100)); }
+  input.value = "";
+}
+function removePhoto(i) { editP.images.splice(i, 1); drawProduct(); }
+async function saveProduct() {
+  const p = editP;
+  if (!p.article.trim()) { toast("Enter the article."); return; }
+  const btn = $("#btnPSave"); btn.disabled = true; btn.textContent = "Saving...";
+  try {
+    const body = {
+      id: p.id, article: p.article.trim(), name: p.name.trim(), description: p.description || "", brand: p.brand || "",
+      category: p.category || "", product_type: p.product_type || "", sub_category: p.sub_category || "",
+      price: num(p.price), mrp: num(p.mrp), active: p.active !== false, new_item: !!p.new_item,
+      images: p.images || [], videos: p.videos || [],
+      colours: (p.colours || []).filter((c) => (c.name || "").trim()).map((c) => ({
+        name: c.name.trim(), images: c.images || [],
+        sizes: (c.sizes || []).filter((s) => (s.size || "").trim()).map((s) => ({
+          size: s.size.trim(), qty: Math.max(0, parseInt(s.qty) || 0), barcode: s.barcode || (s.barcodes || [])[0] || "",
+          barcodes: s.barcodes || (s.barcode ? [s.barcode] : []), mrp: num(s.mrp), price: num(s.price),
+        })),
+      })),
+    };
+    await owner("owner_upsert_product", { p: body });
+    const i = cache.products.findIndex((x) => x.id === p.id);
+    if (i >= 0) cache.products[i] = body; else cache.products.unshift(body);
+    toast("Product saved");
+    back();
+  } catch (e) {
+    if (isAuthErr(e)) return showLogin("Wrong owner code. Please enter it again.");
+    toast("Not saved. " + String(e.message).slice(0, 120));
+    btn.disabled = false; btn.textContent = "Save product";
+  }
+}
+
+// ============ stock
+let stockFilter = "low";
+let stockRows = [];
+function stockStep(i, d) { const x = stockRows[i]; if (x) stockDelta(x.p.id, x.colour, x.s.size, d); }
+function stockSetAt(i) { const x = stockRows[i]; if (x) stockSet(x.p.id, x.colour, x.s.size, x.q); }
+function viewStock() {
+  if (!cache.products) { setView(`<div class="card">Loading...</div>`); loadCache().then(() => render()).catch(() => showLogin("Wrong owner code.")); return; }
+  setView(`<div>${[["low", "Low"], ["out", "Out of stock"], ["all", "All"]].map(([k, l]) => `<span class="chip ${stockFilter === k ? 'on' : ''}" onclick="stockFilter='${k}';viewStock()">${l}</span>`).join("")}</div>
+    <div id="slist" style="margin-top:8px"></div>`);
+  const rows = [];
+  for (const p of cache.products) for (const c of (p.colours || [])) for (const s of (c.sizes || [])) {
+    if (!s || typeof s !== "object") continue;
+    const q = num(s.qty);
+    if (stockFilter === "low" && !(q >= 1 && q <= 2)) continue;
+    if (stockFilter === "out" && q > 0) continue;
+    rows.push({ p, colour: c.name, s, q });
+  }
+  stockRows = rows.slice(0, 300);
+  $("#slist").innerHTML = stockRows.map((x, i) => `<div class="card row">
+      <div class="grow"><div class="b">${esc(x.p.article)} · ${esc(x.p.name)}</div><div class="muted">${esc(x.colour)} / Size ${esc(x.s.size)}</div></div>
+      <button class="btn sm alt" onclick="stockStep(${i},-1)">-</button>
+      <div class="b" style="min-width:34px;text-align:center" onclick="stockSetAt(${i})">${x.q}</div>
+      <button class="btn sm alt" onclick="stockStep(${i},1)">+</button>
+    </div>`).join("") || `<div class="muted">Nothing here.</div>`;
+}
+async function stockDelta(pid, colour, size, delta) {
+  try {
+    await owner("owner_apply_stock", { p_product: pid, p_colour: colour, p_size: size, p_delta: delta, p_op: uid(), p_reason: "MANUAL" });
+    const p = cache.products.find((x) => x.id === pid);
+    const s = p && (p.colours || []).find((c) => c.name === colour)?.sizes.find((z) => z.size === size);
+    if (s) s.qty = Math.max(0, num(s.qty) + delta);
+    viewStock();
+  } catch (e) { if (isAuthErr(e)) return showLogin("Wrong owner code. Please enter it again."); toast("Stock not changed. " + String(e.message).slice(0, 100)); }
+}
+async function stockSet(pid, colour, size, now) {
+  const v = prompt("New quantity for " + size + " (now " + now + ")", String(now));
+  if (v === null) return;
+  const n = parseInt(v, 10); if (isNaN(n) || n < 0) { toast("Enter a number 0 or more."); return; }
+  if (n === now) return;
+  await stockDelta(pid, colour, size, n - now);
+}
+
+// ============ bills
+function viewBills() {
+  if (!cache.bills) { setView(`<div class="card">Loading...</div>`); loadCache().then(() => render()).catch(() => showLogin("Wrong owner code.")); return; }
+  const list = liveBills().slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 150);
+  setView(list.map((b) => `<div class="card row" onclick="go('bill','${b.id}')">
+      <div class="grow"><div class="b">${esc(b.bill_no)}</div>
+      <div class="muted">${fmtTime(b.created_at)} · ${esc(b.payment_method || "")} ${b.customer_name ? "· " + esc(b.customer_name) : ""}</div></div>
+      <div class="b">${money(b.total)}</div></div>`).join("") || `<div class="muted">No bills yet.</div>`);
+}
+function viewBill(id) {
+  const b = liveBills().find((x) => x.id === id);
+  if (!b) { toast("Bill not found"); return back(); }
+  let items = []; try { items = typeof b.items === "string" ? JSON.parse(b.items) : (b.items || []); } catch (e) {}
+  setView(`<div class="card"><div class="b">${esc(b.bill_no)}</div><div class="muted">${fmtTime(b.created_at)} · ${esc(b.payment_method || "")}</div>
+      ${b.customer_name || b.customer_mobile ? `<div style="margin-top:6px">${esc(b.customer_name || "")} ${esc(b.customer_mobile || "")}</div>` : ""}</div>
+    ${items.map((i) => `<div class="card"><div class="b">${esc(i.name)}</div><div>${esc(i.article)} · ${esc(i.colour)} / ${esc(i.size)}</div>
+      <div class="sumline"><span>${i.qty} × ${money(i.price)}</span><span class="b">${money(num(i.qty) * num(i.price))}</span></div></div>`).join("")}
+    <div class="card"><div class="sumline big"><span>Total</span><span class="red">${money(b.total)}</span></div>
+      <div class="sumline"><span>Paid</span><span>${money(b.amount_paid)}</span></div>
+      <div class="sumline"><span>Balance</span><span>${money(b.balance)}</span></div></div>`);
+}
+
+// ============ online orders
+let orderFilter = "all";
+function viewOrders() {
+  if (!cache.orders) { setView(`<div class="card">Loading...</div>`); loadCache().then(() => render()).catch(() => showLogin("Wrong owner code.")); return; }
+  const list = cache.orders.filter((o) => orderFilter === "all" || o.order_status === "New").sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  setView(`<div><span class="chip ${orderFilter === 'all' ? 'on' : ''}" onclick="orderFilter='all';viewOrders()">All</span><span class="chip ${orderFilter === 'pending' ? 'on' : ''}" onclick="orderFilter='pending';viewOrders()">Pending (New)</span></div>
+    <div style="margin-top:8px">${list.map((o) => `<div class="card row" onclick="go('order','${o.id}')">
+      <div class="grow"><div class="b">${esc(o.id).slice(0, 8)}</div><div class="muted">${fmtTime(o.created_at)} · ${esc(o.payment_status || "")}</div></div>
+      <div style="text-align:right"><div class="b">${money(o.total)}</div><div class="muted">${esc(o.order_status || "")}</div></div></div>`).join("") || `<div class="muted">No orders.</div>`}</div>`);
+}
+function viewOrder(id) {
+  const o = (cache.orders || []).find((x) => x.id === id);
+  if (!o) { toast("Order not found"); return back(); }
+  let cust = {}, items = []; try { cust = typeof o.customer === "string" ? JSON.parse(o.customer) : (o.customer || {}); } catch (e) {}
+  try { items = typeof o.items === "string" ? JSON.parse(o.items) : (o.items || []); } catch (e) {}
+  setView(`<div class="card"><div class="b">${esc(o.id)}</div><div class="muted">${fmtTime(o.created_at)} · ${esc(o.payment_status || "")}</div>
+      <div style="margin-top:6px">${esc(cust.name || "")} ${esc(cust.mobile || "")}</div></div>
+    ${items.map((i) => `<div class="card"><div class="b">${esc(i.name || i.article || "")}</div><div class="muted">${esc(i.colour || "")} ${i.size ? "/ " + esc(i.size) : ""} · qty ${esc(i.qty || 1)}</div></div>`).join("")}
+    <div class="card">
+      <label class="lbl">Status</label>
+      <select id="ost">${ORDER_STATUSES.map((s) => `<option ${s === o.order_status ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <label class="lbl">Courier</label><input id="ocour" value="${esc(o.courier || "")}">
+      <label class="lbl">Tracking number</label><input id="otrack" value="${esc(o.tracking_no || "")}">
+      <label class="lbl">Shipping ₹</label><input id="oship" inputmode="decimal" value="${num(o.shipping) || ''}">
+      <div style="margin-top:12px"><button id="btnO" class="btn full" onclick="saveOrder('${o.id}')">Save order</button></div>
+    </div>`);
+}
+async function saveOrder(id) {
+  const btn = $("#btnO"); btn.disabled = true;
+  try {
+    await owner("owner_update_order", { p_id: id, p_status: $("#ost").value, p_tracking: $("#otrack").value.trim(), p_courier: $("#ocour").value.trim(), p_shipping: num($("#oship").value) });
+    const o = cache.orders.find((x) => x.id === id);
+    if (o) { o.order_status = $("#ost").value; o.tracking_no = $("#otrack").value.trim(); o.courier = $("#ocour").value.trim(); o.shipping = num($("#oship").value); }
+    toast("Order saved"); back();
+  } catch (e) { if (isAuthErr(e)) return showLogin("Wrong owner code. Please enter it again."); toast("Not saved. " + String(e.message).slice(0, 100)); btn.disabled = false; }
+}
+
+// ============ customers (read only for now)
+function viewCustomers() {
+  if (!cache.customers) { setView(`<div class="card">Loading...</div>`); loadCache("customers").then(() => render()).catch(() => showLogin("Wrong owner code.")); return; }
+  setView(cache.customers.map((c) => `<div class="card"><div class="b">${esc(c.name || "")}</div><div class="muted">${esc(c.mobile || "")} ${c.city ? "· " + esc(c.city) : ""}</div></div>`).join("") || `<div class="muted">No customers yet.</div>`);
+}
+
+// ============ start
+(function start() {
+  if (!code()) { showLogin(""); return; }
+  owner("owner_ping").then(() => { current = { name: "home", arg: null }; render(); })
+    .catch((e) => { if (isAuthErr(e)) showLogin("Wrong owner code."); else { current = { name: "home", arg: null }; render(); } });
 })();
 </script>
 </body>
