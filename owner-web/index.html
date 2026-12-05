@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shivtej Owner">
+<meta name="theme-color" content="#E30613">
+<title>Shivtej Owner</title>
+<style>
+  :root { --red:#E30613; --red2:#C62828; --green:#2E7D32; --amber:#EF6C00; --blue:#1565C0; --ink:#111; --muted:#555; --line:#DDD; --soft:#F2F2F2; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body { background:#fff; color:var(--ink); font-family: -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; min-height:100vh; }
+  header { background:var(--red); color:#fff; height:52px; display:flex; align-items:center; padding:0 16px; font-weight:700; font-size:17px; position:sticky; top:0; z-index:5; }
+  header .grow { flex:1; }
+  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.7); border-radius:16px; padding:5px 12px; font-size:13px; font-weight:600; }
+  main { padding:12px 16px 40px; max-width:640px; margin:0 auto; }
+  .hidden { display:none !important; }
+  /* login */
+  .login { padding:32px 8px; }
+  .brand { color:var(--red); font-size:26px; font-weight:700; margin:0; }
+  .sub { font-size:17px; margin:2px 0 22px; }
+  .txt { font-size:14px; color:#333; margin:0 0 14px; line-height:1.4; }
+  label.field { display:block; position:relative; margin-bottom:8px; }
+  label.field span { position:absolute; top:-9px; left:12px; background:#fff; padding:0 4px; font-size:12px; color:#555; }
+  input { width:100%; height:52px; border:1px solid #6B6B6B; border-radius:6px; padding:0 14px; font-size:17px; outline:none; }
+  input:focus { border:2px solid var(--red); }
+  .btn { display:flex; align-items:center; justify-content:center; width:100%; height:48px; border:0; border-radius:24px; background:var(--red); color:#fff; font-size:16px; font-weight:700; margin-top:12px; }
+  .btn[disabled] { opacity:.6; }
+  .err { color:#B00020; font-size:14px; min-height:20px; margin-top:8px; }
+  /* dashboard */
+  .banner { border-radius:8px; padding:9px 12px; font-size:13px; margin:0 0 10px; }
+  .banner.warn { background:#FFE0B2; }
+  .banner.bad { background:#FFCDD2; }
+  .sec { font-weight:700; font-size:16px; margin:14px 0 8px; display:flex; align-items:center; }
+  .sec .grow { flex:1; }
+  .sec .link { color:var(--red); font-size:13px; font-weight:600; background:none; border:0; padding:0; }
+  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .tile { border:1px solid var(--line); border-radius:12px; padding:10px 4px; text-align:center; font-size:12px; font-weight:600; line-height:1.2; background:#fff; color:var(--ink); }
+  .tile .ic { width:36px; height:36px; border-radius:50%; margin:0 auto 6px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:15px; }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .kpi { border:1px solid var(--line); border-radius:12px; padding:10px 12px; background:#fff; }
+  .kpi .t { font-size:12px; color:var(--muted); }
+  .kpi .v { font-size:20px; font-weight:700; margin:2px 0; }
+  .kpi .s { font-size:11px; color:#777; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 16px; border-radius:20px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+
+<header>
+  <span>Shivtej Owner</span>
+  <span class="grow"></span>
+  <button id="btnLogout" class="hidden">Logout</button>
+</header>
+
+<main>
+  <!-- Owner code screen (opens first) -->
+  <section id="login" class="login hidden">
+    <h1 class="brand">Shivtej Footwear</h1>
+    <div class="sub">Owner App</div>
+    <p class="txt">Enter your secret owner code (the one you set in the Supabase SQL). It is saved only on this browser.</p>
+    <label class="field"><span>Owner code</span>
+      <input id="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <button id="btnLogin" class="btn">Continue</button>
+    <div id="loginErr" class="err"></div>
+  </section>
+
+  <!-- Dashboard (after login) -->
+  <section id="home" class="hidden">
+    <div id="banner"></div>
+
+    <div class="sec"><span class="grow">Quick actions</span></div>
+    <div class="tiles" id="tiles"></div>
+
+    <div class="sec"><span class="grow">Overview</span>
+      <button id="btnRefresh" class="link">Refresh</button>
+    </div>
+    <div class="kpis" id="kpis"><div class="kpi"><div class="t">Loading...</div></div></div>
+    <div id="updated" style="font-size:12px;color:#777;margin-top:10px;"></div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const SB_URL = "https://rvufigsdclnzelmepigb.supabase.co";
+const SB_KEY = "sb_publishable_YFlygJkQiunpibtfKOBv5w_sR96do0w";
+const LOW_LIMIT = 2;           // same as the app's default low-stock limit
+const STORE = "shivtej_owner_code";
+
+const $ = (s) => document.querySelector(s);
+
+function getCode() { try { return localStorage.getItem(STORE) || ""; } catch (e) { return ""; } }
+function setCode(c) { try { localStorage.setItem(STORE, c); } catch (e) {} }
+function clearCode() { try { localStorage.removeItem(STORE); } catch (e) {} }
+
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+async function rpc(fn, args) {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  const text = await r.text();
+  if (!r.ok) { const e = new Error(text); e.status = r.status; throw e; }
+  return text ? JSON.parse(text) : null;
+}
+
+function money(n) {
+  return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
+}
+
+function showLogin(msg) {
+  $("#home").classList.add("hidden");
+  $("#btnLogout").classList.add("hidden");
+  $("#login").classList.remove("hidden");
+  $("#loginErr").textContent = msg || "";
+  $("#code").value = "";
+  $("#code").focus();
+}
+
+function showHome() {
+  $("#login").classList.add("hidden");
+  $("#home").classList.remove("hidden");
+  $("#btnLogout").classList.remove("hidden");
+}
+
+// ---------- login
+async function doLogin() {
+  const code = $("#code").value.trim();
+  if (!code) { $("#loginErr").textContent = "Enter the owner code."; return; }
+  const btn = $("#btnLogin");
+  btn.disabled = true; btn.textContent = "Checking...";
+  try {
+    await rpc("owner_ping", { p_code: code });
+    setCode(code);
+    await openHome();
+  } catch (e) {
+    if (String(e.message).includes("INVALID_OWNER_CODE")) $("#loginErr").textContent = "Wrong owner code.";
+    else $("#loginErr").textContent = "Could not check the owner code. It needs internet.";
+  } finally {
+    btn.disabled = false; btn.textContent = "Continue";
+  }
+}
+
+// ---------- quick actions (phase 1: the buttons show, the screens come next)
+const QUICK = [
+  ["New Bill", "#E30613", "B"], ["Add Customer", "#1565C0", "C"], ["Add Product", "#2E7D32", "P"],
+  ["Staff", "#6A1B9A", "S"], ["Customers", "#EF6C00", "C"], ["Customer Dues", "#C62828", "D"],
+];
+function renderTiles() {
+  $("#tiles").innerHTML = QUICK.map(([label, color, letter]) =>
+    `<button class="tile" data-label="${label}"><div class="ic" style="background:${color}">${letter}</div>${label}</button>`
+  ).join("");
+  $("#tiles").querySelectorAll(".tile").forEach(b => b.addEventListener("click", () =>
+    toast(b.dataset.label + ": next step")));
+}
+
+// ---------- dashboard figures (same rules as the Android dashboard)
+async function openHome() {
+  renderTiles();
+  showHome();
+  $("#banner").innerHTML = "";
+  await loadDashboard();
+}
+
+async function loadDashboard() {
+  const code = getCode();
+  $("#btnRefresh").disabled = true;
+  try {
+    const [products, bills, orders] = await Promise.all([
+      rpc("owner_list_products", { p_code: code }),
+      rpc("owner_list_bills", { p_code: code }),
+      rpc("owner_list_orders", { p_code: code }),
+    ]);
+    const pl = Array.isArray(products) ? products : [];
+    const bl = (Array.isArray(bills) ? bills : []).filter(b => !b.deleted);
+    const ol = Array.isArray(orders) ? orders : [];
+
+    let stock = 0, low = 0, out = 0;
+    for (const p of pl) for (const c of (p.colours || [])) for (const s of (c.sizes || [])) {
+      if (typeof s !== "object" || s === null) continue;
+      const q = Number(s.qty) || 0;
+      if (q > 0) stock += q;
+      if (q <= 0) out++; else if (q <= LOW_LIMIT) low++;
+    }
+    const active = pl.filter(p => p.active !== false).length;
+
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const today = bl.filter(b => new Date(b.created_at).getTime() >= start.getTime());
+    const todaySales = today.reduce((a, b) => a + (Number(b.total) || 0), 0);
+    const pending = ol.filter(o => o.order_status === "New").length;
+
+    const kpis = [
+      ["Total Products", pl.length, `${active} active`, "#111"],
+      ["Total Stock", stock, "pairs in stock", "#2E7D32"],
+      ["Low Stock", low, `sizes with 1-${LOW_LIMIT} left`, "#EF6C00"],
+      ["Out of Stock", out, "sizes at 0", "#C62828"],
+      ["Today's POS Sales", money(todaySales), "shop sales today", "#E30613"],
+      ["Today's Bills", today.length, "bills today", "#1565C0"],
+      ["Website Orders", ol.length, "all online orders", "#283593"],
+      ["Pending Orders", pending, "new, not confirmed", "#EF6C00"],
+    ];
+    $("#kpis").innerHTML = kpis.map(([t, v, s, c]) =>
+      `<div class="kpi"><div class="t">${t}</div><div class="v" style="color:${c}">${v}</div><div class="s">${s}</div></div>`
+    ).join("");
+    $("#updated").textContent = "Updated " + new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    $("#banner").innerHTML = "";
+  } catch (e) {
+    if (e.status === 401 || e.status === 403 || String(e.message).includes("INVALID_OWNER_CODE")) {
+      clearCode(); showLogin("Wrong owner code. Please enter it again.");
+      return;
+    }
+    $("#banner").innerHTML = `<div class="banner bad">Could not load. Check the internet and press Refresh.</div>`;
+  } finally {
+    $("#btnRefresh").disabled = false;
+  }
+}
+
+// ---------- events
+$("#btnLogin").addEventListener("click", doLogin);
+$("#code").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
+$("#btnRefresh").addEventListener("click", loadDashboard);
+$("#btnLogout").addEventListener("click", () => { clearCode(); showLogin(""); });
+
+// ---------- start
+(async function start() {
+  const code = getCode();
+  if (!code) { showLogin(""); return; }
+  try {
+    await rpc("owner_ping", { p_code: code });
+    await openHome();
+  } catch (e) {
+    if (String(e.message).includes("INVALID_OWNER_CODE")) { clearCode(); showLogin("Wrong owner code."); }
+    else { openHome(); }   // no internet: show the screen; Refresh tries again
+  }
+})();
+</script>
+</body>
+</html>
