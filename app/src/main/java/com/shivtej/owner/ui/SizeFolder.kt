@@ -3,6 +3,8 @@
 package com.shivtej.owner.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +37,8 @@ fun SizeFolderScreen(app: App) {
     var size by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
+    var addingColour by remember { mutableStateOf(false) }
+    var addingSize by remember { mutableStateOf(false) }
     var log by remember { mutableStateOf<List<ScanLog>>(emptyList()) }
     // the same label held in front of the camera is counted once: a code seen again within 4 seconds is ignored
     val recent = remember { HashMap<String, Long>() }
@@ -104,7 +108,8 @@ fun SizeFolderScreen(app: App) {
             ChipGrid(
                 options = product.variants.map { it.colour to it.colour },
                 selected = colour, perRow = 3,
-                onPick = { colour = it; size = null }
+                onPick = { colour = it; size = null },
+                addText = "Add colour", onAdd = { addingColour = true }
             )
 
             if (variant != null) {
@@ -112,7 +117,8 @@ fun SizeFolderScreen(app: App) {
                 ChipGrid(
                     options = variant.sizes.map { it.size to "${it.size} · ${it.qty}" },
                     selected = size, perRow = 4,
-                    onPick = { size = it }
+                    onPick = { size = it },
+                    addText = "Add size", onAdd = { addingSize = true }
                 )
                 Text("Number after the size = pieces in stock now", fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             }
@@ -164,23 +170,84 @@ fun SizeFolderScreen(app: App) {
                     )
                 }
             }
+
+            if (addingColour) {
+                NameDialog(
+                    title = "Add colour", label = "Colour name (e.g. BLACK)",
+                    onDismiss = { addingColour = false },
+                    onSave = { name ->
+                        addingColour = false
+                        scope.launch {
+                            runCatching { app.repo.addColour(product.id, name) }
+                                .onSuccess { saved -> colour = saved; size = null; toast(ctx, "Colour added: $saved") }
+                                .onFailure { toast(ctx, it.message ?: "Colour not saved") }
+                        }
+                    }
+                )
+            }
+            if (addingSize && variant != null) {
+                val colNow = variant.colour
+                NameDialog(
+                    title = "Add size to $colNow", label = "Size (e.g. 7)",
+                    onDismiss = { addingSize = false },
+                    onSave = { name ->
+                        addingSize = false
+                        scope.launch {
+                            runCatching { app.repo.addSize(product.id, colNow, name) }
+                                .onSuccess { size = name.trim(); toast(ctx, "Size added: ${name.trim()}. Scan the piece to add 1.") }
+                                .onFailure { toast(ctx, it.message ?: "Size not saved") }
+                        }
+                    }
+                )
+            }
         }
     }
 }
 
-/** Chips in rows of [perRow]. options = (key, text); the key is what is selected and given back by onPick. */
+/** Small dialog with one text box. Save is off while the box is empty. */
 @Composable
-private fun ChipGrid(options: List<Pair<String, String>>, selected: String?, perRow: Int, onPick: (String) -> Unit) {
+private fun NameDialog(title: String, label: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text(label) }) },
+        confirmButton = {
+            TextButton(onClick = { onSave(text.trim()) }, enabled = text.isNotBlank()) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/**
+ * Chips in rows of [perRow]. options = (key, text); the key is what is selected and given back by onPick.
+ * The last chip is the add chip (plus icon): addText + onAdd.
+ */
+@Composable
+private fun ChipGrid(
+    options: List<Pair<String, String>>, selected: String?, perRow: Int, onPick: (String) -> Unit,
+    addText: String, onAdd: () -> Unit
+) {
+    val cells: List<Pair<String, String>?> = options + listOf(null)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.chunked(perRow).forEach { row ->
+        cells.chunked(perRow).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { (key, text) ->
-                    FilterChip(
-                        selected = selected == key,
-                        onClick = { onPick(key) },
-                        label = { Text(text, maxLines = 1, fontSize = 13.sp) },
-                        modifier = Modifier.weight(1f)
-                    )
+                row.forEach { cell ->
+                    if (cell == null) {
+                        AssistChip(
+                            onClick = onAdd,
+                            label = { Text(addText, maxLines = 1, fontSize = 12.sp) },
+                            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        FilterChip(
+                            selected = selected == cell.first,
+                            onClick = { onPick(cell.first) },
+                            label = { Text(cell.second, maxLines = 1, fontSize = 13.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
                 repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }

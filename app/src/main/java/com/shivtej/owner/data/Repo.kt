@@ -490,6 +490,30 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         return "OK"
     }
 
+    /** Size folder: adds a new colour (no sizes yet). Returns the saved colour name. */
+    suspend fun addColour(pid: String, colour: String): String {
+        val p = load(pid) ?: error("Item not found")
+        val name = capName(colour)
+        require(name.isNotEmpty()) { "Colour name is required" }
+        require(p.variants.none { it.colour.trim().equals(name, ignoreCase = true) }) { "This colour is already in the item" }
+        saveProduct(p.copy(variants = p.variants + Variant(name, emptyList(), emptyList())), isNew = false)
+        return name
+    }
+
+    /** Size folder: adds a new size to a colour with 0 stock. Price and MRP are copied from the item's current size. */
+    suspend fun addSize(pid: String, colour: String, size: String) {
+        val p = load(pid) ?: error("Item not found")
+        val sz = size.trim()
+        require(sz.isNotEmpty()) { "Size is required" }
+        val v = p.variants.firstOrNull { it.colour == colour } ?: error("Colour not found")
+        require(v.sizes.none { it.size.trim().equals(sz, ignoreCase = true) }) { "Size $sz is already in this colour" }
+        val ref = p.variants.flatMap { it.sizes }.firstOrNull()
+        val mrp = ref?.mrp ?: p.mrp
+        val price = ref?.price ?: p.price
+        val nv = v.copy(sizes = v.sizes + SizeStock(sz, 0, "", emptyList(), mrp, price))
+        saveProduct(p.copy(variants = p.variants.map { if (it.colour == colour) nv else it }), isNew = false)
+    }
+
     suspend fun adjustStock(pid: String, colour: String, size: String, delta: Int, reason: String): Int {
         var after = 0
         db.withTransaction {

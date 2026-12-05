@@ -171,10 +171,12 @@ internal data class NoPhotoRow(
 internal fun noPhotoRows(products: List<Product>): List<NoPhotoRow> {
     val out = ArrayList<NoPhotoRow>()
     products.forEach { p ->
-        val title = titleOf(p.brand, p.article, p.name)
-        p.variants.forEach { v ->
-            if (v.images.isEmpty()) out.add(NoPhotoRow(p.id, title, p.article, p.brand, p.name, v.colour,
-                v.sizes.sumOf { it.qty }, p.allImages.firstOrNull()))
+        // only an item with not one photo (no item photo and no colour photo) is listed; all its colours are shown
+        if (p.allImages.isEmpty()) {
+            val title = titleOf(p.brand, p.article, p.name)
+            p.variants.forEach { v ->
+                out.add(NoPhotoRow(p.id, title, p.article, p.brand, p.name, v.colour, v.sizes.sumOf { it.qty }, null))
+            }
         }
     }
     return out.sortedWith(compareBy({ it.title }, { it.colour }))
