@@ -35,6 +35,7 @@ private val SEARCH_EXTRAS: List<SearchEntry> = listOf(
     SearchEntry("Stock / Inventory", "Stock", Route.Stock(), "stock स्टॉक"),
     SearchEntry("Stock check", "Stock", Route.StockCheck, "स्टॉक चेक stock check scan"),
     SearchEntry("No barcode pieces", "Stock", Route.NoBarcode, "बिना बारकोड no barcode"),
+    SearchEntry("Size folder", "Stock", Route.SizeFolder, "size folder साइज़ फोल्डर barcode scan"),
     SearchEntry("Reports", "Sales", Route.Reports, "रिपोर्ट report refunds revenue"),
     SearchEntry("Tasks & Reminders", "App", Route.Tasks, "task reminder याद"),
     SearchEntry("Staff & Sales", "Staff", Route.Staff, "staff स्टाफ"),

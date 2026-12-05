@@ -92,6 +92,7 @@ sealed interface Route {
     data class ReturnReceipt(val id: String) : Route
     // ---- pieces in stock that still have no barcode (scan a label to give it one)
     object NoBarcode : Route
+    object SizeFolder : Route
 }
 
 class Nav(private val stack: MutableList<Route>) {

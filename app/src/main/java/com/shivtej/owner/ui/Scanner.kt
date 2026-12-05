@@ -16,6 +16,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -58,7 +61,7 @@ fun ScannerDialog(title: String = "Scan barcode / QR", onResult: (String) -> Uni
 
 @androidx.annotation.OptIn(markerClass = [ExperimentalGetImage::class])
 @Composable
-private fun CameraPreview(onCode: (String) -> Unit) {
+private fun CameraPreview(onCode: (String) -> Unit, continuous: Boolean = false) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val previewView = remember { PreviewView(ctx) }
@@ -92,7 +95,11 @@ private fun CameraPreview(onCode: (String) -> Unit) {
                     scanner.process(img)
                         .addOnSuccessListener { list ->
                             val v = list.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
-                            if (v != null && handled.compareAndSet(false, true)) main.post { latestOnCode(v) }
+                            if (v != null && handled.compareAndSet(false, true)) {
+                                main.post { latestOnCode(v) }
+                                // continuous mode: read again after a short pause (the caller ignores the same piece for a few seconds)
+                                if (continuous) main.postDelayed({ handled.set(false) }, 1500)
+                            }
                         }
                         .addOnCompleteListener { proxy.close() }
                 }
@@ -107,4 +114,35 @@ private fun CameraPreview(onCode: (String) -> Unit) {
         }
     }
     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+}
+
+/** One line of the scan log. The barcode itself is never shown. */
+data class ScanLog(val ok: Boolean, val note: String)
+
+/**
+ * Camera that stays open for many pieces (Size folder). Each decoded code goes to onCode;
+ * the log under the camera shows Added (green) or Already in system (red).
+ */
+@Composable
+fun ContinuousScanner(title: String, log: List<ScanLog>, onCode: (String) -> Unit, onDone: () -> Unit) {
+    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Color.Black) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDone) { Text("Done", color = Color.White) }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) { CameraPreview(onCode, continuous = true) }
+                Column(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(12.dp)) {
+                    Text("Added: ${log.count { it.ok }} · Already in system: ${log.count { !it.ok }}",
+                        color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    log.take(5).forEach { l ->
+                        Text(l.note, color = if (l.ok) Color(0xFF81C784) else Color(0xFFEF9A9A),
+                            fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+            }
+        }
+    }
 }

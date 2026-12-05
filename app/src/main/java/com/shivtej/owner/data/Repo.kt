@@ -469,6 +469,27 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     }
 
     // ---------------------------------------------------------- stock
+    /**
+     * Size folder: one scanned piece = one more piece in that size, with its barcode saved.
+     * Returns "OK" when added, "DUP" when this barcode is already in the system (anywhere). Nothing is added twice.
+     */
+    suspend fun scanIn(pid: String, colour: String, size: String, code: String): String {
+        val c = code.trim()
+        if (c.isEmpty()) return "DUP"
+        val taken = dao.sizesByBarcode(c).isNotEmpty() || dao.pieceByBarcode(c) != null
+        if (taken) return "DUP"
+        val cur = dao.sizesOf(pid).firstOrNull { it.colour == colour && it.size == size }
+            ?: throw IllegalArgumentException("Item not found")
+        db.withTransaction {
+            dao.putPieces(listOf(PieceBarcodeE(c, pid, colour, size)))
+            dao.putSizes(listOf(cur.copy(barcode = if (cur.barcode.isBlank()) c else cur.barcode)))
+            val p = load(pid)!!
+            enqueue("BARCODE_ASSIGNMENT", pid, productJson(p))
+        }
+        adjustStock(pid, colour, size, 1, "SCAN_IN")
+        return "OK"
+    }
+
     suspend fun adjustStock(pid: String, colour: String, size: String, delta: Int, reason: String): Int {
         var after = 0
         db.withTransaction {

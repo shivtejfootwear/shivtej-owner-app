@@ -41,6 +41,7 @@ val QUICK_CATALOG: List<QuickActionDef> = listOf(
     QuickActionDef("staff_bills", "Staff Bills", Icons.Filled.Inbox, Color(0xFF283593), Route.StaffBills),
     QuickActionDef("stock_check", "Stock check", Icons.Filled.QrCodeScanner, Color(0xFF2E7D32), Route.StockCheck),
     QuickActionDef("no_barcode", "No barcode pieces", Icons.Filled.LabelOff, Color(0xFFEF6C00), Route.NoBarcode),
+    QuickActionDef("size_folder", "Size folder", Icons.Filled.Folder, Color(0xFF1565C0), Route.SizeFolder),
     QuickActionDef("returns", "Returns (वापसी)", Icons.Filled.Undo, Color(0xFFC62828), Route.Returns),
     QuickActionDef("item_history", "Item History", ItemHistoryIcon, Color(0xFF3949AB), Route.ItemHistory),
     // ---- screens from the side menu and the rest of the app (any of them can be added)
