@@ -37,10 +37,17 @@ const LIMITS: Record<string, { types: Record<string, string>; maxBytes: number }
 
 const PRODUCT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
+// CORS: the owner web app (GitHub Pages) calls this function from the browser.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-owner-code, x-kind, x-product-id",
+};
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { ...CORS, "Content-Type": "application/json" },
   });
 }
 
@@ -125,6 +132,7 @@ async function readCappedBody(req: Request, max: number): Promise<Uint8Array | n
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
 
   // Metadata comes from headers, so the body can be the raw file bytes.
