@@ -7,6 +7,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -222,12 +229,13 @@ private fun NoPhotoPanel(app: App) {
         }
     }
     val groups = remember(shown) { shown.groupBy { it.pid }.values.toList() }
-
+    var openPid by remember { mutableStateOf<String?>(null) }
     var addRow by remember { mutableStateOf<NoPhotoRow?>(null) }
     var askSource by remember { mutableStateOf(false) }
+    var pickedPaths by remember { mutableStateOf<List<String>>(emptyList()) }   // chosen photos, waiting for Done
     var camFile by remember { mutableStateOf<File?>(null) }
 
-    // the chosen photos are saved to the colour as they are (full photo, no crop)
+    // Done: the chosen photos are saved to the colour as they are (full photo, no crop)
     fun upload(row: NoPhotoRow?, photos: List<String>) {
         addRow = null
         if (row == null || photos.isEmpty()) return
@@ -238,28 +246,28 @@ private fun NoPhotoPanel(app: App) {
                     if (v.colour == row.colour) v.copy(images = v.images + photos) else v
                 })
                 app.repo.saveProduct(updated, isNew = false)
-            }.onSuccess { toast(ctx, "Photo added: ${row.title} · ${row.colour}") }
-                .onFailure { toast(ctx, it.message ?: "Photo not saved") }
+            }.onSuccess { toast(ctx, "Photos submitted: ${row.title} · ${row.colour}") }
+                .onFailure { toast(ctx, it.message ?: "Photos not saved") }
         }
     }
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
-        val row = addRow
-        upload(row, uris.mapNotNull { Images.importUri(ctx, it) })
+        pickedPaths = pickedPaths + uris.mapNotNull { Images.importUri(ctx, it) }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = camFile
         val path = if (ok && f != null) Images.importUri(ctx, Uri.fromFile(f)) else null
         f?.delete()
-        upload(addRow, listOfNotNull(path))
+        if (path != null) pickedPaths = pickedPaths + path
     }
+    fun pickGallery() = gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
     val pending = addRow
     if (askSource && pending != null) {
         AlertDialog(
             onDismissRequest = { askSource = false; addRow = null },
             title = { Text("Add photo: ${pending.title} · ${pending.colour}") },
-            text = { Text("Pick one or more photos from gallery, or take a new photo. The photos are uploaded as they are.") },
+            text = { Text("Pick one or more photos from gallery, or take a new photo.") },
             confirmButton = {
                 Row {
                     TextButton(onClick = {
@@ -268,61 +276,103 @@ private fun NoPhotoPanel(app: App) {
                         camFile = f
                         camera.launch(uri)
                     }) { Text("Camera") }
-                    TextButton(onClick = {
-                        askSource = false
-                        gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }) { Text("Gallery") }
+                    TextButton(onClick = { askSource = false; pickGallery() }) { Text("Gallery") }
                 }
             },
             dismissButton = { TextButton(onClick = { askSource = false; addRow = null }) { Text("Cancel") } }
         )
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Colours without photo: ${rows.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("Press \"Add photo\" on a colour. You can add more than one photo per colour. Photos are uploaded in full.",
-                    fontSize = 12.sp)
+    // confirmation: the chosen photos are shown; Done submits them all
+    if (pickedPaths.isNotEmpty() && pending != null) {
+        ModalBottomSheet(onDismissRequest = { pickedPaths = emptyList(); addRow = null }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${pending.title} · ${pending.colour}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("${pickedPaths.size} photo(s) chosen. They are sent as they are, full photo.", fontSize = 12.sp)
+                Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 300.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pickedPaths.chunked(4).forEach { line ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            line.forEach { path -> Thumb(path, 76.dp, crop = false) }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { pickGallery() }, modifier = Modifier.weight(1f)) { Text("Add more") }
+                    Button(onClick = { val photos = pickedPaths; pickedPaths = emptyList(); upload(pending, photos) },
+                        modifier = Modifier.weight(1f)) { Text("Done (${pickedPaths.size})") }
+                }
             }
         }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Text("Colours without photo: ${rows.size}", fontWeight = FontWeight.Bold, fontSize = 15.sp,
+            modifier = Modifier.padding(top = 8.dp))
         OutlinedTextField(
-            value = query, onValueChange = { query = it }, singleLine = true,
+            value = query, onValueChange = { query = it; openPid = null }, singleLine = true,
             label = { Text("Search article, brand, name or colour") },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
         )
 
         if (rows.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("Every colour has a photo.", fontSize = 15.sp)
             }
         } else if (groups.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("No item found for this search", fontSize = 15.sp)
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(groups, key = { g -> g.first().pid }) { group ->
+            // small boxes, 4 in a line: one box per article
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = 8.dp)
+            ) {
+                gridItems(groups, key = { it.first().pid }) { group ->
                     val first = group.first()
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Thumb(first.photo, 84.dp, crop = false)
-                                Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                                    Text(first.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Text("Article: ${first.article}", fontSize = 12.sp)
-                                }
+                    val selected = openPid == first.pid
+                    Card(
+                        onClick = { openPid = if (selected) null else first.pid },
+                        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFFDECEA) else Color(0xFFF2F2F2))
+                    ) {
+                        Column(Modifier.padding(4.dp)) {
+                            Box(Modifier.fillMaxWidth().height(46.dp), contentAlignment = Alignment.Center) {
+                                Thumb(first.photo, 40.dp, crop = false)
                             }
-                            HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                            group.forEach { r ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Colour: ${r.colour}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                        Text("Stock: ${r.pieces} pieces", fontSize = 12.sp)
-                                    }
-                                    Button(onClick = { addRow = r; askSource = true }) { Text("Add photo") }
-                                }
+                            Text(first.title, fontWeight = FontWeight.Bold, fontSize = 10.sp, lineHeight = 12.sp,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${group.size} colour(s)", fontSize = 9.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // the colours of the chosen article, each with its own Add photo
+        val open = openPid?.let { id -> groups.firstOrNull { it.first().pid == id } }
+        if (open != null) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Column(Modifier.padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(open.first().title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Article: ${open.first().article}", fontSize = 11.sp)
+                        }
+                        TextButton(onClick = { openPid = null }) { Text("Close") }
+                    }
+                    open.forEach { r ->
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Colour: ${r.colour}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text("Stock: ${r.pieces} pieces", fontSize = 11.sp)
                             }
+                            Button(onClick = { addRow = r; askSource = true }) { Text("Add photo", fontSize = 13.sp) }
                         }
                     }
                 }
