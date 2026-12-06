@@ -2,6 +2,10 @@
 
 package com.shivtej.owner.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -29,7 +33,11 @@ import com.shivtej.owner.App
 import com.shivtej.owner.data.Product
 import com.shivtej.owner.data.titleOf
 import com.shivtej.owner.util.Images
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.FileOutputStream
+import java.util.UUID
 import java.io.File
 
 /** One size that still has pieces without a barcode. */
@@ -213,6 +221,18 @@ fun NoBarcodeScreen(app: App) {
  * "No photo pieces" tab. Pressing "Add photo" on a colour asks for gallery or camera,
  * then each chosen photo opens the square crop, and the cropped photos are saved to that colour.
  */
+/** Turns a saved photo 90 degrees clockwise and saves it as a new file. Returns the new path, or null. */
+private fun rotatePhotoFile(ctx: Context, path: String): String? = try {
+    val src = BitmapFactory.decodeFile(path)
+    val m = Matrix().apply { postRotate(90f) }
+    val out = Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+    val dir = File(ctx.filesDir, "images").apply { mkdirs() }
+    val f = File(dir, UUID.randomUUID().toString() + ".jpg")
+    FileOutputStream(f).use { out.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+    File(path).delete()
+    f.absolutePath
+} catch (e: Exception) { null }
+
 @Composable
 private fun NoPhotoPanel(app: App) {
     val ctx = LocalContext.current
@@ -289,11 +309,22 @@ private fun NoPhotoPanel(app: App) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${pending.title} · ${pending.colour}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text("${pickedPaths.size} photo(s) chosen. They are sent as they are, full photo.", fontSize = 12.sp)
-                Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 300.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pickedPaths.chunked(4).forEach { line ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            line.forEach { path -> Thumb(path, 76.dp, crop = false) }
+                Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 340.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pickedPaths.chunked(3).forEach { line ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            line.forEach { path ->
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Thumb(path, 96.dp, crop = false)
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val np = withContext(Dispatchers.IO) { rotatePhotoFile(ctx, path) }
+                                            if (np != null) pickedPaths = pickedPaths.map { if (it == path) np else it }
+                                        }
+                                    }) { Text("Rotate", fontSize = 12.sp) }
+                                }
+                            }
+                            repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -341,11 +372,12 @@ private fun NoPhotoPanel(app: App) {
                     ) {
                         Column(Modifier.padding(4.dp)) {
                             Box(Modifier.fillMaxWidth().height(46.dp), contentAlignment = Alignment.Center) {
-                                Thumb(first.photo, 40.dp, crop = false)
+                                Thumb(null, 40.dp, crop = false)   // no article photo on the tile; only colours without photo are named
                             }
                             Text(first.title, fontWeight = FontWeight.Bold, fontSize = 10.sp, lineHeight = 12.sp,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${group.size} colour(s)", fontSize = 9.sp)
+                            Text(group.joinToString(", ") { it.colour }, fontWeight = FontWeight.SemiBold, fontSize = 9.sp,
+                                color = Color(0xFFC62828), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
