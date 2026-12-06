@@ -178,12 +178,11 @@ internal data class NoPhotoRow(
 internal fun noPhotoRows(products: List<Product>): List<NoPhotoRow> {
     val out = ArrayList<NoPhotoRow>()
     products.forEach { p ->
-        // only an item with not one photo (no item photo and no colour photo) is listed; all its colours are shown
-        if (p.allImages.isEmpty()) {
-            val title = titleOf(p.brand, p.article, p.name)
-            p.variants.forEach { v ->
-                out.add(NoPhotoRow(p.id, title, p.article, p.brand, p.name, v.colour, v.sizes.sumOf { it.qty }, null))
-            }
+        // a colour is listed when THAT colour has no photo, even if other colours of the item have photos
+        val title = titleOf(p.brand, p.article, p.name)
+        p.variants.forEach { v ->
+            if (v.images.isEmpty()) out.add(NoPhotoRow(p.id, title, p.article, p.brand, p.name, v.colour,
+                v.sizes.sumOf { it.qty }, p.allImages.firstOrNull()))
         }
     }
     return out.sortedWith(compareBy({ it.title }, { it.colour }))
@@ -308,7 +307,7 @@ private fun NoPhotoPanel(app: App) {
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Text("Colours without photo: ${rows.size}", fontWeight = FontWeight.Bold, fontSize = 15.sp,
+        Text("Colours without photo: ${rows.size} · Pieces: ${rows.sumOf { it.pieces }}", fontWeight = FontWeight.Bold, fontSize = 15.sp,
             modifier = Modifier.padding(top = 8.dp))
         OutlinedTextField(
             value = query, onValueChange = { query = it; openPid = null }, singleLine = true,
