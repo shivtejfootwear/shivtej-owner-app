@@ -16,7 +16,7 @@ begin
   return coalesce((
     select jsonb_agg(jsonb_build_object(
       'id', pj.j->>'id', 'article', coalesce(pj.j->>'article', ''), 'name', coalesce(pj.j->>'name', ''),
-      'brand', coalesce(pj.j->>'brand', ''), 'category', coalesce(pj.j->>'category', ''),
+      'brand', coalesce(pj.j->>'brand', ''), 'category', coalesce(nullif(pj.j->>'sub_category', ''), pj.j->>'category', ''),
       'type', coalesce(pj.j->>'product_type', ''),
       'mrp', coalesce(nullif(_staff_num(pj.j->>'mrp'), 0), _staff_num(pj.j->>'price'), 0),
       'new', lower(coalesce(pj.j->>'new_item', 'false')) in ('true', 't', '1')

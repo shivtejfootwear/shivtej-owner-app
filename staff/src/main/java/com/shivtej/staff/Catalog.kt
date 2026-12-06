@@ -57,7 +57,14 @@ import kotlin.math.floor
  */
 
 private val KIDS_CATS = listOf("Kids", "Boy", "Girl")
-private fun inCat(p: SProduct, cat: String): Boolean = if (cat == "Kids") p.cats.any { it in KIDS_CATS } else cat in p.cats
+/** People categories, always shown first in the Category row. Own categories (V BELT, AGATA PATTA ...) come last. */
+private val PEOPLE_CATS = listOf("Men", "Women", "Kids", "Boys", "Girls", "Senior")
+private fun inCat(p: SProduct, cat: String): Boolean = when (cat) {
+    "Kids" -> p.cats.any { it in KIDS_CATS }
+    "Boys" -> p.cats.any { it == "Boys" || it == "Boy" }
+    "Girls" -> p.cats.any { it == "Girls" || it == "Girl" }
+    else -> cat in p.cats
+}
 private fun normQ(s: String): String = s.lowercase().replace(Regex("[^a-z0-9\\u0900-\\u097F]+"), "")
 private val sizeOrder: (String) -> Double = { it.toDoubleOrNull() ?: 9999.0 }
 
@@ -194,7 +201,10 @@ private fun CatalogGrid(products: List<SProduct>) {
     var sort by remember { mutableStateOf("new") }
     var open by remember { mutableStateOf<SProduct?>(null) }
 
-    val cats = remember(products) { products.flatMap { it.cats }.distinct().sorted() }
+    // own categories of the chosen product type only (opens after the product type is tapped)
+    val ownCats = remember(products, type) {
+        products.filter { type.isEmpty() || it.type == type }.flatMap { it.cats }.filter { it !in PEOPLE_CATS }.distinct().sorted()
+    }
     val types = remember(products) { products.map { it.type }.filter { it.isNotEmpty() }.distinct().sorted() }
     val brands = remember(products) { products.map { it.brand }.filter { it.isNotEmpty() }.distinct().sorted() }
     val colours = remember(products) { products.flatMap { p -> p.colours.map { it.colour } }.filter { it.isNotBlank() }.distinct().sorted() }
@@ -233,10 +243,10 @@ private fun CatalogGrid(products: List<SProduct>) {
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(158.dp),
-        contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        columns = GridCells.Fixed(3),
+        contentPadding = PaddingValues(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -245,11 +255,7 @@ private fun CatalogGrid(products: List<SProduct>) {
                 FilterRow("Category") {
                     Pick("All", cat == "All") { cat = "All" }
                     Pick("New", cat == "NEW") { cat = "NEW" }
-                    cats.forEach { c -> Pick(c, cat == c) { cat = c } }
-                }
-                if (types.isNotEmpty()) FilterRow("Product type") {
-                    Pick("All", type.isEmpty()) { type = "" }
-                    types.forEach { t -> Pick(t, type == t) { type = t } }
+                    PEOPLE_CATS.forEach { c -> Pick(c, cat == c) { cat = c } }
                 }
                 if (sizes.isNotEmpty()) FilterRow("Size") {
                     Pick("All sizes", size.isEmpty()) { size = "" }
@@ -279,6 +285,14 @@ private fun CatalogGrid(products: List<SProduct>) {
                     Pick("MRP low to high", sort == "low") { sort = "low" }
                     Pick("MRP high to low", sort == "high") { sort = "high" }
                     Pick("New items only", newOnly) { newOnly = !newOnly }
+                }
+                // last: product type, then the categories of that product type
+                if (types.isNotEmpty()) FilterRow("Product type") {
+                    Pick("All", type.isEmpty()) { type = "" }
+                    types.forEach { t -> Pick(t, type == t) { type = t } }
+                }
+                if (type.isNotEmpty() && ownCats.isNotEmpty()) FilterRow("Category of type") {
+                    ownCats.forEach { c -> Pick(c, cat == c) { cat = c } }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${shown.size} product" + if (shown.size == 1) "" else "s", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -390,20 +404,20 @@ private fun CatalogCard(p: SProduct, onOpen: () -> Unit) {
         elevation = CardDefaults.cardElevation(3.dp)
     ) {
         Box {
-            Photo(p.id, photo, Modifier.fillMaxWidth().aspectRatio(1f))
-            if (p.isNew) Text("NEW", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            Photo(p.id, photo, Modifier.fillMaxWidth().height(84.dp))
+            if (p.isNew) Text("NEW", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(6.dp)).background(BrandRed).padding(horizontal = 6.dp, vertical = 2.dp))
         }
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (p.brand.isNotBlank()) Text(p.brand.uppercase(), fontSize = 10.sp, letterSpacing = 0.6.sp,
+        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (p.brand.isNotBlank()) Text(p.brand.uppercase(), fontSize = 8.sp, letterSpacing = 0.4.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(p.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.title, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val cols = p.colours.map { it.colour }.filter { it.isNotBlank() }
             if (cols.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                cols.take(6).forEach { ColourDot(it, 12) }
-                if (cols.size > 6) Text("+${cols.size - 6}", fontSize = 10.sp)
+                cols.take(6).forEach { ColourDot(it, 9) }
+                if (cols.size > 6) Text("+${cols.size - 6}", fontSize = 8.sp)
             }
-            Text("MRP ${money(p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            Text("MRP ${money(p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
             val sz = (c?.sizes ?: emptyList()).sortedBy { sizeOrder(it.size) }
             if (sz.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 sz.forEach { s -> SizePill(s.size, s.inStock, small = true) }
@@ -415,7 +429,7 @@ private fun CatalogCard(p: SProduct, onOpen: () -> Unit) {
 @Composable
 private fun SizePill(size: String, inStock: Boolean, small: Boolean) {
     Text(
-        size, fontSize = if (small) 11.sp else 14.sp, fontWeight = FontWeight.SemiBold,
+        size, fontSize = if (small) 9.sp else 14.sp, fontWeight = FontWeight.SemiBold,
         color = if (inStock) Color(0xFF111111) else Color(0xFFAAAAAA),
         textDecoration = if (inStock) null else TextDecoration.LineThrough,
         modifier = Modifier.border(1.dp, if (inStock) Color(0xFF888888) else Color(0xFFDDDDDD), RoundedCornerShape(6.dp))
