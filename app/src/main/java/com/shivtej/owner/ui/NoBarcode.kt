@@ -225,14 +225,11 @@ private fun NoPhotoPanel(app: App) {
 
     var addRow by remember { mutableStateOf<NoPhotoRow?>(null) }
     var askSource by remember { mutableStateOf(false) }
-    var queue by remember { mutableStateOf<List<String>>(emptyList()) }   // photos waiting for the crop
-    var done by remember { mutableStateOf<List<String>>(emptyList()) }    // cropped photos ready to save
     var camFile by remember { mutableStateOf<File?>(null) }
 
-    // all photos handled: save them to the colour
-    fun finish() {
-        val row = addRow; val photos = done
-        addRow = null; done = emptyList(); queue = emptyList()
+    // the chosen photos are saved to the colour as they are (full photo, no crop)
+    fun upload(row: NoPhotoRow?, photos: List<String>) {
+        addRow = null
         if (row == null || photos.isEmpty()) return
         scope.launch {
             runCatching {
@@ -246,22 +243,15 @@ private fun NoPhotoPanel(app: App) {
         }
     }
 
-    // one photo finished (cropped) or skipped (out == null)
-    fun advance(out: String?) {
-        if (out != null) done = done + out
-        queue = queue.drop(1)
-        if (queue.isEmpty()) finish()
-    }
-
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
-        val paths = uris.mapNotNull { Images.importUri(ctx, it) }
-        if (paths.isEmpty()) addRow = null else { done = emptyList(); queue = paths }
+        val row = addRow
+        upload(row, uris.mapNotNull { Images.importUri(ctx, it) })
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = camFile
         val path = if (ok && f != null) Images.importUri(ctx, Uri.fromFile(f)) else null
         f?.delete()
-        if (path == null) addRow = null else { done = emptyList(); queue = listOf(path) }
+        upload(addRow, listOfNotNull(path))
     }
 
     val pending = addRow
@@ -269,7 +259,7 @@ private fun NoPhotoPanel(app: App) {
         AlertDialog(
             onDismissRequest = { askSource = false; addRow = null },
             title = { Text("Add photo: ${pending.title} · ${pending.colour}") },
-            text = { Text("Pick one or more photos from gallery, or take a new photo. Each photo is cropped to a square before it is saved.") },
+            text = { Text("Pick one or more photos from gallery, or take a new photo. The photos are uploaded as they are.") },
             confirmButton = {
                 Row {
                     TextButton(onClick = {
@@ -288,17 +278,11 @@ private fun NoPhotoPanel(app: App) {
         )
     }
 
-    queue.firstOrNull()?.let { src ->
-        key(src) {
-            CropPhotoDialog(srcPath = src, onSave = { out -> advance(out) }, onCancel = { advance(null) })
-        }
-    }
-
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Colours without photo: ${rows.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("Press \"Add photo\" on a colour. You can add more than one photo per colour. Each photo is cropped before it is saved.",
+                Text("Press \"Add photo\" on a colour. You can add more than one photo per colour. Photos are uploaded in full.",
                     fontSize = 12.sp)
             }
         }
