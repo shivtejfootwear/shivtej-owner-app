@@ -1541,6 +1541,9 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         prefs.categoryMergedV1 = true
     }
 
+    /** True while a category change made on this phone has not reached the server yet. */
+    suspend fun categoryTreeWaiting(): Boolean = dao.openOps().any { it.type == "SAVE_CATEGORY_TREE" }
+
     /** Saves the product types with their categories on this phone and queues them for the server (SAVE_CATEGORY_TREE). */
     suspend fun saveCategoryTree(list: List<CatType>) {
         val json = CategoryTree.toJson(list)

@@ -431,7 +431,9 @@ class SyncManager(
             if (!r.optBoolean("exists", false)) return
             val data = r.optJSONObject("data") ?: return
             val at = r.optLong("updated_at_ms", 0L)
-            if (at > prefs.categoryTreeEditedAt) {
+            // the server's list is the truth. Only a category change still waiting to be sent from this phone is kept
+            // (it goes up first). The old time check let a phone keep an old list (e.g. without CHAPPLE) forever.
+            if (!repo.categoryTreeWaiting() && data.toString() != prefs.categoryTreeJson) {
                 prefs.categoryTreeJson = data.toString()
                 prefs.categoryTreeEditedAt = at
             }
