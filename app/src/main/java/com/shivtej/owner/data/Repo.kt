@@ -326,7 +326,9 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         return changed to failed
     }
 
-    suspend fun saveProduct(p0: Product, isNew: Boolean) {
+    suspend fun saveProduct(p0: Product, isNew: Boolean, moves: Map<String, String> = emptyMap()) {
+        // moves = old colour name -> new colour name (a renamed colour keeps its stock and barcodes under the new name)
+        val mv = moves.entries.associate { capName(it.key) to capName(it.value) }
         // all English names are saved in CAPITAL letters (Hindi stays as it is); the Men / Ladies category is not changed
         val p = p0.copy(article = capName(p0.article), brand = capName(p0.brand), productType = capName(p0.productType), category = capName(p0.category),
             subCategory = capName(p0.subCategory), variants = p0.variants.map { it.copy(colour = capName(it.colour)) })
@@ -357,10 +359,16 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             val old = dao.sizesOf(p.id).associateBy { it.colour + "|" + it.size }
             // a colour / size that still has stock can not be removed from the product (its stock would vanish without a log)
             val kept = p.variants.flatMap { v -> v.sizes.map { v.colour + "|" + it.size } }.toSet()
-            for ((key, o) in old) require(key in kept || o.qty == 0) {
-                "Can not remove ${o.colour} / ${o.size}: it still has ${o.qty} in stock. Save it with stock 0 first, then remove it."
+            for ((key, o) in old) {
+                val target = mv[o.colour]?.let { it + "|" + o.size }   // a renamed colour: the same size under the new name
+                require(key in kept || o.qty == 0 || (target != null && target in kept)) {
+                    "Can not remove ${o.colour} / ${o.size}: it still has ${o.qty} in stock. Save it with stock 0 first, then remove it."
+                }
             }
             val now = System.currentTimeMillis()
+            // stock of the old colour name leaves it here; the new colour name gets it (its own stock delta is sent below)
+            for ((key, o) in old) if (key !in kept && o.qty != 0 && mv.containsKey(o.colour))
+                dao.putLog(StockLogE(UUID.randomUUID().toString(), p.id, p.article, o.colour, o.size, -o.qty, 0, "COLOUR_RENAMED", now, true))
             val oldP = dao.product(p.id)
             val createdAtKept = oldP?.createdAt?.takeIf { it > 0L } ?: now
             if (oldP != null && (oldP.price != p.price || oldP.mrp != p.mrp)) dao.putChange(ChangeE(UUID.randomUUID().toString(), now, "PRICE",

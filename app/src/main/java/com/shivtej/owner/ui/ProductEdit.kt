@@ -63,6 +63,7 @@ class SizeDraft(size: String = "", qty: String = "0", initial: List<String> = em
 
 
 class VariantDraft(colour: String = "", images: List<String> = emptyList(), sizes: List<SizeDraft> = emptyList()) {
+    var origColour = ""                         // the colour name as saved before this edit ("" = a new colour)
     var colour by mutableStateOf(colour)
     val images = mutableStateListOf<String>().apply { addAll(images) }
     val sizes = mutableStateListOf<SizeDraft>().apply { addAll(sizes) }
@@ -83,8 +84,34 @@ class ProductDraft(var id: String) {
     val images = mutableStateListOf<String>()
     val videos = mutableStateListOf<String>()
     val variants = mutableStateListOf<VariantDraft>()
+    val renames = mutableMapOf<String, String>()   // old colour name -> new colour name, sent with the save
+
+    /**
+     * A colour renamed in this form (e.g. TAN -> BLACK) keeps its sizes, barcodes and photos.
+     * If the new name already exists on this product, its sizes are added to that colour (same size: qty and barcodes added).
+     */
+    fun mergeRenamed() {
+        for (v in variants.toList()) {
+            val old = v.origColour.trim()
+            val new = v.colour.trim()
+            if (old.isEmpty() || new.isEmpty() || old == new) continue
+            renames[old] = new
+            val target = variants.firstOrNull { it !== v && it.origColour.trim() == new && it.colour.trim().equals(new, ignoreCase = true) }
+                ?: continue
+            for (s in v.sizes.toList()) {
+                val t = target.sizes.firstOrNull { it.size.trim().equals(s.size.trim(), ignoreCase = true) }
+                if (t == null) target.sizes.add(s) else {
+                    t.qty = ((t.qty.toIntOrNull() ?: 0) + (s.qty.toIntOrNull() ?: 0)).toString()
+                    for (c in s.codes.toList()) if (c !in t.codes) t.codes.add(c)
+                }
+            }
+            for (img in v.images.toList()) if (img !in target.images) target.images.add(img)
+            variants.remove(v)
+        }
+    }
 
     fun fill(p: Product) {
+        renames.clear()
         article = p.article; name = p.name; brand = p.brand; category = p.category; description = p.description
         productType = p.productType
         subCategory = p.subCategory
@@ -98,7 +125,7 @@ class ProductDraft(var id: String) {
             variants.add(VariantDraft(v.colour, v.images, v.sizes.map {
                 SizeDraft(it.size, it.qty.toString(), it.barcodes.ifEmpty { listOfNotNull(it.barcode.takeIf { b -> b.isNotBlank() }) },
                     mrpText(it.mrp), mrpText(it.price))
-            }))
+            }).also { it.origColour = v.colour })
         }
     }
 
@@ -151,7 +178,8 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     val saveNow: () -> Unit = {
         scope.launch {
             try {
-                app.repo.saveProduct(draft.build(), isNew = id == null && pickedFrom == null)
+                draft.mergeRenamed()
+                app.repo.saveProduct(draft.build(), isNew = id == null && pickedFrom == null, moves = draft.renames.toMap())
                 toast(ctx, "Saved")
                 nav.back()
             } catch (e: IllegalArgumentException) {
