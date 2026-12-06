@@ -106,6 +106,8 @@ class SyncManager(
                 queueShopBackupIfDue()
                 push()
                 pull()
+                // after the products are downloaded: categories saved on products go back into the list (and up to the server)
+                repo.restoreCategoriesFromProducts()
             }
             val now = System.currentTimeMillis()
             prefs.lastSync = now

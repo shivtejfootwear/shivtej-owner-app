@@ -1534,6 +1534,14 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         if (changed) saveCategoryTree(list)
     }
 
+    /**
+     * Every sync: each product type and category saved on a product is kept in the list and sent to the server.
+     * So a category that was lost from the list comes back from the products (nothing is ever removed here).
+     */
+    suspend fun restoreCategoriesFromProducts() {
+        rememberCategories(dao.allProducts().map { it.productType to it.subCategory })
+    }
+
     /** Once: the types and categories of products saved before this update are added to the list. */
     suspend fun mergeCategoriesOnce() {
         if (prefs.categoryMergedV1) return
