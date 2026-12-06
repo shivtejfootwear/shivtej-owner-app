@@ -276,7 +276,7 @@ private fun NoPhotoPanel(app: App) {
                 val updated = p.copy(variants = p.variants.map { v ->
                     if (v.colour == row.colour) v.copy(images = v.images + photos) else v
                 })
-                app.repo.saveProduct(updated, isNew = false)
+                app.repo.saveProduct(updated, isNew = false, stockDeltas = false)
             }.onSuccess { toast(ctx, "Photos submitted: ${row.title} · ${row.colour}") }
                 .onFailure { toast(ctx, it.message ?: "Photos not saved") }
         }

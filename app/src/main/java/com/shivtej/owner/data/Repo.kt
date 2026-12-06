@@ -260,21 +260,6 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             .put("videos", JSONArray(p.videos))
     }
 
-    /** One-time repair: a size that has scanned barcodes but qty 0 (or less) gets qty = number of its barcodes. Returns sizes fixed. */
-    suspend fun fixQtyFromBarcodes(): Int {
-        var fixed = 0
-        for (p in products.first()) {
-            var changed = false
-            val variants = p.variants.map { v ->
-                v.copy(sizes = v.sizes.map { s ->
-                    val codes = s.barcodes.ifEmpty { listOfNotNull(s.barcode.takeIf { it.isNotBlank() }) }
-                    if (codes.size > s.qty) { changed = true; fixed++; s.copy(qty = codes.size) } else s
-                })
-            }
-            if (changed) runCatching { saveProduct(p.copy(variants = variants), isNew = false) }
-        }
-        return fixed
-    }
 
     /**
      * Stock check (applied): for each size of these products, qty = pieces scanned (kept barcodes) + pieces
@@ -326,7 +311,12 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         return changed to failed
     }
 
-    suspend fun saveProduct(p0: Product, isNew: Boolean, moves: Map<String, String> = emptyMap()) {
+    /**
+     * stockDeltas = false: this save changes product details only (photos, names, prices, category, new colour or size).
+     * Stock is then kept exactly as this phone has it and no stock change is sent to the server.
+     * Only the owner's own stock actions (Edit product qty, stock check, reset) pass true.
+     */
+    suspend fun saveProduct(p0: Product, isNew: Boolean, moves: Map<String, String> = emptyMap(), stockDeltas: Boolean = true) {
         // moves = old colour name -> new colour name (a renamed colour keeps its stock and barcodes under the new name)
         val mv = moves.entries.associate { capName(it.key) to capName(it.value) }
         // all English names are saved in CAPITAL letters (Hindi stays as it is); the Men / Ladies category is not changed
@@ -385,15 +375,17 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             dao.delPieces(p.id)
             dao.putPieces(codesBySize.flatMap { (colour, size, codes) -> codes.map { PieceBarcodeE(it, p.id, colour, size) } })
             dao.putSizes(p.variants.flatMap { v ->
-                v.sizes.map { SizeE(p.id, v.colour, it.size, it.qty.coerceAtLeast(0), it.barcodes.firstOrNull() ?: it.barcode, it.mrp.coerceAtLeast(0.0), it.price.coerceAtLeast(0.0)) }
+                v.sizes.map { SizeE(p.id, v.colour, it.size,
+                    if (stockDeltas) it.qty.coerceAtLeast(0) else (old[v.colour + "|" + it.size]?.qty ?: 0),
+                    it.barcodes.firstOrNull() ?: it.barcode, it.mrp.coerceAtLeast(0.0), it.price.coerceAtLeast(0.0)) }
             })
             enqueue(if (isNew) "ADD_PRODUCT" else "UPDATE_PRODUCT", p.id, productJson(p))
             for (v in p.variants) for (s in v.sizes) {
                 val o = old[v.colour + "|" + s.size]
                 if (o == null) {
-                    if (s.qty > 0) dao.putLog(StockLogE(UUID.randomUUID().toString(), p.id, p.article, v.colour,
+                    if (stockDeltas && s.qty > 0) dao.putLog(StockLogE(UUID.randomUUID().toString(), p.id, p.article, v.colour,
                         s.size, s.qty, s.qty, "INITIAL", now, true))
-                } else if (o.qty != s.qty) {
+                } else if (stockDeltas && o.qty != s.qty) {
                     val d = s.qty - o.qty
                     val opId = UUID.randomUUID().toString()
                     dao.putLog(StockLogE(opId, p.id, p.article, v.colour, s.size, d, s.qty, "EDIT", now, false))
@@ -504,7 +496,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         val name = capName(colour)
         require(name.isNotEmpty()) { "Colour name is required" }
         require(p.variants.none { it.colour.trim().equals(name, ignoreCase = true) }) { "This colour is already in the item" }
-        saveProduct(p.copy(variants = p.variants + Variant(name, emptyList(), emptyList())), isNew = false)
+        saveProduct(p.copy(variants = p.variants + Variant(name, emptyList(), emptyList())), isNew = false, stockDeltas = false)
         return name
     }
 
@@ -519,7 +511,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         val mrp = ref?.mrp ?: p.mrp
         val price = ref?.price ?: p.price
         val nv = v.copy(sizes = v.sizes + SizeStock(sz, 0, "", emptyList(), mrp, price))
-        saveProduct(p.copy(variants = p.variants.map { if (it.colour == colour) nv else it }), isNew = false)
+        saveProduct(p.copy(variants = p.variants.map { if (it.colour == colour) nv else it }), isNew = false, stockDeltas = false)
     }
 
     /**

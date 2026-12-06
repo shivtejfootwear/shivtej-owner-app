@@ -65,7 +65,7 @@ fun CategoryDialog(app: App, products: List<Product>, onDismiss: () -> Unit) {
         scope.launch {
             var err: String? = null
             for (p in list) {
-                try { app.repo.saveProduct(p, false) } catch (e: Exception) { err = e.message ?: "Error"; break }
+                try { app.repo.saveProduct(p, false, stockDeltas = false) } catch (e: Exception) { err = e.message ?: "Error"; break }
             }
             toast(ctx, err ?: "${list.size} प्रोडक्ट अपडेट हुए")
             after()
