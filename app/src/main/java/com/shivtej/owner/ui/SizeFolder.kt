@@ -42,6 +42,22 @@ fun SizeFolderScreen(app: App) {
     var addingColour by remember { mutableStateOf(false) }
     var addingSize by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
+    // Back goes one level up: barcode list > sizes > colours > articles > Dashboard
+    DisposableEffect(pid, colour, size, scanning, addingColour, addingSize, pendingDelete) {
+        BackSteps.handler.value = {
+            when {
+                scanning -> { scanning = false; true }
+                pendingDelete != null -> { pendingDelete = null; true }
+                addingColour -> { addingColour = false; true }
+                addingSize -> { addingSize = false; true }
+                size != null -> { size = null; true }
+                colour != null -> { colour = null; true }
+                pid != null -> { pid = null; true }
+                else -> false
+            }
+        }
+        onDispose { BackSteps.handler.value = null }
+    }
     val allColours = remember(products) { products.flatMap { p -> p.variants.map { it.colour } }.distinct().sorted() }
     var log by remember { mutableStateOf<List<ScanLog>>(emptyList()) }
     // the same label held in front of the camera is counted once: a code seen again within 4 seconds is ignored

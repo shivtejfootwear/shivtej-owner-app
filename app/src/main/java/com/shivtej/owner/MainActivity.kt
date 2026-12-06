@@ -285,8 +285,8 @@ fun Shell(app: App) {
         ))
     )
 
-    BackHandler(enabled = drawer.isOpen || nav.canGoBack) {
-        if (drawer.isOpen) scope.launch { drawer.close() } else nav.back()
+    BackHandler(enabled = drawer.isOpen || nav.canGoBack || BackSteps.handler.value != null) {
+        if (drawer.isOpen) scope.launch { drawer.close() } else if (!BackSteps.up()) nav.back()
     }
 
     val title = when (route) {
@@ -386,7 +386,7 @@ fun Shell(app: App) {
                 TopAppBar(
                     title = { Text(title) },
                     navigationIcon = {
-                        if (nav.canGoBack) IconButton(onClick = { nav.back() }) {
+                        if (nav.canGoBack) IconButton(onClick = { if (!BackSteps.up()) nav.back() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                         } else IconButton(onClick = { scope.launch { drawer.open() } }) {
                             Icon(Icons.Filled.Menu, "Menu")

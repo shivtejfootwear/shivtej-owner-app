@@ -253,6 +253,18 @@ private fun NoPhotoPanel(app: App) {
     var askSource by remember { mutableStateOf(false) }
     var pickedPaths by remember { mutableStateOf<List<String>>(emptyList()) }   // chosen photos, waiting for Done
     var camFile by remember { mutableStateOf<File?>(null) }
+    // Back goes one level up: photo sheet > article detail > article list > Dashboard
+    DisposableEffect(openPid, addRow, askSource, pickedPaths) {
+        BackSteps.handler.value = {
+            when {
+                askSource -> { askSource = false; addRow = null; true }
+                addRow != null -> { pickedPaths = emptyList(); addRow = null; true }
+                openPid != null -> { openPid = null; true }
+                else -> false
+            }
+        }
+        onDispose { BackSteps.handler.value = null }
+    }
 
     // Done: the chosen photos are saved to the colour as they are (full photo, no crop)
     fun upload(row: NoPhotoRow?, photos: List<String>) {

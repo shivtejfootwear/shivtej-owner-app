@@ -104,6 +104,15 @@ class Nav(private val stack: MutableList<Route>) {
     fun replace(r: Route) { if (stack.size > 1) stack.removeAt(stack.lastIndex); stack.add(r) }
 }
 
+/**
+ * Back one level inside a screen. A screen with its own levels (Size folder, No photo) sets [handler]:
+ * it returns true when it went one level up, false when it is at its first level (then Back leaves the screen).
+ */
+object BackSteps {
+    val handler = mutableStateOf<(() -> Boolean)?>(null)
+    fun up(): Boolean = handler.value?.invoke() == true
+}
+
 // ------------------------------------------------------------------ small helpers
 fun imgModel(s: String): Any = if (s.startsWith("/")) File(s) else s
 
