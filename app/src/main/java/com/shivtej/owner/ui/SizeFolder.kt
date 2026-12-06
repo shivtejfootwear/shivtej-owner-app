@@ -5,6 +5,8 @@ package com.shivtej.owner.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +41,8 @@ fun SizeFolderScreen(app: App) {
     var scanning by remember { mutableStateOf(false) }
     var addingColour by remember { mutableStateOf(false) }
     var addingSize by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+    val allColours = remember(products) { products.flatMap { p -> p.variants.map { it.colour } }.distinct().sorted() }
     var log by remember { mutableStateOf<List<ScanLog>>(emptyList()) }
     // the same label held in front of the camera is counted once: a code seen again within 4 seconds is ignored
     val recent = remember { HashMap<String, Long>() }
@@ -131,6 +135,23 @@ fun SizeFolderScreen(app: App) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("$title · $colNow · $sizeNow", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("Pieces in this size: ${sizeStock.qty}", fontSize = 13.sp)
+                        if (sizeStock.barcodes.isEmpty()) {
+                            Text("No barcode scanned yet", fontSize = 12.sp)
+                        }
+                        sizeStock.barcodes.forEach { code ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(code, fontFamily = FontFamily.Monospace, fontSize = 15.sp)
+                                    Text("Barcode", fontSize = 11.sp)
+                                }
+                                IconButton(onClick = { pendingDelete = code }) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "Delete barcode", tint = androidx.compose.ui.graphics.Color(0xFFC62828))
+                                }
+                            }
+                        }
+                        if (sizeStock.qty > sizeStock.barcodes.size) {
+                            Text("Without barcode: ${sizeStock.qty - sizeStock.barcodes.size}", fontSize = 12.sp)
+                        }
                         Button(
                             onClick = {
                                 log = emptyList(); recent.clear(); scanning = true
@@ -141,6 +162,25 @@ fun SizeFolderScreen(app: App) {
                     }
                 }
                 Spacer(Modifier.height(24.dp))
+
+                pendingDelete?.let { code ->
+                    AlertDialog(
+                        onDismissRequest = { pendingDelete = null },
+                        title = { Text("Delete barcode?") },
+                        text = { Text("$code will be removed from $title · $colNow · $sizeNow. Stock goes down by 1.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                pendingDelete = null
+                                scope.launch {
+                                    runCatching { app.repo.removeBarcode(pidNow, colNow, sizeNow, code) }
+                                        .onSuccess { toast(ctx, "Barcode deleted. Stock -1") }
+                                        .onFailure { toast(ctx, it.message ?: "Not deleted") }
+                                }
+                            }) { Text("Delete") }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+                    )
+                }
 
                 if (scanning) {
                     ContinuousScanner(
@@ -173,7 +213,7 @@ fun SizeFolderScreen(app: App) {
 
             if (addingColour) {
                 NameDialog(
-                    title = "Add colour", label = "Colour name (e.g. BLACK)",
+                    title = "Add colour", label = "Colour name (e.g. BLACK)", options = allColours,
                     onDismiss = { addingColour = false },
                     onSave = { name ->
                         addingColour = false
@@ -206,12 +246,29 @@ fun SizeFolderScreen(app: App) {
 
 /** Small dialog with one text box. Save is off while the box is empty. */
 @Composable
-private fun NameDialog(title: String, label: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+private fun NameDialog(title: String, label: String, options: List<String> = emptyList(), onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
+    val suggestions = if (options.isEmpty()) emptyList() else similarColours(options, text)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text(label) }) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text(label) })
+                if (suggestions.isNotEmpty()) {
+                    Text("Colours already in the system. Tap one to use it:", fontSize = 12.sp)
+                    suggestions.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { c ->
+                                AssistChip(onClick = { text = c }, label = { Text(c, maxLines = 1, fontSize = 12.sp) },
+                                    modifier = Modifier.weight(1f))
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = { onSave(text.trim()) }, enabled = text.isNotBlank()) { Text("Save") }
         },
@@ -253,4 +310,29 @@ private fun ChipGrid(
             }
         }
     }
+}
+
+/** Colours already in the system that look like the typed text (contains it, or differ by up to 2 letters). */
+private fun similarColours(all: List<String>, typed: String): List<String> {
+    val t = typed.trim().lowercase()
+    if (t.isEmpty()) return all.take(12)
+    return all.filter { c ->
+        val cl = c.lowercase()
+        cl.contains(t) || t.contains(cl) || editDistance(cl, t) <= 2
+    }.take(12)
+}
+
+/** Number of single-letter changes between two words (Levenshtein distance). */
+private fun editDistance(a: String, b: String): Int {
+    var prev = IntArray(b.length + 1) { it }
+    for (i in 1..a.length) {
+        val cur = IntArray(b.length + 1)
+        cur[0] = i
+        for (j in 1..b.length) {
+            val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+            cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+        }
+        prev = cur
+    }
+    return prev[b.length]
 }

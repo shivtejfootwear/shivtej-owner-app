@@ -514,6 +514,29 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         saveProduct(p.copy(variants = p.variants.map { if (it.colour == colour) nv else it }), isNew = false)
     }
 
+    /**
+     * Size folder: deletes one scanned barcode. That piece leaves the stock (stock -1).
+     * The barcode is then free to be scanned again.
+     */
+    suspend fun removeBarcode(pid: String, colour: String, size: String, code: String) {
+        val c = code.trim()
+        val owned = dao.piecesOf(pid).any { it.barcode == c && it.colour == colour && it.size == size }
+        require(owned) { "This barcode is not in this size" }
+        db.withTransaction {
+            dao.delPiece(c)
+            val fresh = dao.sizesOf(pid).firstOrNull { it.colour == colour && it.size == size } ?: error("Item not found")
+            if (fresh.barcode == c) {
+                val left = dao.piecesOf(pid).firstOrNull { it.colour == colour && it.size == size }?.barcode ?: ""
+                dao.putSizes(listOf(fresh.copy(barcode = left)))
+            }
+        }
+        adjustStock(pid, colour, size, -1, "SCAN_OUT")
+        db.withTransaction {
+            enqueue("BARCODE_ASSIGNMENT", pid, productJson(load(pid)!!))
+        }
+        onChanged()
+    }
+
     suspend fun adjustStock(pid: String, colour: String, size: String, delta: Int, reason: String): Int {
         var after = 0
         db.withTransaction {
