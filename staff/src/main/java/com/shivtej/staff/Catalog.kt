@@ -243,10 +243,10 @@ private fun CatalogGrid(products: List<SProduct>) {
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        contentPadding = PaddingValues(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        columns = GridCells.Adaptive(158.dp),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -404,20 +404,20 @@ private fun CatalogCard(p: SProduct, onOpen: () -> Unit) {
         elevation = CardDefaults.cardElevation(3.dp)
     ) {
         Box {
-            Photo(p.id, photo, Modifier.fillMaxWidth().height(84.dp))
-            if (p.isNew) Text("NEW", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold,
+            Photo(p.id, photo, Modifier.fillMaxWidth().aspectRatio(1f))
+            if (p.isNew) Text("NEW", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(6.dp)).background(BrandRed).padding(horizontal = 6.dp, vertical = 2.dp))
         }
-        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (p.brand.isNotBlank()) Text(p.brand.uppercase(), fontSize = 8.sp, letterSpacing = 0.4.sp,
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (p.brand.isNotBlank()) Text(p.brand.uppercase(), fontSize = 10.sp, letterSpacing = 0.6.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(p.title, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val cols = p.colours.map { it.colour }.filter { it.isNotBlank() }
             if (cols.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                cols.take(6).forEach { ColourDot(it, 9) }
-                if (cols.size > 6) Text("+${cols.size - 6}", fontSize = 8.sp)
+                cols.take(6).forEach { ColourDot(it, 12) }
+                if (cols.size > 6) Text("+${cols.size - 6}", fontSize = 10.sp)
             }
-            Text("MRP ${money(p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+            Text("MRP ${money(p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
             val sz = (c?.sizes ?: emptyList()).sortedBy { sizeOrder(it.size) }
             if (sz.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 sz.forEach { s -> SizePill(s.size, s.inStock, small = true) }
@@ -429,7 +429,7 @@ private fun CatalogCard(p: SProduct, onOpen: () -> Unit) {
 @Composable
 private fun SizePill(size: String, inStock: Boolean, small: Boolean) {
     Text(
-        size, fontSize = if (small) 9.sp else 14.sp, fontWeight = FontWeight.SemiBold,
+        size, fontSize = if (small) 11.sp else 14.sp, fontWeight = FontWeight.SemiBold,
         color = if (inStock) Color(0xFF111111) else Color(0xFFAAAAAA),
         textDecoration = if (inStock) null else TextDecoration.LineThrough,
         modifier = Modifier.border(1.dp, if (inStock) Color(0xFF888888) else Color(0xFFDDDDDD), RoundedCornerShape(6.dp))
