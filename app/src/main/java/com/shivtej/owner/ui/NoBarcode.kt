@@ -2,6 +2,7 @@
 
 package com.shivtej.owner.ui
 
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PhotoCamera
 
