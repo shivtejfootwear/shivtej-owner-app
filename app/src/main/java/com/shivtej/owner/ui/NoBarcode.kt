@@ -253,6 +253,17 @@ private fun NoPhotoPanel(app: App) {
     var askSource by remember { mutableStateOf(false) }
     var pickedPaths by remember { mutableStateOf<List<String>>(emptyList()) }   // chosen photos, waiting for Done
     var camFile by remember { mutableStateOf<File?>(null) }
+    // path bar under the header: No photo > article (the photo sheet stays inside the article)
+    val openTitle = openPid?.let { id -> shown.find { it.pid == id }?.title }
+    androidx.compose.runtime.SideEffect {
+        FolderPath.crumbs.value = if (openPid == null) listOf(
+            Crumb("No photo", androidx.compose.material.icons.Icons.Filled.PhotoCamera) {}
+        ) else listOf(
+            Crumb("No photo", androidx.compose.material.icons.Icons.Filled.PhotoCamera) { openPid = null; addRow = null; askSource = false; pickedPaths = emptyList() },
+            Crumb(openTitle ?: "Article", androidx.compose.material.icons.Icons.Filled.Inventory2) { addRow = null; askSource = false; pickedPaths = emptyList() }
+        )
+    }
+    DisposableEffect(Unit) { onDispose { FolderPath.crumbs.value = emptyList() } }
     // Back goes one level up: photo sheet > article detail > article list > Dashboard
     DisposableEffect(openPid, addRow, askSource, pickedPaths) {
         BackSteps.handler.value = {

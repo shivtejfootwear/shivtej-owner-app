@@ -58,6 +58,18 @@ fun SizeFolderScreen(app: App) {
         }
         onDispose { BackSteps.handler.value = null }
     }
+    // path bar under the header: Size folder > article (colour and size stay on the article screen)
+    val articleName = pid?.let { id -> products.find { it.id == id }?.let { titleOf(it.brand, it.article, it.name) } }
+    androidx.compose.runtime.SideEffect {
+        val resetArticle = { colour = null; size = null; scanning = false; addingColour = false; addingSize = false; pendingDelete = null }
+        FolderPath.crumbs.value = if (pid == null) listOf(
+            Crumb("Size folder", androidx.compose.material.icons.Icons.Filled.Folder) {}
+        ) else listOf(
+            Crumb("Size folder", androidx.compose.material.icons.Icons.Filled.Folder) { pid = null; resetArticle() },
+            Crumb(articleName ?: "Article", androidx.compose.material.icons.Icons.Filled.Inventory2) { resetArticle() }
+        )
+    }
+    DisposableEffect(Unit) { onDispose { FolderPath.crumbs.value = emptyList() } }
     val allColours = remember(products) { products.flatMap { p -> p.variants.map { it.colour } }.distinct().sorted() }
     var log by remember { mutableStateOf<List<ScanLog>>(emptyList()) }
     // the same label held in front of the camera is counted once: a code seen again within 4 seconds is ignored

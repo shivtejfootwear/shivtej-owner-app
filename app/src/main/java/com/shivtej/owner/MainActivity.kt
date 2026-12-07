@@ -383,11 +383,13 @@ fun Shell(app: App) {
     ) {
         Scaffold(
             topBar = {
+              Column {
                 TopAppBar(
                     title = { Text(title) },
                     navigationIcon = {
-                        if (nav.canGoBack) IconButton(onClick = { if (!BackSteps.up()) nav.back() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        // inside any screen: the home icon goes straight to the Dashboard; the phone Back goes one level
+                        if (nav.canGoBack) IconButton(onClick = { nav.home() }) {
+                            Icon(Icons.Filled.Home, "Dashboard")
                         } else IconButton(onClick = { scope.launch { drawer.open() } }) {
                             Icon(Icons.Filled.Menu, "Menu")
                         }
@@ -408,6 +410,8 @@ fun Shell(app: App) {
                         actionIconContentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 )
+                PathBar()
+              }
             }
         ) { pad ->
             Box(Modifier.padding(pad).fillMaxSize()) {

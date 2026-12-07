@@ -100,6 +100,8 @@ class Nav(private val stack: MutableList<Route>) {
     val canGoBack: Boolean get() = stack.size > 1
     fun go(r: Route) { stack.add(r) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    /** Top-left home icon: straight to the Dashboard from any level. */
+    fun home() { stack.clear(); stack.add(Route.Dashboard) }
     fun top(r: Route) { stack.clear(); stack.add(Route.Dashboard); if (r != Route.Dashboard) stack.add(r) }
     fun replace(r: Route) { if (stack.size > 1) stack.removeAt(stack.lastIndex); stack.add(r) }
 }

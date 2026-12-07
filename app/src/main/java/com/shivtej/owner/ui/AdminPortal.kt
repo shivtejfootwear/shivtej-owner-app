@@ -511,6 +511,16 @@ fun AdminPortalScreen(app: App, nav: Nav) {
     var page by remember { mutableStateOf("") }
     BackHandler(enabled = page.isNotEmpty()) { page = "" }
     val saving = ready && uploadingSlot == null
+    // path bar under the header: Admin Portal > page (Dashboard is never in it)
+    androidx.compose.runtime.SideEffect {
+        FolderPath.crumbs.value = if (page.isEmpty()) listOf(
+            Crumb("Admin Portal", Icons.Filled.Settings) {}
+        ) else listOf(
+            Crumb("Admin Portal", Icons.Filled.Settings) { page = "" },
+            Crumb(adminPageTitle(page), Icons.Filled.Folder) {}
+        )
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { FolderPath.crumbs.value = emptyList() } }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
         if (loading) Text("Loading...", fontSize = 13.sp)
