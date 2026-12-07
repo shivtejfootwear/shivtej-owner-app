@@ -2,6 +2,9 @@
 
 package com.shivtej.owner.ui
 
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PhotoCamera
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -257,10 +260,10 @@ private fun NoPhotoPanel(app: App) {
     val openTitle = openPid?.let { id -> shown.find { it.pid == id }?.title }
     androidx.compose.runtime.SideEffect {
         FolderPath.crumbs.value = if (openPid == null) listOf(
-            Crumb("No photo", androidx.compose.material.icons.Icons.Filled.PhotoCamera) {}
+            Crumb("No photo", Icons.Filled.PhotoCamera) {}
         ) else listOf(
-            Crumb("No photo", androidx.compose.material.icons.Icons.Filled.PhotoCamera) { openPid = null; addRow = null; askSource = false; pickedPaths = emptyList() },
-            Crumb(openTitle ?: "Article", androidx.compose.material.icons.Icons.Filled.Inventory2) { addRow = null; askSource = false; pickedPaths = emptyList() }
+            Crumb("No photo", Icons.Filled.PhotoCamera) { openPid = null; addRow = null; askSource = false; pickedPaths = emptyList() },
+            Crumb(openTitle ?: "Article", Icons.Filled.Inventory2) { addRow = null; askSource = false; pickedPaths = emptyList() }
         )
     }
     DisposableEffect(Unit) { onDispose { FolderPath.crumbs.value = emptyList() } }

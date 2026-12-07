@@ -2,6 +2,9 @@
 
 package com.shivtej.owner.ui
 
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Inventory2
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -63,10 +66,10 @@ fun SizeFolderScreen(app: App) {
     androidx.compose.runtime.SideEffect {
         val resetArticle = { colour = null; size = null; scanning = false; addingColour = false; addingSize = false; pendingDelete = null }
         FolderPath.crumbs.value = if (pid == null) listOf(
-            Crumb("Size folder", androidx.compose.material.icons.Icons.Filled.Folder) {}
+            Crumb("Size folder", Icons.Filled.Folder) {}
         ) else listOf(
-            Crumb("Size folder", androidx.compose.material.icons.Icons.Filled.Folder) { pid = null; resetArticle() },
-            Crumb(articleName ?: "Article", androidx.compose.material.icons.Icons.Filled.Inventory2) { resetArticle() }
+            Crumb("Size folder", Icons.Filled.Folder) { pid = null; resetArticle() },
+            Crumb(articleName ?: "Article", Icons.Filled.Inventory2) { resetArticle() }
         )
     }
     DisposableEffect(Unit) { onDispose { FolderPath.crumbs.value = emptyList() } }
