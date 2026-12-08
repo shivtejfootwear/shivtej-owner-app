@@ -109,7 +109,7 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
                                 color = if (p.active) MaterialTheme.colorScheme.onSurfaceVariant else RedOut)
                             if (sizeFilter != "all") Text("Size $sizeFilter: ${sizeQtyOf(p, sizeFilter) ?: 0} pcs", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        StockBadge(p.totalStock, low)
+                        StockBadge(p.totalStock, 1)
                     }
                     HorizontalDivider()
                 }
