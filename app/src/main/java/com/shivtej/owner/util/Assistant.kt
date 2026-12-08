@@ -34,6 +34,9 @@ object Assistant {
 
     private class StockRow(val p: Product, val colour: String, val size: String, val qty: Int)
 
+    /** The last article or brand asked about, so follow-up questions work. Kept in memory only (cleared when the app restarts). */
+    private val stockCtx = StockQuery.Ctx()
+
     private fun startOfDay(offsetDays: Int): Long = Calendar.getInstance().apply {
         add(Calendar.DAY_OF_YEAR, offsetDays)
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
@@ -63,8 +66,11 @@ object Assistant {
         fun has(vararg k: String) = k.any { t.contains(it) }
         fun hasWord(vararg k: String) = k.any { it in words }
         val byArticle = productByToken(words, d)
+        // article / brand / size / colour stock questions (see StockQuery); null when the question is not about stock
+        val stockReply = StockQuery.answer(question, d, stockCtx)
 
         return when {
+            stockReply != null -> stockReply
             has("help", "madad", "what can", "kya pooch", "kya puch", "मदद") -> helpText()
             has("task", "reminder", "yaad", "kaam", "याद", "काम") -> tasksText(d)
             has("supplier", "suplier", "vendor", "सप्लायर") &&
@@ -90,6 +96,9 @@ object Assistant {
             "• What sold today, best sellers (30 days)\n" +
             "• Low stock, out of stock, what to reorder\n" +
             "• Stock of an article: type its number, for example 6100 or 6100 size 8\n" +
+            "• Company (brand) stock: 'paragon ka stock', size of a brand: 'paragon 7 number kitna hai'\n" +
+            "• Size anywhere: '7 number kya kya hai', missing sizes: '7 number nahi hai'\n" +
+            "• Follow-ups: after an article or brand, ask 'size available hai' or '8 number' and it uses that one\n" +
             "• Customer dues (udhaar): type 'udhaar' for all, or a name or mobile number\n" +
             "• Supplier dues, pending website orders\n" +
             "• Open tasks and reminders"
@@ -223,7 +232,7 @@ object Assistant {
             words.any { w -> w.length >= 2 && (p.name.lowercase().contains(w) || p.article.lowercase().contains(w) ||
                 p.brand.lowercase().contains(w) || p.variants.any { it.colour.lowercase().contains(w) }) }
         }.take(5)
-        if (found.isEmpty()) return "I could not find that. Type \"help\" to see what I can answer."
+        if (found.isEmpty()) return "I could not find that. Try: \"paragon 7 number kitna hai\", \"6775 kitna maal hai\" or \"7 number kaun sa maal nahi hai\". Type \"help\" for more."
         return found.joinToString("\n\n") { p ->
             "${p.article} ${p.name} (${d.money(p.price)}) - total ${p.totalStock}\n" +
                 p.variants.joinToString("\n") { v -> "  ${v.colour}: " + v.sizes.joinToString(", ") { "${it.size}=${it.qty}" } }

@@ -1,0 +1,214 @@
+package com.shivtej.owner.util
+
+import com.shivtej.owner.data.Product
+
+/**
+ * Offline stock questions (English, Hinglish and some Hindi), answered only from this phone's data.
+ * Word order does not matter, and common spellings, Hindi number words and small typos are understood.
+ * It finds four things in any order: an article ("6775"), a company / brand ("paragon"), a size ("7 number",
+ * "saat number") and a colour ("black"). The words "nahi", "kitna", "maal" and similar decide what is asked.
+ * Examples (all give the same answer):
+ *   "paragon 6775 ka mal kitna hai colour and size"
+ *   "6775 paragon kitna maal hai, colour aur size batao"
+ *   "paragon ka 7 number kitna hai"  /  "7 number paragon ka kitna hai"
+ *   "7 number mein kaun sa maal nahi hai"
+ *   "matlb kya size available hai"   (follow-up about the last article or company)
+ * Returns null when the question is not a stock question, so the other answers can handle it.
+ */
+internal object StockQuery {
+
+    /** The last thing answered (kind "article" or "brand"), so a follow-up like "aur 8 number" knows what it means. */
+    class Ctx {
+        var kind: String? = null
+        var value: String? = null
+    }
+
+    private class Entry(val p: Product, val colour: String, val size: String, val qty: Int)
+
+    /** Different spellings of the same word, mapped to one form. */
+    private val SYN: Map<String, String> = mapOf(
+        "maal" to "maal", "mal" to "maal", "maall" to "maal", "mall" to "maal", "माल" to "maal",
+        "stok" to "stock", "stoke" to "stock", "stck" to "stock", "स्टॉक" to "stock",
+        "avail" to "available", "avaialble" to "available", "availble" to "available", "avlbl" to "available",
+        "avilable" to "available", "aviable" to "available", "avalible" to "available", "avaible" to "available",
+        "उपलब्ध" to "available",
+        "nambar" to "number", "nmbr" to "number", "nmber" to "number", "नंबर" to "number", "numbr" to "number",
+        "colour" to "colour", "color" to "colour", "clr" to "colour", "rang" to "colour", "कलर" to "colour", "रंग" to "colour",
+        "artical" to "article", "aarticle" to "article", "arti" to "article", "आर्टिकल" to "article",
+        "size" to "size", "saiz" to "size", "sizee" to "size", "साइज" to "size", "साइज़" to "size",
+        "nhi" to "nahi", "nahin" to "nahi", "nai" to "nahi", "nh" to "nahi", "नहीं" to "nahi", "नही" to "nahi",
+        "kitna" to "kitna", "kitne" to "kitna", "kitni" to "kitna", "kitnaa" to "kitna", "kitnay" to "kitna",
+        "कितना" to "kitna", "कितने" to "kitna", "कितनी" to "kitna",
+        "kaunsa" to "konsa", "kaunsi" to "konsa", "kaun" to "konsa", "konsa" to "konsa", "konsi" to "konsa",
+        "kon" to "konsa", "which" to "konsa", "कौनसा" to "konsa", "कौन" to "konsa",
+        "matlb" to "matlab", "mtlb" to "matlab", "मतलब" to "matlab",
+        "rkha" to "rakha", "rakha" to "rakha", "hain" to "hai", "h" to "hai"
+    )
+
+    /** Hindi number words for sizes (saat = 7 ...). Used only when that number is a size in the data. */
+    private val NUMBER_WORDS: Map<String, String> = mapOf(
+        "teen" to "3", "char" to "4", "chaar" to "4", "paanch" to "5", "panch" to "5",
+        "chhe" to "6", "chhah" to "6", "saat" to "7", "sat" to "7", "aath" to "8", "aat" to "8", "nau" to "9",
+        "das" to "10", "gyarah" to "11", "barah" to "12", "terah" to "13", "chaudah" to "14",
+        "सात" to "7", "आठ" to "8", "नौ" to "9", "दस" to "10"
+    )
+
+    /** Words that mean another feature (sales, dues, tasks, orders...). A question with one of these is not a stock question. */
+    private val SKIP = setOf(
+        "out", "low", "reorder", "best", "order", "orders", "pending", "sale", "sales", "bikri", "bika", "today", "aaj",
+        "bill", "bills", "udhaar", "udhar", "due", "dues", "baaki", "supplier", "suplier", "vendor", "task", "tasks",
+        "reminder", "yaad", "kaam", "help", "madad", "compare", "tulna", "pichle", "hafte", "week",
+        "बिका", "बिक्री", "आज", "उधार", "बाकी", "सप्लायर", "मदद"
+    )
+
+    /** Words that make a question a stock question even without an article, brand, size or colour. */
+    private val STRONG = setOf(
+        "stock", "maal", "available", "article", "colour", "size", "number", "kitna", "konsa",
+        "stok", "माल", "स्टॉक", "साइज", "साइज़", "नंबर", "कलर", "आर्टिकल", "उपलब्ध"
+    )
+
+    /** Words that mean "not in stock / missing". */
+    private val MISSING = setOf("nahi", "not", "missing", "zero", "khatam", "finish", "नहीं", "खत्म")
+
+    private const val MAX_LINES = 30
+
+    /** Lower case, split into words, and each word mapped to its common form. */
+    private fun normalise(question: String): List<String> =
+        question.lowercase().split(Regex("[^a-z0-9\\u0900-\\u097F]+")).filter { it.isNotEmpty() }
+            .map { SYN[it] ?: it }
+
+    fun answer(question: String, d: AssistantData, ctx: Ctx): String? {
+        val raw = normalise(question)
+        if (raw.isEmpty() || raw.any { it in SKIP }) return null
+
+        val products = d.products
+        val byCode = products.associateBy { it.article.trim().lowercase() }
+        val allSizes = products.flatMap { p -> p.variants.flatMap { v -> v.sizes.map { it.size.trim().lowercase() } } }.toSet()
+        val allColours = products.flatMap { p -> p.variants.map { it.colour.trim().lowercase() } }.filter { it.isNotBlank() }.toSet()
+        val brands = products.map { it.brand.trim() }.filter { it.isNotBlank() }.distinct()
+
+        // "saat number" -> "7 number" when 7 is a size in the data
+        val words = raw.map { w -> NUMBER_WORDS[w]?.takeIf { it in allSizes } ?: w }
+
+        val articleWord = words.firstOrNull { it in byCode && it !in allSizes }
+        val sizeWord = words.firstOrNull { it in allSizes && it != articleWord }
+        val colourWord = words.firstOrNull { w -> allColours.any { c -> c == w || near(c, w) } }
+        val brandName = words.firstNotNullOfOrNull { w ->
+            if (w.length < 3) null
+            else brands.firstOrNull { b -> b.lowercase().split(" ").any { bw -> bw == w || near(bw, w) || (w.length >= 4 && bw.startsWith(w)) } }
+        }
+        val missing = words.any { it in MISSING }
+        val strong = articleWord != null || brandName != null || sizeWord != null || colourWord != null || words.any { it in STRONG }
+        if (!strong) return null
+
+        var article: Product? = articleWord?.let { byCode[it] }
+        var brand: String? = brandName
+        if (article == null && brand == null) {
+            // no article or brand in this question: it is about the last one asked
+            when (ctx.kind) {
+                "article" -> article = products.firstOrNull { it.id == ctx.value }
+                "brand" -> brand = ctx.value
+            }
+        }
+        val colour: String? = colourWord?.let { w -> allColours.firstOrNull { c -> c == w || near(c, w) } }
+
+        return when {
+            article != null -> {
+                ctx.kind = "article"; ctx.value = article.id
+                articleText(article, sizeWord, colour, missing, d.money)
+            }
+            brand != null -> {
+                val b: String = brand
+                ctx.kind = "brand"; ctx.value = b
+                report(products.filter { it.brand.trim().equals(b, true) }, b, sizeWord, colour, missing)
+            }
+            else -> report(products, "All brands", sizeWord, colour, missing)
+        }
+    }
+
+    /** Typing mistakes: one letter wrong in a word of 4+ letters (two in a word of 8+). */
+    private fun near(a: String, b: String): Boolean {
+        if (a == b) return true
+        if (a.length < 4 || b.length < 4) return false
+        return distance(a, b) <= if (a.length >= 8) 2 else 1
+    }
+
+    private fun distance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+            }
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
+    /** One article: each colour with its sizes that are in stock (or the sizes at 0 when asked what is missing). */
+    private fun articleText(p: Product, size: String?, colour: String?, missing: Boolean, money: (Double) -> String): String {
+        val sizeTxt = if (size != null) " - size $size" else ""
+        val head = "${p.article} ${p.name} (${p.brand.ifBlank { "no brand" }}), price ${money(p.price)}"
+        val lines = ArrayList<String>()
+        var total = 0
+        var sizeFound = false
+        for (v in p.variants) {
+            if (colour != null && !v.colour.equals(colour, true)) continue
+            val sizes = v.sizes.filter { size == null || it.size.trim().equals(size, true) }
+            if (sizes.isEmpty()) continue
+            sizeFound = true
+            if (missing) {
+                val zero = sizes.filter { it.qty <= 0 }
+                if (zero.isNotEmpty()) lines.add("${v.colour}: " + zero.joinToString(", ") { "${it.size} = 0" })
+            } else {
+                val ok = sizes.filter { it.qty > 0 }
+                if (ok.isNotEmpty()) {
+                    total += ok.sumOf { it.qty }
+                    lines.add("${v.colour}: " + ok.joinToString(", ") { "${it.size} = ${it.qty}" })
+                }
+            }
+        }
+        if (!sizeFound) return "$head\nThis article has no size $size."
+        return if (missing) {
+            if (lines.isEmpty()) "$head\nNothing is missing$sizeTxt."
+            else "$head\nNot in stock$sizeTxt:\n" + lines.joinToString("\n")
+        } else if (lines.isEmpty()) {
+            "$head\nNo piece in stock$sizeTxt."
+        } else {
+            "$head\nIn stock$sizeTxt: $total pcs\n" + lines.joinToString("\n")
+        }
+    }
+
+    /** A brand (or all brands): totals per article, or the article list for a size, or what is missing. */
+    private fun report(prods: List<Product>, title: String, size: String?, colour: String?, missing: Boolean): String {
+        val sizeTxt = if (size != null) " in size $size" else ""
+        val colTxt = if (colour != null) " ($colour)" else ""
+        val entries = prods.flatMap { p ->
+            p.variants.filter { colour == null || it.colour.equals(colour, true) }.flatMap { v ->
+                v.sizes.filter { size == null || it.size.trim().equals(size, true) }.map { Entry(p, v.colour, it.size, it.qty) }
+            }
+        }
+        if (missing) {
+            val zero = entries.filter { it.qty <= 0 }
+            if (zero.isEmpty()) return "$title: nothing is missing$sizeTxt$colTxt."
+            val groups = zero.groupBy { it.p.id }.values.toList()
+            val lines = groups.take(MAX_LINES).map { list ->
+                "• ${list.first().p.article} ${list.first().p.name}: " + list.joinToString(", ") { "${it.colour} ${it.size}" }
+            }
+            return "$title - not in stock$sizeTxt$colTxt (${groups.size} article(s)):\n" + lines.joinToString("\n") + more(groups.size)
+        }
+        val ok = entries.filter { it.qty > 0 }
+        if (ok.isEmpty()) return "$title has no piece in stock$sizeTxt$colTxt."
+        val total = ok.sumOf { it.qty }
+        val groups = ok.groupBy { it.p.id }.values.sortedByDescending { list -> list.sumOf { it.qty } }
+        val lines = groups.take(MAX_LINES).map { list ->
+            "• ${list.first().p.article} ${list.first().p.name}: " +
+                list.joinToString(", ") { "${it.colour} ${it.size} = ${it.qty}" } + " (${list.sumOf { it.qty }} pcs)"
+        }
+        return "$title stock$sizeTxt$colTxt: $total pcs in ${groups.size} article(s)\n" + lines.joinToString("\n") + more(groups.size)
+    }
+
+    private fun more(count: Int): String = if (count > MAX_LINES) "\n...and ${count - MAX_LINES} more." else ""
+}
