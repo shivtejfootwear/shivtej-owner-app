@@ -48,6 +48,7 @@ sealed interface Route {
     object SupplierOrders : Route
     object SizeRequests : Route
     object Reports : Route
+    object Website : Route          // the shop website opened inside the app, same login
     object Assistant : Route
     object StaffTalk : Route
     object Settings : Route

@@ -37,6 +37,7 @@ import com.shivtej.owner.util.Ledger
 import com.shivtej.owner.util.Periods
 import com.shivtej.owner.util.Reports
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -58,11 +59,14 @@ fun DashboardScreen(app: App, nav: Nav) {
     val st by app.sync.state.collectAsStateWithLifecycle()
     val online by app.net.online.collectAsStateWithLifecycle()
 
-    val low = app.prefs.lowThreshold
     val now = System.currentTimeMillis()
     val start = startOfToday()
     val sizes = products.flatMap { p -> p.variants.flatMap { it.sizes } }
-    val lowCount = sizes.count { it.qty in 1..low }
+    val lowCount = sizes.count { it.qty == 1 }          // Low Stock = only 1 piece left (owner's rule 2026-12-08)
+    val monthStart = Calendar.getInstance().apply {
+        set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val monthOrders = orders.count { it.createdAt >= monthStart }   // Website Orders = this month only
     val outCount = sizes.count { it.qty <= 0 }
     val sales = remember(bills) { bills.toSales() }
     val todayBills = bills.filter { it.createdAt >= start }
@@ -113,7 +117,7 @@ fun DashboardScreen(app: App, nav: Nav) {
             .map { (k, v) -> Triple(k, v.sumOf { it.qty }, v.sumOf { it.price * it.qty }) }
             .sortedByDescending { it.second }.take(4)
     }
-    val lowAlerts = products.flatMap { p -> p.variants.flatMap { v -> v.sizes.filter { it.qty <= low }.map { Triple(p, v, it) } } }
+    val lowAlerts = products.flatMap { p -> p.variants.flatMap { v -> v.sizes.filter { it.qty == 1 }.map { Triple(p, v, it) } } }
         .sortedBy { it.third.qty }.take(5)
 
     val ctx = LocalContext.current
@@ -190,7 +194,7 @@ fun DashboardScreen(app: App, nav: Nav) {
         // ---------------- KPI cards (real values)
         item { Text("Overview", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
         items(kpiRows(app, products.size, products.count { it.active }, sizes.sumOf { it.qty }, lowCount, outCount,
-            todaySales, todayBills.size, orders.size, pending, customerKeys.size, todayDiscount, activeStaff, totalDue, dues.size, nav)) { pair ->
+            todaySales, todayBills.size, monthOrders, pending, customerKeys.size, todayDiscount, activeStaff, totalDue, dues.size, nav)) { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { k -> KpiCard(k, nav, Modifier.weight(1f)) }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -424,7 +428,7 @@ private fun kpiRows(
             Kpi("Total Stock", stock.toString(), "pairs in stock", Color(0xFF2E7D32), Route.Stock(0, "all"))
         ),
         listOf(
-            Kpi("Low Stock", low.toString(), "sizes with 1-${app.prefs.lowThreshold} left", AmberLow, Route.Stock(0, "low")),
+            Kpi("Low Stock", low.toString(), "sizes with 1 left", AmberLow, Route.Stock(0, "low")),
             Kpi("Out of Stock", out.toString(), "sizes at 0", RedOut, Route.Stock(0, "out"))
         ),
         listOf(
@@ -432,7 +436,7 @@ private fun kpiRows(
             Kpi("Today's Bills", todayBills.toString(), "bills today", Color(0xFF1565C0), Route.Reports)
         ),
         listOf(
-            Kpi("Website Orders", orders.toString(), "all online orders", Color(0xFF283593), Route.Orders("all")),
+            Kpi("Website Orders", orders.toString(), "orders in " + SimpleDateFormat("MMM yyyy", Locale.ENGLISH).format(Date()), Color(0xFF283593), Route.Orders("all")),
             Kpi("Pending Orders", pending.toString(), "new, not confirmed", AmberLow, Route.Orders("pending"))
         ),
         listOf(

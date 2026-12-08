@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -290,8 +291,8 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
             onChangeOrder = { reorderingCategories = true })
         Field("Description", draft.description, single = false) { draft.description = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field("MRP", draft.mrp, Modifier.weight(1f), KeyboardType.Decimal) { draft.mrp = it }
-            Field("Selling price *", draft.price, Modifier.weight(1f), KeyboardType.Decimal) { draft.price = it }
+            Field("MRP", draft.mrp, Modifier.weight(1f), KeyboardType.Number) { draft.mrp = it }
+            Field("Selling price *", draft.price, Modifier.weight(1f), KeyboardType.Number) { draft.price = it }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(draft.active, { draft.active = it }); Spacer(Modifier.width(8.dp)); Text("Active (visible for sale)")
@@ -340,7 +341,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                     v.sizes.forEach { s ->
                         Column(Modifier.padding(top = 6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(s.size, { s.size = it }, label = { Text("Size") }, singleLine = true,
+                                OutlinedTextField(s.size, { s.size = it }, label = { Text("Size") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.width(78.dp))
                                 Spacer(Modifier.width(6.dp))
                                 OutlinedTextField(s.qty, { s.qty = it.filter(Char::isDigit) }, label = { Text("Qty") }, singleLine = true,
@@ -494,14 +495,24 @@ internal fun suggestionsFor(typed: String, known: List<String>): List<String> {
 /** A text field with its suggestion list under it. Nothing is forced: after a tap the text can still be changed (2001 to 2002). */
 @Composable
 internal fun SuggestField(label: String, value: String, matches: List<String>, onChange: (String) -> Unit) {
+    // The list shows while the owner types. A tap on one suggestion closes the whole list; it comes back only
+    // after the text changes again. An empty field opens its list when tapped (e.g. the Category lists).
+    var open by remember { mutableStateOf(false) }
+    // the value that was tapped from the list: while the text still is that value, no list shows
+    var picked by remember { mutableStateOf<String?>(null) }
     Column {
-        Field(label, value, onChange = onChange)
-        if (matches.isNotEmpty()) {
+        Field(label, value,
+            modifier = Modifier.onFocusChanged { st ->
+                if (!st.isFocused) open = false
+                else if (value.isBlank()) open = true
+            },
+            onChange = { onChange(it); open = true; picked = null })
+        if (open && matches.isNotEmpty() && value != picked) {
             Card(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                 Column {
                     matches.forEach { m ->
                         Text(m, fontSize = 15.sp,
-                            modifier = Modifier.fillMaxWidth().clickable { onChange(m) }.padding(horizontal = 12.dp, vertical = 10.dp))
+                            modifier = Modifier.fillMaxWidth().clickable { onChange(m); picked = m; open = false }.padding(horizontal = 12.dp, vertical = 10.dp))
                     }
                 }
             }

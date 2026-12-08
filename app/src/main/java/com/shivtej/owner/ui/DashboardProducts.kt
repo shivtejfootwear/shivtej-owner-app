@@ -50,7 +50,6 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
     var sizeFilter by remember { mutableStateOf("all") }
     var showCategories by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { app.repo.mergeCategoriesOnce() }
-    val low = app.prefs.lowThreshold
     val allSizes = remember(products) { products.flatMap { p -> p.variants.flatMap { v -> v.sizes.map { it.size } } }
         .distinct().sortedBy { it.toDoubleOrNull() ?: 9999.0 } }
 
@@ -64,7 +63,7 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
         val ok = when (filter) {
             "active" -> p.active && stockNow > 0          // switched on AND has stock to sell
             "inactive" -> !p.active                        // switched off, any stock
-            "low" -> if (sizeQty != null) sizeQty in 1..low else p.variants.any { v -> v.sizes.any { it.qty in 1..low } }
+            "low" -> if (sizeQty != null) sizeQty == 1 else p.variants.any { v -> v.sizes.any { it.qty == 1 } }
             "out" -> stockNow <= 0                         // no stock (that size, or the whole product)
             else -> sizeFilter == "all" || stockNow > 0    // All: with a size chosen, only the sizes in stock
         }
