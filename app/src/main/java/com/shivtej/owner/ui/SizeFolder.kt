@@ -130,7 +130,7 @@ fun SizeFolderScreen(app: App) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Thumb(product.allImages.firstOrNull(), 56.dp)
+                    Thumb(product.imageFor(colour.orEmpty()).ifBlank { null }, 56.dp)
                     Column(Modifier.padding(start = 10.dp).weight(1f)) {
                         Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text("Pieces in stock: ${product.totalStock}", fontSize = 12.sp)

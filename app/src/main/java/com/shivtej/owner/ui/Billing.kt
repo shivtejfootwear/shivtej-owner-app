@@ -121,7 +121,7 @@ fun PosScreen(app: App, nav: Nav) {
                 cart.lines.any { line -> c in line.barcode.split(",") } -> { Beeps.again(ctx); toast(ctx, "This piece is already in the bill") }
                 else -> {
                     val err = cart.add(CartLine(h.product.id, h.product.article, h.product.name, h.colour, h.size.size,
-                        c, 1, maxOf(h.product.mrp, h.product.price), h.size.qty, h.product.mrp, h.product.allImages.firstOrNull() ?: ""))
+                        c, 1, maxOf(h.product.mrp, h.product.price), h.size.qty, h.product.mrp, h.product.imageFor(h.colour)))
                     if (err != null) { Beeps.fail(ctx); toast(ctx, err) } else { Beeps.ok(ctx); toast(ctx, "Added: ${h.product.article} ${h.size.size}") }
                 }
             }
@@ -444,7 +444,7 @@ fun PosScreen(app: App, nav: Nav) {
                     } catch (e: Exception) { toast(ctx, e.message ?: "Failed") }
                 }
             } else {
-                val err = cart.add(CartLine(p.id, p.article, p.name, colour, size.size, size.barcode, qty, maxOf(p.mrp, p.price), size.qty, p.mrp, p.allImages.firstOrNull() ?: ""))
+                val err = cart.add(CartLine(p.id, p.article, p.name, colour, size.size, size.barcode, qty, maxOf(p.mrp, p.price), size.qty, p.mrp, p.imageFor(colour)))
                 if (err != null) toast(ctx, err) else { picker = null; query = "" }
             }
         }

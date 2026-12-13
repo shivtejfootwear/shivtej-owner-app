@@ -54,6 +54,10 @@ data class Product(
 ) {
     val totalStock: Int get() = variants.sumOf { v -> v.sizes.sumOf { it.qty } }
     val allImages: List<String> get() = images + variants.flatMap { it.images }
+    /** Photo of one colour (its own first photo); if that colour has none, the article's photo. */
+    fun imageFor(colour: String): String =
+        variants.firstOrNull { it.colour.equals(colour, ignoreCase = true) }?.images?.firstOrNull()
+            ?: images.firstOrNull() ?: allImages.firstOrNull() ?: ""
     /** The NEW tag: on for a new item (switched on by default) until 120 days after it was added. */
     val isNewNow: Boolean get() = newItem && (createdAt <= 0L || System.currentTimeMillis() - createdAt < NEW_DAYS * 86_400_000L)
 }
@@ -900,7 +904,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             val maxQ = dao.qtyOf(pid, colour, size) ?: 0
             out.add(CartLine(pid, o.str("article").ifBlank { prod?.article ?: "" },
                 o.str("name").ifBlank { prod?.name ?: "" }, colour, size, keepCodes.joinToString(","),
-                qty, maxOf(mrp, price), maxQ, mrp, firstImage(prod)))
+                qty, maxOf(mrp, price), maxQ, mrp, colourPhoto(pid, colour)))
         }
         return PendingLines(out, sold)
     }
@@ -933,11 +937,17 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
      * This bill's items are still OUT of stock, so the quantity each line can go up to while editing is
      * the stock left now PLUS this line's own quantity (it comes back when the edit is saved).
      */
+    /** The photo of one colour of a product (its own first photo); the article's photo if the colour has none. */
+    suspend fun colourPhoto(pid: String, colour: String): String {
+        val v = dao.variantsOf(pid).firstOrNull { it.colour.equals(colour, ignoreCase = true) }
+        return v?.images?.toStrList()?.firstOrNull() ?: firstImage(dao.product(pid))
+    }
+
     suspend fun cartLinesFromBill(bill: BillE): List<CartLine> = parseBillItems(bill.itemsJson).map { l ->
         val now = dao.qtyOf(l.productId, l.colour, l.size)
         val maxQ = if (now == null) l.qty else now + l.qty      // product gone -> can keep but not increase
         CartLine(l.productId, l.article, l.name, l.colour, l.size, l.barcode, l.qty, l.price, maxQ, l.mrp,
-            firstImage(dao.product(l.productId)))
+            colourPhoto(l.productId, l.colour))
     }
 
     /**
