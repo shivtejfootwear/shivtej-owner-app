@@ -571,7 +571,7 @@ private fun BrandField(value: String, known: List<String>, dot: (@Composable () 
 /** Article field: article numbers already saved on products. */
 @Composable
 private fun ArticleField(value: String, known: List<String>, onChange: (String) -> Unit) =
-    SuggestField("Article *", value, suggestionsFor(value, known), onChange)
+    SuggestField("Article *", value, suggestionsFor(value, known), onChange = onChange)
 
 /** Product type (चप्पल, सैंडल, शूज़ ...): saved types and the starter types, also found by their Latin spelling. */
 @Composable
