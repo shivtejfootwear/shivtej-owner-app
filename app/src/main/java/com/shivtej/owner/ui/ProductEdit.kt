@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -22,7 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -153,7 +157,36 @@ class ProductDraft(var id: String) {
 fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val draft = remember { ProductDraft(id ?: UUID.randomUUID().toString()) }
+    val draft = remember {
+        ProductDraft(id ?: UUID.randomUUID().toString()).also { d ->
+            // a NEW item starts with the saved defaults filled in
+            if (id == null) {
+                d.brand = ItemDefaults.get(ctx, "brand") ?: ""
+                d.productType = ItemDefaults.get(ctx, "type") ?: ""
+                d.subCategory = ItemDefaults.get(ctx, "subcat") ?: ""
+                d.category = ItemDefaults.get(ctx, "category") ?: ""
+            }
+        }
+    }
+    // the defaults shown as green dots (only on a NEW item); null = no default for that box
+    var defaults by remember {
+        mutableStateOf(if (id == null) listOf("brand", "type", "subcat", "category").associateWith { ItemDefaults.get(ctx, it) } else emptyMap())
+    }
+    fun setDefault(key: String, value: String?) {
+        ItemDefaults.set(ctx, key, value)
+        defaults = defaults + (key to value)
+    }
+    // the green / red dot for a box: tap = set the typed value as default, or remove it. Tapping the box to type removes it.
+    fun dotFor(key: String, current: () -> String): (@Composable () -> Unit)? {
+        if (id != null) return null
+        return {
+            DefaultDot(isDefault = defaults[key] != null) {
+                if (defaults[key] != null) setDefault(key, null)
+                else current().trim().takeIf { it.isNotEmpty() }?.let { setDefault(key, it) }
+            }
+        }
+    }
+    val onFocusClear: (String) -> () -> Unit = { key -> { if (defaults[key] != null) setDefault(key, null) } }
     val blankId = remember { draft.id }   // the id a NEW item gets; used again when the owner types over a suggested article
     // a scanned barcode that belongs to another product: shown at once, not added
     var foreignCode by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -283,12 +316,13 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
             onTyped = { draft.article = it; pickedFrom = null; draft.id = blankId },
             onPick = { p -> draft.fill(p); draft.id = p.id; pickedFrom = p })
         else ArticleField(draft.article, articleList) { draft.article = it }
-        BrandField(draft.brand, brandList) { draft.brand = it }
-        TypeField(draft.productType, typeList) { draft.productType = it }
-        SubCategoryField(draft.productType, draft.subCategory, categoryTree) { draft.subCategory = it }
+        BrandField(draft.brand, brandList, dot = dotFor("brand") { draft.brand }, onFocus = onFocusClear("brand")) { draft.brand = it }
+        TypeField(draft.productType, typeList, dot = dotFor("type") { draft.productType }, onFocus = onFocusClear("type")) { draft.productType = it }
+        SubCategoryField(draft.productType, draft.subCategory, categoryTree, dot = dotFor("subcat") { draft.subCategory }, onFocus = onFocusClear("subcat")) { draft.subCategory = it }
         CategoryField(draft.category, categories,
             onChange = { draft.category = it },
-            onChangeOrder = { reorderingCategories = true })
+            onChangeOrder = { reorderingCategories = true },
+            dot = dotFor("category") { draft.category }, onFocus = onFocusClear("category"))
         Field("Description", draft.description, single = false) { draft.description = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Field("MRP", draft.mrp, Modifier.weight(1f), KeyboardType.Number) { draft.mrp = it }
@@ -466,10 +500,12 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
 @Composable
 internal fun Field(
     label: String, value: String, modifier: Modifier = Modifier,
-    keyboard: KeyboardType = KeyboardType.Text, single: Boolean = true, onChange: (String) -> Unit
+    keyboard: KeyboardType = KeyboardType.Text, single: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null, onChange: (String) -> Unit
 ) {
     OutlinedTextField(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = single,
+        trailingIcon = trailing,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)
     )
@@ -494,7 +530,10 @@ internal fun suggestionsFor(typed: String, known: List<String>): List<String> {
 
 /** A text field with its suggestion list under it. Nothing is forced: after a tap the text can still be changed (2001 to 2002). */
 @Composable
-internal fun SuggestField(label: String, value: String, matches: List<String>, onChange: (String) -> Unit) {
+internal fun SuggestField(
+    label: String, value: String, matches: List<String>,
+    trailing: (@Composable () -> Unit)? = null, onFocus: () -> Unit = {}, onChange: (String) -> Unit
+) {
     // The list shows while the owner types. A tap on one suggestion closes the whole list; it comes back only
     // after the text changes again. An empty field opens its list when tapped (e.g. the Category lists).
     var open by remember { mutableStateOf(false) }
@@ -504,8 +543,12 @@ internal fun SuggestField(label: String, value: String, matches: List<String>, o
         Field(label, value,
             modifier = Modifier.onFocusChanged { st ->
                 if (!st.isFocused) open = false
-                else if (value.isBlank()) open = true
+                else {
+                    onFocus()   // tapping the box to type removes the default
+                    if (value.isBlank()) open = true
+                }
             },
+            trailing = trailing,
             onChange = { onChange(it); open = true; picked = null })
         if (open && matches.isNotEmpty() && value != picked) {
             Card(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
@@ -522,8 +565,8 @@ internal fun SuggestField(label: String, value: String, matches: List<String>, o
 
 /** Brand field: brands already saved on products. */
 @Composable
-private fun BrandField(value: String, known: List<String>, onChange: (String) -> Unit) =
-    SuggestField("Brand", value, suggestionsFor(value, known), onChange)
+private fun BrandField(value: String, known: List<String>, dot: (@Composable () -> Unit)?, onFocus: () -> Unit, onChange: (String) -> Unit) =
+    SuggestField("Brand", value, suggestionsFor(value, known), trailing = dot, onFocus = onFocus, onChange = onChange)
 
 /** Article field: article numbers already saved on products. */
 @Composable
@@ -532,20 +575,20 @@ private fun ArticleField(value: String, known: List<String>, onChange: (String) 
 
 /** Product type (चप्पल, सैंडल, शूज़ ...): saved types and the starter types, also found by their Latin spelling. */
 @Composable
-private fun TypeField(value: String, known: List<String>, onChange: (String) -> Unit) {
+private fun TypeField(value: String, known: List<String>, dot: (@Composable () -> Unit)?, onFocus: () -> Unit, onChange: (String) -> Unit) {
     // suggestions are English only (the Hindi / Marathi starter names are not offered)
     val english = known.filter { t -> t.none { it in '\u0900'..'\u097F' } }
     val matches = suggestionsFor(value, english)
-    SuggestField("Product type", value, matches, onChange)
+    SuggestField("Product type", value, matches, trailing = dot, onFocus = onFocus, onChange = onChange)
 }
 
 /** Category under the product type: the suggestions are the categories saved for that type (CATEGORY button on the Products screen). */
 @Composable
-private fun SubCategoryField(type: String, value: String, tree: List<CatType>, onChange: (String) -> Unit) {
+private fun SubCategoryField(type: String, value: String, tree: List<CatType>, dot: (@Composable () -> Unit)?, onFocus: () -> Unit, onChange: (String) -> Unit) {
     val cats = tree.firstOrNull { it.name == type.trim() }?.cats ?: emptyList()
     val q = value.trim().lowercase()
     val matches = if (q.isEmpty()) cats.take(8) else suggestionsFor(value, cats)
-    SuggestField("Category (under the product type)", value, matches) { onChange(it.uppercase()) }
+    SuggestField("Category (under the product type)", value, matches, trailing = dot, onFocus = onFocus) { onChange(it.uppercase()) }
 }
 
 /**
@@ -554,7 +597,10 @@ private fun SubCategoryField(type: String, value: String, tree: List<CatType>, o
  * The value is saved as one text, for example "Men, Senior Men"; the website shows the product under each of them.
  */
 @Composable
-private fun CategoryField(value: String, categories: List<String>, onChange: (String) -> Unit, onChangeOrder: () -> Unit) {
+private fun CategoryField(
+    value: String, categories: List<String>, onChange: (String) -> Unit, onChangeOrder: () -> Unit,
+    dot: (@Composable () -> Unit)? = null, onFocus: () -> Unit = {}
+) {
     var open by remember { mutableStateOf(false) }
     val selected = value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -564,7 +610,9 @@ private fun CategoryField(value: String, categories: List<String>, onChange: (St
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
             modifier = Modifier.fillMaxWidth()
         )
-        Box(Modifier.matchParentSize().clickable { open = true })
+        Box(Modifier.matchParentSize().clickable { onFocus(); open = true })
+        // the dot sits just left of the arrow, on top of the tap area, so it can be tapped on its own
+        if (dot != null) Box(Modifier.align(Alignment.CenterEnd).padding(end = 40.dp)) { dot() }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             categories.forEach { c ->
                 val on = c in selected
@@ -730,5 +778,34 @@ private fun ArticleSuggestField(value: String, saved: List<Product>, picked: Pro
                 }
             }
         }
+    }
+}
+
+
+/** Green tick dot = this box is the default for new items. Red dot = no default. Small, inside the box at its right end. */
+@Composable
+private fun DefaultDot(isDefault: Boolean, onClick: () -> Unit) {
+    Box(Modifier.size(36.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(20.dp).clip(CircleShape).background(if (isDefault) Color(0xFF2E7D32) else Color(0xFFC62828)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isDefault) Icon(Icons.Filled.Check, "Default set", tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+/** Defaults for a NEW item (brand, product type, category under the type, category). Saved on this phone only. */
+internal object ItemDefaults {
+    private const val FILE = "item_defaults"
+    fun get(ctx: Context, key: String): String? = try {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(key, null)?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) { null }
+    fun set(ctx: Context, key: String, value: String?) {
+        try {
+            val e = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            if (value.isNullOrBlank()) e.remove(key) else e.putString(key, value)
+            e.apply()
+        } catch (_: Exception) { }
     }
 }
