@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -20,6 +21,9 @@ import org.json.JSONObject
 
 /** One company with its website discount in percent (0 = no discount). */
 private data class BrandDisc(val brand: String, val pct: Double)
+
+/** One company (brand) with its active product count. */
+private data class CompanyRow(val brand: String, val count: Int)
 
 /**
  * Discount shortcut. Tab 1: company discount on the selling price (website and checkout only).
@@ -43,10 +47,10 @@ fun DiscountScreen(app: App) {
 private fun CompanyDiscountTab(app: App) {
     val scope = rememberCoroutineScope()
     val code = app.prefs.ownerCode
-    var companies by remember { mutableStateOf<List<String>>(emptyList()) }
+    var companies by remember { mutableStateOf<List<CompanyRow>>(emptyList()) }
     var discounts by remember { mutableStateOf<List<BrandDisc>>(emptyList()) }
-    var chosen by remember { mutableStateOf<String?>(null) }
-    var menu by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var query by remember { mutableStateOf("") }
     var pctText by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -60,7 +64,8 @@ private fun CompanyDiscountTab(app: App) {
                 val b = Api.rpc("owner_list_discounts", JSONObject().put("p_code", code)) as? JSONArray ?: JSONArray()
                 a to b
             }
-            companies = (0 until all.length()).mapNotNull { all.optJSONObject(it)?.optString("brand") }
+            companies = (0 until all.length()).mapNotNull { all.optJSONObject(it) }
+                .map { CompanyRow(it.optString("brand"), it.optInt("product_count")) }
             discounts = (0 until d.length()).mapNotNull { d.optJSONObject(it) }
                 .map { BrandDisc(it.optString("brand"), it.optDouble("pct")) }
         } catch (e: Exception) {
@@ -68,13 +73,16 @@ private fun CompanyDiscountTab(app: App) {
         } finally { loading = false }
     }
 
-    fun save(brand: String, pct: Double) = scope.launch {
+    // the same % goes to every picked company; 0 removes the discount
+    fun save(brands: List<String>, pct: Double) = scope.launch {
         busy = true; error = null
         try {
             withContext(Dispatchers.IO) {
-                Api.rpc("owner_set_discount", JSONObject().put("p_code", code).put("p_brand", brand).put("p_pct", pct))
+                brands.forEach {
+                    Api.rpc("owner_set_discount", JSONObject().put("p_code", code).put("p_brand", it).put("p_pct", pct))
+                }
             }
-            chosen = null; pctText = ""
+            picked = emptySet(); pctText = ""
             load()
         } catch (e: Exception) {
             val m = e.message.orEmpty()
@@ -84,38 +92,71 @@ private fun CompanyDiscountTab(app: App) {
 
     LaunchedEffect(Unit) { load() }
 
+    val shown = companies.filter { query.isBlank() || it.brand.contains(query.trim(), ignoreCase = true) }
+    val pct = pctText.toDoubleOrNull() ?: 0.0
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Text("Company discount", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Text("The discount is taken on the selling price. The website shows the selling price struck through and the discounted price. Checkout charges the discounted price. Offline store is not changed.",
+        Text("Pick one or many companies, then enter the discount. The discount is taken on the selling price. The website shows the selling price struck through and the discounted price. Checkout charges the discounted price. Offline store is not changed.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
 
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp)) }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
 
-        Text("Choose company", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Box {
-            OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(chosen ?: "Select company", modifier = Modifier.weight(1f))
-                Text("▾")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Choose companies (${picked.size} selected)", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f))
+            TextButton(enabled = shown.isNotEmpty() && !busy, onClick = { picked = picked + shown.map { it.brand } }) {
+                Text("Select all shown")
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                companies.forEach { c ->
-                    DropdownMenuItem(text = { Text(c) }, onClick = { chosen = c; menu = false })
-                }
-            }
+            TextButton(enabled = picked.isNotEmpty() && !busy, onClick = { picked = emptySet() }) { Text("Clear") }
         }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Search company") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+
+        shown.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                pair.forEach { c ->
+                    val sel = c.brand in picked
+                    OutlinedCard(
+                        onClick = { picked = if (sel) picked - c.brand else picked + c.brand },
+                        modifier = Modifier.weight(1f),
+                        colors = CardDefaults.outlinedCardColors(
+                            containerColor = if (sel) Color(0xFFFBE9E7) else MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = sel, onCheckedChange = null)
+                            Column(Modifier.weight(1f)) {
+                                Text(c.brand, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text("${c.count} products", fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        if (shown.isEmpty() && !loading) Text("No company found.", fontSize = 12.sp)
+
         OutlinedTextField(
             value = pctText,
             onValueChange = { pctText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) },
             label = { Text("Discount on selling price (%)") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
         )
         Button(
-            onClick = { save(chosen!!, pctText.toDoubleOrNull() ?: 0.0) },
-            enabled = chosen != null && (pctText.toDoubleOrNull() ?: 0.0) > 0.0 && !busy,
+            onClick = { save(picked.toList(), pct) },
+            enabled = picked.isNotEmpty() && pct > 0.0 && pct < 100.0 && !busy,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-        ) { Text("Save discount") }
+        ) { Text("Apply discount to ${picked.size} selected") }
 
         Text("Current discounts", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
         if (discounts.isEmpty() && !loading) {
@@ -126,7 +167,7 @@ private fun CompanyDiscountTab(app: App) {
                 Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(d.brand, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     Text("${trimPct(d.pct)}% OFF", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    TextButton(enabled = !busy, onClick = { save(d.brand, 0.0) }) { Text("Remove") }
+                    TextButton(enabled = !busy, onClick = { save(listOf(d.brand), 0.0) }) { Text("Remove") }
                 }
             }
         }

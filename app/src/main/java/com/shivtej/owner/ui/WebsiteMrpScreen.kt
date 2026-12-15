@@ -32,6 +32,7 @@ fun WebsiteMrpScreen(app: App) {
     val code = app.prefs.ownerCode
     var brands by remember { mutableStateOf<List<MrpBrand>>(emptyList()) }
     var picked by remember { mutableStateOf(setOf<String>()) }
+    var masterOn by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -48,6 +49,22 @@ fun WebsiteMrpScreen(app: App) {
         } catch (e: Exception) {
             error = "No internet or server problem. Try again."
         } finally { loading = false }
+        try {
+            masterOn = withContext(Dispatchers.IO) { Api.rpc("owner_get_mrp_master", JSONObject().put("p_code", code)) } as? Boolean ?: true
+        } catch (e: Exception) { /* keep the last value */ }
+    }
+
+    // master switch: ON = brands in the switch show the selling price as MRP on the website; OFF = normal MRP for all
+    fun setMaster(on: Boolean) = scope.launch {
+        busy = true; error = null
+        try {
+            withContext(Dispatchers.IO) {
+                Api.rpc("owner_set_mrp_master", JSONObject().put("p_code", code).put("p_on", on))
+            }
+            masterOn = on
+        } catch (e: Exception) {
+            error = "Could not save. Check internet and try again."
+        } finally { busy = false }
     }
 
     fun setSwitch(names: List<String>, on: Boolean) = scope.launch {
@@ -68,8 +85,15 @@ fun WebsiteMrpScreen(app: App) {
     val offList = brands.filter { !it.on }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Text("Website MRP switch", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Text("Brands in the switch show the selling price as MRP on the website, with no discount. Offline store is not changed.",
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Website MRP switch", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text(if (masterOn) "ON" else "OFF", fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                color = if (masterOn) Color(0xFF2E7D32) else Color.Gray)
+            Switch(checked = masterOn, enabled = !busy, onCheckedChange = { setMaster(it) },
+                modifier = Modifier.padding(start = 8.dp))
+        }
+        Text(if (masterOn) "ON: brands in the switch show the selling price as MRP on the website, with no discount. Offline store is not changed."
+             else "OFF: the website shows the normal MRP for every brand. The brand list below is kept.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
 
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp)) }
