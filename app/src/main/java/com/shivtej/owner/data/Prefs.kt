@@ -206,6 +206,10 @@ class Prefs(ctx: Context) {
                 v2 = if (v2.split(",").any { it.trim() == "staff_bills" }) v2 else if (v2.isBlank()) "staff_bills" else "$v2,staff_bills"
                 sp.edit().putString("quick_actions", v2).putBoolean("qa_staffbills_added", true).apply()
             }
+            if (!sp.getBoolean("qa_discount_added", false)) {
+                v2 = if (v2.split(",").any { it.trim() == "discount" }) v2 else if (v2.isBlank()) "discount" else "$v2,discount"
+                sp.edit().putString("quick_actions", v2).putBoolean("qa_discount_added", true).apply()
+            }
             if (!sp.getBoolean("qa_website_added", false)) {
                 v2 = if (v2.split(",").any { it.trim() == "website" }) v2 else if (v2.isBlank()) "website" else "$v2,website"
                 sp.edit().putString("quick_actions", v2).putBoolean("qa_website_added", true).apply()
