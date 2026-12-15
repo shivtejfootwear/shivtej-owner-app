@@ -576,10 +576,38 @@ private fun ArticleField(value: String, known: List<String>, onChange: (String) 
 /** Product type (चप्पल, सैंडल, शूज़ ...): saved types and the starter types, also found by their Latin spelling. */
 @Composable
 private fun TypeField(value: String, known: List<String>, dot: (@Composable () -> Unit)?, onFocus: () -> Unit, onChange: (String) -> Unit) {
-    // suggestions are English only (the Hindi / Marathi starter names are not offered)
-    val english = known.filter { t -> t.none { it in '\u0900'..'\u097F' } }
+    // suggestions are English only (the Hindi / Marathi starter names are not offered).
+    // A saved value like "LOAFER, JOOTI" counts as two types.
+    val english = (known.flatMap { it.split(",") }.map { it.trim() } + QUICK_TYPES)
+        .filter { t -> t.isNotBlank() && t.none { it in '\u0900'..'\u097F' } }
+        .distinctBy { it.lowercase() }
     val matches = suggestionsFor(value, english)
-    SuggestField("Product type", value, matches, trailing = dot, onFocus = onFocus, onChange = onChange)
+    Column {
+        SuggestField("Product type", value, matches, trailing = dot, onFocus = onFocus, onChange = onChange)
+        // quick taps: tap a type to add it, tap again to remove it. Two or more types = the product shows under each one on the website
+        val picked = value.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            english.forEach { t ->
+                FilterChip(
+                    selected = t.lowercase() in picked,
+                    onClick = { onFocus(); onChange(toggleType(value, t)) },
+                    label = { Text(t, fontSize = 13.sp) }
+                )
+            }
+        }
+    }
+}
+
+/** Starter product types for the quick taps (the owner's saved types are added to them). */
+private val QUICK_TYPES = listOf("LOAFER", "JOOTI", "SANDAL", "SHOE")
+
+/** Adds the type to the comma list, or removes it when it is already in the list. */
+private fun toggleType(current: String, type: String): String {
+    val parts = current.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    val has = parts.any { it.equals(type, ignoreCase = true) }
+    val next = if (has) parts.filterNot { it.equals(type, ignoreCase = true) } else parts + type.uppercase()
+    return next.joinToString(", ")
 }
 
 /** Category under the product type: the suggestions are the categories saved for that type (CATEGORY button on the Products screen). */
