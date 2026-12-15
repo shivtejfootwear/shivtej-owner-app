@@ -51,6 +51,7 @@ sealed interface Route {
     object Website : Route          // the shop website opened inside the app, same login
     object WebsiteMrp : Route       // Website MRP switch: brands whose website MRP = selling price
     object Discount : Route         // Discount shortcut: company discount % and the Website MRP switch
+    object WebsiteBrands : Route    // Website brands: the brands shown on the website brand list, in order
     object Assistant : Route
     object StaffTalk : Route
     object Settings : Route

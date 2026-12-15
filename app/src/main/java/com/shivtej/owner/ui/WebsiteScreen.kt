@@ -38,6 +38,7 @@ fun WebsiteScreen(nav: Nav) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("shivtejfootwear.com", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { nav.go(Route.WebsiteBrands) }) { Text("Brands") }
             IconButton(onClick = { webView?.reload() }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
