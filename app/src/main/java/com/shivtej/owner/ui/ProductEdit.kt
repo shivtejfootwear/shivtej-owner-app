@@ -600,7 +600,7 @@ private fun TypeField(value: String, known: List<String>, dot: (@Composable () -
 }
 
 /** Starter product types for the quick taps (the owner's saved types are added to them). */
-private val QUICK_TYPES = listOf("LOAFER", "JOOTI", "SANDAL", "SHOE")
+private val QUICK_TYPES = listOf("LOAFER", "JUTTI", "SANDAL", "SHOE")
 
 /** Adds the type to the comma list, or removes it when it is already in the list. */
 private fun toggleType(current: String, type: String): String {
