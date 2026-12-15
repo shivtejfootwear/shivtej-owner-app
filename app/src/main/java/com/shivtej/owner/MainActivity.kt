@@ -316,6 +316,7 @@ fun Shell(app: App) {
         Route.BillDesign -> "Bill Design"
         Route.Reports -> "Reports"
         Route.Website -> "Shivtej Website"
+        Route.WebsiteMrp -> "Website MRP switch"
         Route.Assistant -> "AI Assistant"
         Route.StaffTalk -> "Staff Talk"
         Route.Settings -> "Settings"
@@ -444,6 +445,7 @@ fun Shell(app: App) {
                     Route.BillDesign -> BillDesignScreen(app, nav)
                     Route.Reports -> ReportsScreen(app, nav)
                     Route.Website -> WebsiteScreen(nav)
+                    Route.WebsiteMrp -> WebsiteMrpScreen(app)
                     Route.Assistant -> AssistantScreen(app)
                     Route.StaffTalk -> StaffTalkScreen(app, nav)
                     Route.Settings -> SettingsScreen(app) { nav.go(it) }

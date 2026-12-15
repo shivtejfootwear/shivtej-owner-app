@@ -244,6 +244,9 @@ fun SettingsScreen(app: App, onOpen: (Route) -> Unit = {}) {
                 TextButton(onClick = { onOpen(Route.Printer) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Bluetooth printer - ATPOS AT-301 (80 mm)", modifier = Modifier.fillMaxWidth())
                 }
+                TextButton(onClick = { onOpen(Route.WebsiteMrp) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Website MRP switch - selling price shown as MRP on website", modifier = Modifier.fillMaxWidth())
+                }
             }
         }
 

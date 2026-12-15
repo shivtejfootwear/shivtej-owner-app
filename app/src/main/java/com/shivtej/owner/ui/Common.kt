@@ -49,6 +49,7 @@ sealed interface Route {
     object SizeRequests : Route
     object Reports : Route
     object Website : Route          // the shop website opened inside the app, same login
+    object WebsiteMrp : Route       // Website MRP switch: brands whose website MRP = selling price
     object Assistant : Route
     object StaffTalk : Route
     object Settings : Route
