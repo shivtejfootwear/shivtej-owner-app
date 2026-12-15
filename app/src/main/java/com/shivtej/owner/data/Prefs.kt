@@ -10,7 +10,7 @@ class Prefs(ctx: Context) {
         /** The Quick actions shown on the dashboard when the owner has not changed them (ids: see ui/QuickActions.kt). */
         const val DEFAULT_QUICK_ACTIONS = "bill,add_customer,add_product,staff,customers,reports,returns,printer,catalog,staff_bills"
         /** The product categories shown in the Category dropdown when the owner has not changed their order. */
-        const val DEFAULT_CATEGORIES = "MEN,LADIES,KIDS,BOY,GIRL,SENIOR MEN,SENIOR WOMEN"
+        const val DEFAULT_CATEGORIES = "MEN,LADIES,KIDS,BOY,GIRL"
         const val DEFAULT_NOTES = "Thank you for shopping with Shivtej Footwear.\n" +
             "No return or exchange on used footwear.\n" +
             "For any issues, please contact within 7 days with original bill.\n" +
@@ -191,7 +191,9 @@ class Prefs(ctx: Context) {
         get() = sp.getString("supplier_order_pad", "") ?: ""
         set(v) = sp.edit().putString("supplier_order_pad", v).apply()
     var categoryList: String            // product categories in the dropdown order, as comma separated names (permanent)
-        get() = sp.getString("category_list", DEFAULT_CATEGORIES) ?: DEFAULT_CATEGORIES
+        // Senior categories are removed from the list (their stock and products stay as they are)
+        get() = (sp.getString("category_list", DEFAULT_CATEGORIES) ?: DEFAULT_CATEGORIES)
+            .split(",").filter { it.isNotBlank() && !it.trim().uppercase().startsWith("SENIOR ") }.joinToString(",")
         set(v) = sp.edit().putString("category_list", v).apply()
     var quickActions: String            // the dashboard Quick actions, in order, as comma separated ids
         get() {
