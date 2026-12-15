@@ -613,7 +613,9 @@ private fun toggleType(current: String, type: String): String {
 /** Category under the product type: the suggestions are the categories saved for that type (CATEGORY button on the Products screen). */
 @Composable
 private fun SubCategoryField(type: String, value: String, tree: List<CatType>, dot: (@Composable () -> Unit)?, onFocus: () -> Unit, onChange: (String) -> Unit) {
-    val cats = tree.firstOrNull { it.name == type.trim() }?.cats ?: emptyList()
+    // a product with two or more types: its category belongs to the FIRST type (the one it was saved with)
+    val firstType = type.split(",").first().trim()
+    val cats = tree.firstOrNull { it.name == firstType }?.cats ?: emptyList()
     val q = value.trim().lowercase()
     val matches = if (q.isEmpty()) cats.take(8) else suggestionsFor(value, cats)
     SuggestField("Category (under the product type)", value, matches, trailing = dot, onFocus = onFocus) { onChange(it.uppercase()) }
