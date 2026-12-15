@@ -73,3 +73,10 @@ revoke all on function public.owner_set_mrp_switch(text,text,boolean) from publi
 grant execute on function public.owner_list_mrp_switch(text)            to anon, authenticated;
 grant execute on function public.owner_set_mrp_switch(text,text,boolean) to anon, authenticated;
 grant execute on function public.site_list_products()                   to anon, authenticated;
+
+-- STEP 6: the website reads the list of brands ON (used to write "MRP" before the price) -----
+create or replace function public.site_mrp_switch_brands() returns text[]
+language sql security definer set search_path = public stable as $$
+  select coalesce(array_agg(brand order by brand), '{}'::text[]) from site_brand_mrp where in_switch
+$$;
+grant execute on function public.site_mrp_switch_brands() to anon, authenticated;
