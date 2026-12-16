@@ -13,6 +13,9 @@ import com.shivtej.owner.data.Product
  *   "paragon ka 7 number kitna hai"  /  "7 number paragon ka kitna hai"
  *   "7 number mein kaun sa maal nahi hai"
  *   "matlb kya size available hai"   (follow-up about the last article or company)
+ *   "bata 851-6096 ka stock and colour bolo"   (article: each colour, each size as a box: size, dash, quantity; 0 shown too)
+ *   "851-6096 black ka quantity"   (only the BLACK colour of that article, 0 shown)
+ *   "bata all items all colours detail"   (every BATA article with each colour and its boxes)
  * Returns null when the question is not a stock question, so the other answers can handle it.
  */
 internal object StockQuery {
@@ -45,6 +48,23 @@ internal object StockQuery {
         "rkha" to "rakha", "rakha" to "rakha", "hain" to "hai", "h" to "hai"
     )
 
+    /** More Hindi / Hinglish / English words: items, all, details, colour names in Hindi, quantity words. */
+    private val EXTRA: Map<String, String> = mapOf(
+        "item" to "article", "items" to "article", "articles" to "article", "आइटम" to "article", "आइटम्स" to "article",
+        "all" to "all", "sab" to "all", "saare" to "all", "saari" to "all", "saara" to "all", "sara" to "all",
+        "poora" to "all", "pura" to "all", "सब" to "all", "सारे" to "all", "सारी" to "all", "सारा" to "all",
+        "पूरा" to "all", "ऑल" to "all",
+        "detail" to "detail", "details" to "detail", "detailed" to "detail", "डिटेल" to "detail", "डिटेल्स" to "detail",
+        "विस्तार" to "detail",
+        "bacha" to "stock", "bache" to "stock", "बचा" to "stock", "बचे" to "stock",
+        "quantity" to "kitna", "qty" to "kitna", "मात्रा" to "kitna",
+        "saman" to "maal", "सामान" to "maal",
+        "बाटा" to "bata",
+        "ब्लैक" to "black", "काला" to "black", "काली" to "black",
+        "ब्राउन" to "brown", "भूरा" to "brown", "भूरे" to "brown",
+        "टैन" to "tan", "रेड" to "red", "ग्रे" to "grey", "व्हाइट" to "white", "सफेद" to "white"
+    )
+
     /** Hindi number words for sizes (saat = 7 ...). Used only when that number is a size in the data. */
     private val NUMBER_WORDS: Map<String, String> = mapOf(
         "teen" to "3", "char" to "4", "chaar" to "4", "paanch" to "5", "panch" to "5",
@@ -72,11 +92,14 @@ internal object StockQuery {
 
     private const val MAX_LINES = 30
 
+    /** How many articles the detail answer shows at once. */
+    private const val MAX_ARTICLES = 30
+
     /** Lower case, split into words, and each word mapped to its common form. */
     private fun normalise(question: String): List<String> =
         // a hyphen stays inside a word, so an article like "851-6096" is one word
         question.lowercase().split(Regex("[^a-z0-9\\-\\u0900-\\u097F]+")).map { it.trim('-') }.filter { it.isNotEmpty() }
-            .map { SYN[it] ?: it }
+            .map { SYN[it] ?: EXTRA[it] ?: it }
 
     fun answer(question: String, d: AssistantData, ctx: Ctx): String? {
         val raw = normalise(question)
@@ -99,6 +122,8 @@ internal object StockQuery {
             else brands.firstOrNull { b -> b.lowercase().split(" ").any { bw -> bw == w || near(bw, w) || (w.length >= 4 && bw.startsWith(w)) } }
         }
         val missing = words.any { it in MISSING }
+        // "all", "sab", "details": show every article / colour / size with its boxes, not only totals
+        val detail = words.any { it == "all" || it == "detail" }
         val strong = articleWord != null || brandName != null || sizeWord != null || colourWord != null || words.any { it in STRONG }
         if (!strong) return null
 
@@ -121,7 +146,9 @@ internal object StockQuery {
             brand != null -> {
                 val b: String = brand
                 ctx.kind = "brand"; ctx.value = b
-                report(products.filter { it.brand.trim().equals(b, true) }, b, sizeWord, colour, missing)
+                val brandProducts = products.filter { it.brand.trim().equals(b, true) }
+                if (detail && !missing) brandDetail(brandProducts, b, sizeWord, colour, d.money)
+                else report(brandProducts, b, sizeWord, colour, missing)
             }
             else -> report(products, "All brands", sizeWord, colour, missing)
         }
@@ -148,38 +175,66 @@ internal object StockQuery {
         return prev[b.length]
     }
 
-    /** One article: each colour with its sizes that are in stock (or the sizes at 0 when asked what is missing). */
+    /** One article: each colour with its sizes as boxes (size, dash, quantity). Colours at 0 are shown too. */
     private fun articleText(p: Product, size: String?, colour: String?, missing: Boolean, money: (Double) -> String): String {
-        val sizeTxt = if (size != null) " - size $size" else ""
-        val head = "${p.article} ${p.name} (${p.brand.ifBlank { "no brand" }}), price ${money(p.price)}"
-        val lines = ArrayList<String>()
+        val head = "${p.article} ${p.name} (${p.brand.ifBlank { "no brand" }})\nPrice: ${money(p.price)}"
+        if (colour != null && p.variants.none { it.colour.equals(colour, true) }) {
+            return "$head\n${colour.uppercase()} colour is not in this article."
+        }
+        if (missing) return missingText(p, head, size, colour)
+        val blocks = ArrayList<String>()
         var total = 0
-        var sizeFound = false
         for (v in p.variants) {
             if (colour != null && !v.colour.equals(colour, true)) continue
-            val sizes = v.sizes.filter { size == null || it.size.trim().equals(size, true) }
-            if (sizes.isEmpty()) continue
-            sizeFound = true
-            if (missing) {
-                val zero = sizes.filter { it.qty <= 0 }
-                if (zero.isNotEmpty()) lines.add("${v.colour}: " + zero.joinToString(", ") { "${it.size} = 0" })
-            } else {
-                val ok = sizes.filter { it.qty > 0 }
-                if (ok.isNotEmpty()) {
-                    total += ok.sumOf { it.qty }
-                    lines.add("${v.colour}: " + ok.joinToString(", ") { "${it.size} = ${it.qty}" })
-                }
+            val cells = v.sizes.filter { size == null || it.size.trim().equals(size, true) }
+            if (cells.isEmpty()) continue
+            val sum = cells.sumOf { it.qty.coerceAtLeast(0) }
+            total += sum
+            blocks.add("${v.colour.uppercase()} - $sum pcs\n" + boxes(cells.map { it.size.trim() to it.qty }))
+        }
+        if (blocks.isEmpty()) {
+            return if (size != null) "$head\nThis article has no size $size." else "$head\nNo colour in this article."
+        }
+        return "$head\nTotal in stock: $total pcs\n\n" + blocks.joinToString("\n\n")
+    }
+
+    /** Only the sizes at 0 (for "what is missing" questions). */
+    private fun missingText(p: Product, head: String, size: String?, colour: String?): String {
+        val lines = ArrayList<String>()
+        for (v in p.variants) {
+            if (colour != null && !v.colour.equals(colour, true)) continue
+            val zero = v.sizes.filter { (size == null || it.size.trim().equals(size, true)) && it.qty <= 0 }
+            if (zero.isNotEmpty()) lines.add("${v.colour.uppercase()}: " + zero.joinToString(", ") { it.size.trim() })
+        }
+        val sizeTxt = if (size != null) " - size $size" else ""
+        return if (lines.isEmpty()) "$head\nNothing is missing$sizeTxt."
+        else "$head\nNot in stock$sizeTxt:\n" + lines.joinToString("\n")
+    }
+
+    /** Boxes: the size on top, a dash, then the quantity. Six boxes in one row. */
+    private fun boxes(cells: List<Pair<String, Int>>): String =
+        cells.chunked(6).joinToString("\n") { row ->
+            listOf(
+                row.joinToString("") { "┌───┐" },
+                row.joinToString("") { "│" + it.first.take(3).padStart(2).padEnd(3) + "│" },
+                row.joinToString("") { "│ - │" },
+                row.joinToString("") { "│" + it.second.coerceAtLeast(0).toString().padStart(2).padEnd(3) + "│" },
+                row.joinToString("") { "└───┘" }
+            ).joinToString("\n")
+        }
+
+    /** Every article of a brand in detail: each one with its colours and boxes (first MAX_ARTICLES). */
+    private fun brandDetail(prods: List<Product>, title: String, size: String?, colour: String?, money: (Double) -> String): String {
+        val list = prods.filter { colour == null || it.variants.any { v -> v.colour.equals(colour, true) } }
+            .sortedBy { it.article }
+        val total = list.sumOf { p ->
+            p.variants.filter { colour == null || it.colour.equals(colour, true) }.sumOf { v ->
+                v.sizes.filter { size == null || it.size.trim().equals(size, true) }.sumOf { s -> s.qty.coerceAtLeast(0) }
             }
         }
-        if (!sizeFound) return "$head\nThis article has no size $size."
-        return if (missing) {
-            if (lines.isEmpty()) "$head\nNothing is missing$sizeTxt."
-            else "$head\nNot in stock$sizeTxt:\n" + lines.joinToString("\n")
-        } else if (lines.isEmpty()) {
-            "$head\nNo piece in stock$sizeTxt."
-        } else {
-            "$head\nIn stock$sizeTxt: $total pcs\n" + lines.joinToString("\n")
-        }
+        val shown = list.take(MAX_ARTICLES).map { articleText(it, size, colour, false, money) }
+        val more = if (list.size > MAX_ARTICLES) "\n\n...and ${list.size - MAX_ARTICLES} more article(s). Ask one article number to see it." else ""
+        return "$title - ${list.size} article(s), $total pcs in stock\n\n" + shown.joinToString("\n\n---\n\n") + more
     }
 
     /** A brand (or all brands): totals per article, or the article list for a size, or what is missing. */
