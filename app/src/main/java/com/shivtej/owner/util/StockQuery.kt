@@ -14,6 +14,8 @@ import com.shivtej.owner.data.Product
  *   "7 number mein kaun sa maal nahi hai"
  *   "matlb kya size available hai"   (follow-up about the last article or company)
  *   "bata 851-6096 ka stock and colour bolo"   (article: each colour, each size as a box: size, dash, quantity; 0 shown too)
+ *   "bata ka 851-6096 ka mal kitna hai ya size kya he"   (article found by its number; "bata" is not read as the brand)
+ *   "८५१-६०९६ का माल कितना है" / "सभी आइटम का स्टॉक"   (Hindi digits and Hindi words are read the same way)
  *   "851-6096 black ka quantity"   (only the BLACK colour of that article, 0 shown)
  *   "bata all items all colours detail"   (every BATA article with each colour and its boxes)
  * Returns null when the question is not a stock question, so the other answers can handle it.
@@ -38,7 +40,7 @@ internal object StockQuery {
     /** Different spellings of the same word, mapped to one form. */
     private val SYN: Map<String, String> = mapOf(
         "maal" to "maal", "mal" to "maal", "maall" to "maal", "mall" to "maal", "माल" to "maal",
-        "stok" to "stock", "stoke" to "stock", "stck" to "stock", "स्टॉक" to "stock",
+        "stok" to "stock", "stoke" to "stock", "stoc" to "stock", "stck" to "stock", "स्टॉक" to "stock",
         "avail" to "available", "avaialble" to "available", "availble" to "available", "avlbl" to "available",
         "avilable" to "available", "aviable" to "available", "avalible" to "available", "avaible" to "available",
         "उपलब्ध" to "available",
@@ -47,6 +49,7 @@ internal object StockQuery {
         "artical" to "article", "aarticle" to "article", "arti" to "article", "आर्टिकल" to "article",
         "size" to "size", "saiz" to "size", "sizee" to "size", "साइज" to "size", "साइज़" to "size",
         "nhi" to "nahi", "nahin" to "nahi", "nai" to "nahi", "nh" to "nahi", "नहीं" to "nahi", "नही" to "nahi",
+        "na" to "nahi", "ना" to "nahi", "न" to "nahi", "ख़त्म" to "khatam",
         "kitna" to "kitna", "kitne" to "kitna", "kitni" to "kitna", "kitnaa" to "kitna", "kitnay" to "kitna",
         "कितना" to "kitna", "कितने" to "kitna", "कितनी" to "kitna",
         "kaunsa" to "konsa", "kaunsi" to "konsa", "kaun" to "konsa", "konsa" to "konsa", "konsi" to "konsa",
@@ -60,11 +63,15 @@ internal object StockQuery {
         "item" to "article", "items" to "article", "articles" to "article", "आइटम" to "article", "आइटम्स" to "article",
         "all" to "all", "sab" to "all", "saare" to "all", "saari" to "all", "saara" to "all", "sara" to "all",
         "poora" to "all", "pura" to "all", "सब" to "all", "सारे" to "all", "सारी" to "all", "सारा" to "all",
-        "पूरा" to "all", "ऑल" to "all",
+        "पूरा" to "all", "ऑल" to "all", "सभी" to "all", "पूरी" to "all", "पूरे" to "all", "हर" to "all", "हरेक" to "all",
+        "सबके" to "all", "सबकी" to "all", "सबका" to "all", "सभ" to "all",
         "detail" to "detail", "details" to "detail", "detailed" to "detail", "डिटेल" to "detail", "डिटेल्स" to "detail",
         "विस्तार" to "detail",
         "bacha" to "stock", "bache" to "stock", "बचा" to "stock", "बचे" to "stock",
         "quantity" to "kitna", "qty" to "kitna", "मात्रा" to "kitna",
+        "pcs" to "kitna", "pc" to "kitna", "piece" to "kitna", "pieces" to "kitna", "pair" to "kitna", "pairs" to "kitna",
+        "jode" to "kitna", "joda" to "kitna", "jodi" to "kitna", "jodey" to "kitna", "जोड़ी" to "kitna", "जोड़े" to "kitna",
+        "पीस" to "kitna",
         "saman" to "maal", "सामान" to "maal",
         "बाटा" to "bata",
         "ब्लैक" to "black", "काला" to "black", "काली" to "black",
@@ -95,7 +102,7 @@ internal object StockQuery {
     )
 
     /** Words that mean "not in stock / missing". */
-    private val MISSING = setOf("nahi", "not", "missing", "zero", "khatam", "finish", "नहीं", "खत्म")
+    private val MISSING = setOf("nahi", "not", "missing", "zero", "khatam", "finish", "नहीं", "खत्म", "ख़त्म")
 
     private const val MAX_LINES = 30
 
@@ -103,9 +110,20 @@ internal object StockQuery {
     private const val MAX_ARTICLES = 30
 
     /** Lower case, split into words, and each word mapped to its common form. */
+    /** Hindi digits (८५१) and long dashes become the normal ones, so "८५१-६०९६" is read as "851-6096". */
+    private fun plainDigits(q: String): String = buildString {
+        for (c in q) append(
+            when (c) {
+                in '०'..'९' -> '0' + (c - '०')
+                '–', '—' -> '-'
+                else -> c
+            }
+        )
+    }
+
     private fun normalise(question: String): List<String> =
         // a hyphen stays inside a word, so an article like "851-6096" is one word
-        question.lowercase().split(Regex("[^a-z0-9\\-\\u0900-\\u097F]+")).map { it.trim('-') }.filter { it.isNotEmpty() }
+        plainDigits(question).lowercase().split(Regex("[^a-z0-9\\-\\u0900-\\u097F]+")).map { it.trim('-') }.filter { it.isNotEmpty() }
             .map { SYN[it] ?: EXTRA[it] ?: it }
 
     fun answer(question: String, d: AssistantData, ctx: Ctx): String? {
@@ -113,7 +131,6 @@ internal object StockQuery {
         if (raw.isEmpty() || raw.any { it in SKIP }) return null
 
         val products = d.products
-        val byCode = products.associateBy { it.article.trim().lowercase() }
         val allSizes = products.flatMap { p -> p.variants.flatMap { v -> v.sizes.map { it.size.trim().lowercase() } } }.toSet()
         val allColours = products.flatMap { p -> p.variants.map { it.colour.trim().lowercase() } }.filter { it.isNotBlank() }.toSet()
         val brands = products.map { it.brand.trim() }.filter { it.isNotBlank() }.distinct()
@@ -121,8 +138,9 @@ internal object StockQuery {
         // "saat number" -> "7 number" when 7 is a size in the data
         val words = raw.map { w -> NUMBER_WORDS[w]?.takeIf { it in allSizes } ?: w }
 
-        val articleWord = words.firstOrNull { it in byCode && it !in allSizes }
-        val sizeWord = words.firstOrNull { it in allSizes && it != articleWord }
+        // an article number: a word with 4+ digits that is not a size ("851-6096", "8516096")
+        val codeWord = words.firstOrNull { w -> w !in allSizes && w.count { it.isDigit() } >= 4 }
+        val sizeWord = words.firstOrNull { it in allSizes }
         val colourWord = words.firstOrNull { w -> allColours.any { c -> c == w || near(c, w) } }
         val brandName = words.firstNotNullOfOrNull { w ->
             if (w.length < 3) null
@@ -131,11 +149,17 @@ internal object StockQuery {
         val missing = words.any { it in MISSING }
         // "all", "sab", "details": show every article / colour / size with its boxes, not only totals
         val detail = words.any { it == "all" || it == "detail" }
-        val strong = articleWord != null || brandName != null || sizeWord != null || colourWord != null || words.any { it in STRONG }
+        val strong = codeWord != null || brandName != null || sizeWord != null || colourWord != null || words.any { it in STRONG }
         if (!strong) return null
+        // an article number that is not in the data: say so, never fall back to a brand summary
+        val codeArticle = codeWord?.let { findArticle(products, it) }
+        if (codeWord != null && codeArticle == null) {
+            return "Article $codeWord is not in this phone's data. Check the number and try again."
+        }
 
-        var article: Product? = articleWord?.let { byCode[it] }
-        var brand: String? = brandName
+        var article: Product? = codeArticle
+        // "bata" is a brand only when the question has no article number ("bata ka 851-6096" is the article)
+        var brand: String? = if (codeWord == null) brandName else null
         if (article == null && brand == null) {
             // no article or brand in this question: it is about the last one asked
             when (ctx.kind) {
@@ -157,7 +181,23 @@ internal object StockQuery {
                 if (detail && !missing) brandDetail(brandProducts, b, sizeWord, colour, d.money)
                 else report(brandProducts, b, sizeWord, colour, missing)
             }
-            else -> report(products, "All brands", sizeWord, colour, missing)
+            // "all / sab / सभी": every article in the box layout, same as an article answer
+            else -> if (detail && !missing) brandDetail(products, "All brands", sizeWord, colour, d.money)
+                else report(products, "All brands", sizeWord, colour, missing)
+        }
+    }
+
+    /**
+     * Finds an article typed in any form: "851-6096" or "8516096". Product articles can carry a prefix
+     * such as "JALSA 851-6096", so each part of the article is checked too.
+     */
+    private fun findArticle(products: List<Product>, word: String): Product? {
+        products.firstOrNull { it.article.trim().lowercase() == word }?.let { return it }
+        val digits = word.filter { it.isDigit() }
+        return products.firstOrNull { p ->
+            p.article.lowercase().split(Regex("[^a-z0-9\\-]+")).any { t ->
+                t == word || (t.any { it.isDigit() } && t.filter { it.isDigit() } == digits)
+            }
         }
     }
 
@@ -184,7 +224,10 @@ internal object StockQuery {
 
     /** One article: each colour with its sizes as boxes (size, dash, quantity). Colours at 0 are shown too. */
     private fun articleText(p: Product, size: String?, colour: String?, missing: Boolean, money: (Double) -> String): String {
-        val head = "${p.article} ${p.name} (${p.brand.ifBlank { "no brand" }})\nPrice: ${money(p.price)}"
+        // the name often already holds the article and brand ("BATA JALSA 851-6096"), so do not repeat them
+        val title = if (p.name.contains(p.article.trim(), true)) p.name.trim() else "${p.article.trim()} ${p.name.trim()}".trim()
+        val brandTxt = p.brand.trim().takeIf { it.isNotBlank() && !title.contains(it, true) }?.let { " ($it)" } ?: ""
+        val head = "$title$brandTxt\nPrice: ${money(p.price)}"
         if (colour != null && p.variants.none { it.colour.equals(colour, true) }) {
             return "$head\n${colour.uppercase()} colour is not in this article."
         }
