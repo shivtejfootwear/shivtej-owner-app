@@ -29,6 +29,15 @@ internal object StockQuery {
     internal const val BOX_MARK = "\u0001"
     internal const val BOX_SEP = "\u0002"
 
+    /**
+     * An article header line, drawn by the chat as: title and brand on the left, price and total under it,
+     * and the article photo on the right. Parts after HEAD_MARK are split by BOX_SEP: title, price, total, photo path (or https url).
+     */
+    internal const val HEAD_MARK = "\u0003"
+
+    /** One stock cell for the box answers of the other screens (reorder, out of stock, low stock). */
+    class Cell(val p: Product, val colour: String, val size: String, val qty: Int)
+
     /** The last thing answered (kind "article" or "brand"), so a follow-up like "aur 8 number" knows what it means. */
     class Ctx {
         var kind: String? = null
@@ -220,6 +229,34 @@ internal object StockQuery {
         return prev[b.length]
     }
 
+    /** The header line of an article: title, brand, price, total, and its first photo. */
+    private fun headLine(p: Product, total: Int, money: (Double) -> String): String {
+        val name = p.name.trim()
+        val article = p.article.trim()
+        val title = if (name.contains(article, true)) name else "$article $name".trim()
+        val brandTxt = p.brand.trim().takeIf { it.isNotBlank() && !title.contains(it, true) }?.let { " ($it)" } ?: ""
+        val photo = p.images.firstOrNull() ?: p.variants.firstNotNullOfOrNull { it.images.firstOrNull() } ?: ""
+        return HEAD_MARK + title + brandTxt + BOX_SEP + "Price: ${money(p.price)}" + BOX_SEP + "Total in stock: $total pcs" + BOX_SEP + photo
+    }
+
+    /**
+     * Stock cells of many articles (reorder, out of stock, low stock) in the same box layout as an article answer:
+     * each article with its photo and header, then each colour with its boxes.
+     */
+    fun boxes(title: String, cells: List<Cell>, money: (Double) -> String): String {
+        if (cells.isEmpty()) return title
+        val groups = cells.groupBy { it.p.id }.values.toList()
+        val shown = groups.take(MAX_ARTICLES).joinToString("\n\n") { g ->
+            val total = g.sumOf { it.qty.coerceAtLeast(0) }
+            val blocks = g.groupBy { it.colour }.map { (colour, list) ->
+                boxLine(colour.uppercase(), list.sumOf { it.qty.coerceAtLeast(0) }, list.map { it.size.trim() to it.qty })
+            }
+            headLine(g[0].p, total, money) + "\n" + blocks.joinToString("\n")
+        }
+        val more = if (groups.size > MAX_ARTICLES) "\n\n...and ${groups.size - MAX_ARTICLES} more article(s)." else ""
+        return "$title\n\n" + shown + more
+    }
+
     /** One article: each colour with its sizes as boxes (size, dash, quantity). Colours at 0 are shown too. */
     private fun articleText(p: Product, size: String?, colour: String?, missing: Boolean, money: (Double) -> String): String {
         // the name often already holds the article and brand ("BATA JALSA 851-6096"), so do not repeat them
@@ -243,7 +280,7 @@ internal object StockQuery {
         if (blocks.isEmpty()) {
             return if (size != null) "$head\nThis article has no size $size." else "$head\nNo colour in this article."
         }
-        return "$head\nTotal in stock: $total pcs\n\n" + blocks.joinToString("\n\n")
+        return headLine(p, total, money) + "\n" + blocks.joinToString("\n")
     }
 
     /** Only the sizes at 0 (for "what is missing" questions). */

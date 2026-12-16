@@ -27,6 +27,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import java.io.File
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shivtej.owner.App
@@ -165,6 +169,7 @@ private fun AnswerBody(text: String, fromUser: Boolean) {
     Column(Modifier.padding(12.dp)) {
         text.split("\n").forEach { line ->
             when {
+                line.startsWith(StockQuery.HEAD_MARK) -> HeadBlock(line)
                 line.startsWith(StockQuery.BOX_MARK) -> BoxLine(line)
                 line.isBlank() -> Spacer(Modifier.height(6.dp))
                 else -> Text(line, fontSize = 14.sp, color = textColor)
@@ -180,10 +185,36 @@ private fun StockLegend() {
     Spacer(Modifier.height(8.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(14.dp).height(14.dp).background(Color(0xFF111111), RoundedCornerShape(3.dp)))
-        Text("  In stock", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("  In stock", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(14.dp))
         Box(Modifier.width(14.dp).height(14.dp).background(Color(0xFFC62828), RoundedCornerShape(3.dp)))
-        Text("  0 (out of stock)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("  0 (out of stock)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Article header: title, price and total on the left, the article photo on the right in the empty space. */
+@Composable
+private fun HeadBlock(line: String) {
+    val parts = line.removePrefix(StockQuery.HEAD_MARK).split(StockQuery.BOX_SEP)
+    val title = parts.getOrElse(0) { "" }
+    val price = parts.getOrElse(1) { "" }
+    val total = parts.getOrElse(2) { "" }
+    val photo = parts.getOrElse(3) { "" }
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(price, fontSize = 11.sp, color = soft)
+            Text(total, fontSize = 11.sp, color = soft)
+        }
+        if (photo.isNotBlank()) {
+            AsyncImage(
+                model = if (photo.startsWith("http")) photo else File(photo),
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)
+            )
+        }
     }
 }
 
@@ -198,28 +229,28 @@ private fun BoxLine(line: String) {
         size to (it.substringAfter(":").toIntOrNull() ?: 0)
     }
     val ink = MaterialTheme.colorScheme.onSurface
-    Column(Modifier.padding(vertical = 4.dp)) {
+    Column(Modifier.padding(vertical = 2.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(colour, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ink)
-            Text(total, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(colour, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ink)
+            Text(total, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         cells.chunked(9).forEach { row ->
-            Row(Modifier.padding(bottom = 6.dp)) {
+            Row(Modifier.padding(bottom = 4.dp)) {
                 row.forEach { (size, qty) ->
-                    Column(Modifier.width(30.dp)) {
+                    Column(Modifier.width(26.dp)) {
                         // size box (rounded top) on top of the quantity box, joined together
                         Box(
-                            Modifier.fillMaxWidth().height(24.dp)
-                                .border(1.dp, ink, RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
+                            Modifier.fillMaxWidth().height(20.dp)
+                                .border(1.dp, ink, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                                 .background(MaterialTheme.colorScheme.surface),
                             contentAlignment = Alignment.Center
-                        ) { Text(size, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ink) }
+                        ) { Text(size, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ink) }
                         Box(
-                            Modifier.fillMaxWidth().height(26.dp)
+                            Modifier.fillMaxWidth().height(22.dp)
                                 .background(if (qty <= 0) Color(0xFFC62828) else Color(0xFF111111)),
                             contentAlignment = Alignment.Center
-                        ) { Text(qty.toString(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                        ) { Text(qty.toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White) }
                     }
                 }
             }

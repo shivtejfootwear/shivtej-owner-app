@@ -185,23 +185,22 @@ object Assistant {
         val list = rows(d).filter { it.qty <= d.lowThreshold }
             .sortedByDescending { sold30[velocityKey(it.p.id, it.colour, it.size)] ?: 0 }
         if (list.isEmpty()) return "Nothing needs reordering right now."
-        return "Reorder first (fast sellers in the last 30 days):\n" + list.take(15).joinToString("\n") {
-            it.line() + "  (sold ${sold30[velocityKey(it.p.id, it.colour, it.size)] ?: 0} in 30 days)"
-        }
+        return StockQuery.boxes("Reorder first (fast sellers in the last 30 days)",
+            list.take(15).map { StockQuery.Cell(it.p, it.colour, it.size, it.qty) }, d.money)
     }
 
     private fun outText(d: AssistantData): String {
         val l = rows(d).filter { it.qty <= 0 }
         if (l.isEmpty()) return "Nothing is out of stock."
-        return "${l.size} size(s) are out of stock:\n" + l.take(25).joinToString("\n") { it.line() } +
-            if (l.size > 25) "\n...and ${l.size - 25} more." else ""
+        return StockQuery.boxes("${l.size} size(s) are out of stock",
+            l.take(60).map { StockQuery.Cell(it.p, it.colour, it.size, it.qty) }, d.money)
     }
 
     private fun lowText(d: AssistantData): String {
         val l = rows(d).filter { it.qty in 1..d.lowThreshold }.sortedBy { it.qty }
         if (l.isEmpty()) return "No sizes are low (limit ${d.lowThreshold})."
-        return "${l.size} size(s) are low (${d.lowThreshold} or fewer):\n" + l.take(25).joinToString("\n") { it.line() } +
-            if (l.size > 25) "\n...and ${l.size - 25} more." else ""
+        return StockQuery.boxes("${l.size} size(s) are low (${d.lowThreshold} or fewer)",
+            l.take(60).map { StockQuery.Cell(it.p, it.colour, it.size, it.qty) }, d.money)
     }
 
     private fun bestText(d: AssistantData): String {
