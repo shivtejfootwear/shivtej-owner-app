@@ -2,7 +2,9 @@
 
 package com.shivtej.owner.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -85,7 +87,7 @@ fun DayActivityScreen(app: App) {
 
 @Composable
 private fun SummaryCard(label: String, count: Int, color: Color, modifier: Modifier) {
-    Column(modifier.background(color.copy(alpha = 0.12f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+    Column(modifier.background(color.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
         .padding(vertical = 8.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("$count", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = color)
         Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
