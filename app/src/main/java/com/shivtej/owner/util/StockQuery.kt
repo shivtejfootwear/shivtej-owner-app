@@ -74,7 +74,8 @@ internal object StockQuery {
 
     /** Lower case, split into words, and each word mapped to its common form. */
     private fun normalise(question: String): List<String> =
-        question.lowercase().split(Regex("[^a-z0-9\\u0900-\\u097F]+")).filter { it.isNotEmpty() }
+        // a hyphen stays inside a word, so an article like "851-6096" is one word
+        question.lowercase().split(Regex("[^a-z0-9\\-\\u0900-\\u097F]+")).map { it.trim('-') }.filter { it.isNotEmpty() }
             .map { SYN[it] ?: it }
 
     fun answer(question: String, d: AssistantData, ctx: Ctx): String? {
