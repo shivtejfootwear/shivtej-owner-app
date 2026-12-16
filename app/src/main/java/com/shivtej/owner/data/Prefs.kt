@@ -1,6 +1,7 @@
 package com.shivtej.owner.data
 
 import android.content.Context
+import com.shivtej.owner.util.SecretStore
 import org.json.JSONObject
 
 class Prefs(ctx: Context) {
