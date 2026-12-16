@@ -4,6 +4,8 @@ package com.shivtej.owner.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -37,6 +40,7 @@ import com.shivtej.owner.util.Images
 import com.shivtej.owner.util.PaymentAmt
 import com.shivtej.owner.util.PurchaseAmt
 import com.shivtej.owner.util.SecretStore
+import com.shivtej.owner.util.StockQuery
 import com.shivtej.owner.util.SupplierMath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -135,8 +139,7 @@ fun AssistantScreen(app: App) {
                             color = if (m.fromUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.widthIn(max = 320.dp)
                         ) {
-                            Text(m.text, modifier = Modifier.padding(12.dp), fontSize = 14.sp,
-                                color = if (m.fromUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            AnswerBody(m.text, m.fromUser)
                         }
                         if (!m.fromUser && m.tag.isNotBlank()) Text(m.tag, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -151,6 +154,61 @@ fun AssistantScreen(app: App) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(input, { input = it }, singleLine = true, placeholder = { Text("Ask something...") }, modifier = Modifier.weight(1f))
             IconButton(onClick = { ask(input) }) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
+        }
+    }
+}
+
+/** Answer text. Lines marked by StockQuery are drawn as size boxes with a quantity box under each size. */
+@Composable
+private fun AnswerBody(text: String, fromUser: Boolean) {
+    val textColor = if (fromUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.padding(12.dp)) {
+        text.split("\n").forEach { line ->
+            when {
+                line.startsWith(StockQuery.BOX_MARK) -> BoxLine(line)
+                line.isBlank() -> Spacer(Modifier.height(6.dp))
+                else -> Text(line, fontSize = 14.sp, color = textColor)
+            }
+        }
+    }
+}
+
+/** One colour: "TAN" and its total, then the sizes in rows of 9. Each size is a box; the quantity box sits under it. */
+@Composable
+private fun BoxLine(line: String) {
+    val parts = line.removePrefix(StockQuery.BOX_MARK).split(StockQuery.BOX_SEP)
+    val colour = parts.getOrElse(0) { "" }
+    val total = parts.getOrElse(1) { "" }
+    val cells = parts.getOrElse(2) { "" }.split(";").filter { it.contains(":") }.map {
+        val size = it.substringBefore(":")
+        size to (it.substringAfter(":").toIntOrNull() ?: 0)
+    }
+    val ink = MaterialTheme.colorScheme.onSurface
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(colour, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ink)
+            Text(total, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(4.dp))
+        cells.chunked(9).forEach { row ->
+            Row(Modifier.padding(bottom = 6.dp)) {
+                row.forEach { (size, qty) ->
+                    Column(Modifier.width(30.dp)) {
+                        // size box (rounded top) on top of the quantity box, joined together
+                        Box(
+                            Modifier.fillMaxWidth().height(24.dp)
+                                .border(1.dp, ink, RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
+                                .background(MaterialTheme.colorScheme.surface),
+                            contentAlignment = Alignment.Center
+                        ) { Text(size, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ink) }
+                        Box(
+                            Modifier.fillMaxWidth().height(26.dp)
+                                .background(if (qty <= 0) Color(0xFFC62828) else Color(0xFF111111)),
+                            contentAlignment = Alignment.Center
+                        ) { Text(qty.toString(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                    }
+                }
+            }
         }
     }
 }

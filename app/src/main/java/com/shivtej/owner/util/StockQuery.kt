@@ -20,6 +20,13 @@ import com.shivtej.owner.data.Product
  */
 internal object StockQuery {
 
+    /**
+     * A colour block is sent as one line the chat screen draws as real boxes (not text art):
+     * BOX_MARK + colour + BOX_SEP + "N pcs" + BOX_SEP + "size:qty;size:qty;..."
+     */
+    internal const val BOX_MARK = "\u0001"
+    internal const val BOX_SEP = "\u0002"
+
     /** The last thing answered (kind "article" or "brand"), so a follow-up like "aur 8 number" knows what it means. */
     class Ctx {
         var kind: String? = null
@@ -190,7 +197,7 @@ internal object StockQuery {
             if (cells.isEmpty()) continue
             val sum = cells.sumOf { it.qty.coerceAtLeast(0) }
             total += sum
-            blocks.add("${v.colour.uppercase()} - $sum pcs\n" + boxes(cells.map { it.size.trim() to it.qty }))
+            blocks.add(boxLine(v.colour.uppercase(), sum, cells.map { it.size.trim() to it.qty }))
         }
         if (blocks.isEmpty()) {
             return if (size != null) "$head\nThis article has no size $size." else "$head\nNo colour in this article."
@@ -211,17 +218,12 @@ internal object StockQuery {
         else "$head\nNot in stock$sizeTxt:\n" + lines.joinToString("\n")
     }
 
-    /** Boxes: the size on top, a dash, then the quantity. Six boxes in one row. */
-    private fun boxes(cells: List<Pair<String, Int>>): String =
-        cells.chunked(6).joinToString("\n") { row ->
-            listOf(
-                row.joinToString("") { "┌───┐" },
-                row.joinToString("") { "│" + it.first.take(3).padStart(2).padEnd(3) + "│" },
-                row.joinToString("") { "│ - │" },
-                row.joinToString("") { "│" + it.second.coerceAtLeast(0).toString().padStart(2).padEnd(3) + "│" },
-                row.joinToString("") { "└───┘" }
-            ).joinToString("\n")
-        }
+    /** One colour as a box line: colour name, its total, then every size with its quantity (0 included). */
+    private fun boxLine(colour: String, sum: Int, cells: List<Pair<String, Int>>): String {
+        fun clean(s: String) = s.replace(BOX_MARK, " ").replace(BOX_SEP, " ").replace(';', ' ').replace(':', ' ').trim()
+        val body = cells.joinToString(";") { "${clean(it.first)}:${it.second.coerceAtLeast(0)}" }
+        return BOX_MARK + clean(colour) + BOX_SEP + "$sum pcs" + BOX_SEP + body
+    }
 
     /** Every article of a brand in detail: each one with its colours and boxes (first MAX_ARTICLES). */
     private fun brandDetail(prods: List<Product>, title: String, size: String?, colour: String?, money: (Double) -> String): String {
