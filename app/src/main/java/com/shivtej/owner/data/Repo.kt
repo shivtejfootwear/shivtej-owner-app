@@ -180,6 +180,12 @@ fun parseTime(s: String): Long = try { OffsetDateTime.parse(s).toInstant().toEpo
 private fun sizeKey(s: String): Double = s.toDoubleOrNull() ?: 9999.0
 
 // ------------------------------------------------------------------ repository
+/** One line of the Day activity screen. kind is a fixed word the screen uses for icon and colour. */
+data class ActivityRow(val at: Long, val kind: String, val title: String, val detail: String)
+
+private fun activityJsonList(s: String): List<String> =
+    runCatching { JSONArray(s).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
+
 class Repo(private val db: AppDb, val prefs: Prefs) {
     private val dao = db.dao()
     var onChanged: () -> Unit = {}
@@ -364,6 +370,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             for ((key, o) in old) if (key !in kept && o.qty != 0 && mv.containsKey(o.colour))
                 dao.putLog(StockLogE(UUID.randomUUID().toString(), p.id, p.article, o.colour, o.size, -o.qty, 0, "COLOUR_RENAMED", now, true))
             val oldP = dao.product(p.id)
+            logProductChanges(p, isNew, oldP, dao.variantsOf(p.id), old, mv, now)
             val createdAtKept = oldP?.createdAt?.takeIf { it > 0L } ?: now
             if (oldP != null && (oldP.price != p.price || oldP.mrp != p.mrp)) dao.putChange(ChangeE(UUID.randomUUID().toString(), now, "PRICE",
                 "${p.article}: MRP ₹${oldP.mrp} → ₹${p.mrp}, price ₹${oldP.price} → ₹${p.price}"))
@@ -400,6 +407,87 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         onChanged()
     }
 
+    /** Day activity: what changed on a product (added, details, photos, colours, zero-stock sizes). Stock quantities are in the stock history. */
+    private suspend fun logProductChanges(p: Product, isNew: Boolean, oldP: ProductE?, oldVariants: List<VariantE>,
+                                          old: Map<String, SizeE>, mv: Map<String, String>, now: Long) {
+        val who = p.article.trim().ifBlank { p.name.trim() }
+        suspend fun log(kind: String, text: String) = dao.putChange(ChangeE(UUID.randomUUID().toString(), now, kind, text))
+        if (isNew || oldP == null) { log("PRODUCT", "ADDED $who · ${p.brand.trim()}"); return }
+        val fields = buildList {
+            if (oldP.article != p.article.trim()) add("article")
+            if (oldP.brand != p.brand.trim()) add("brand")
+            if (oldP.category != p.category.trim()) add("category")
+            if (oldP.productType != p.productType.trim()) add("type")
+            if (oldP.subCategory != p.subCategory.trim()) add("sub-category")
+            if (oldP.description != p.description.trim()) add("description")
+            if (oldP.active != p.active) add(if (p.active) "made active" else "made inactive")
+            if (oldP.newItem != p.newItem) add("new tag")
+        }
+        if (fields.isNotEmpty()) log("PRODUCT", "EDITED $who: ${fields.joinToString(", ")}")
+        val oldImgs = activityJsonList(oldP.images)
+        val a0 = p.images.count { it !in oldImgs }; val r0 = oldImgs.count { it !in p.images }
+        if (a0 + r0 > 0) log("PHOTO", "$who: product photo +$a0 / -$r0")
+        val oldVar = oldVariants.associateBy { it.colour }
+        for (v in p.variants) {
+            val was = oldVar[v.colour]?.let { activityJsonList(it.images) } ?: emptyList()
+            val a = v.images.count { it !in was }; val r = was.count { it !in v.images }
+            if (a + r > 0) log("PHOTO", "$who · ${v.colour}: photo +$a / -$r")
+        }
+        val oldColours = oldVariants.map { it.colour }.toSet()
+        val newColours = p.variants.map { it.colour }.toSet()
+        for ((from, to) in mv) if (from in oldColours && to in newColours) log("PRODUCT", "COLOUR RENAMED $who · $from → $to")
+        for (c in newColours) if (c !in oldColours && c !in mv.values) log("PRODUCT", "COLOUR ADDED $who · $c")
+        for (c in oldColours) if (c !in newColours && c !in mv.keys) log("PRODUCT", "COLOUR REMOVED $who · $c")
+        val kept = p.variants.flatMap { v -> v.sizes.map { v.colour + "|" + it.size } }.toSet()
+        for (v in p.variants) for (s in v.sizes) if (v.colour + "|" + s.size !in old && s.qty == 0)
+            log("PRODUCT", "SIZE ADDED $who · ${v.colour} · Size ${s.size}")
+        for ((key, o) in old) if (key !in kept && o.qty == 0 && !mv.containsKey(o.colour))
+            log("PRODUCT", "SIZE REMOVED $who · ${o.colour} · Size ${o.size}")
+    }
+
+    /** Day activity: every change between two times, newest first. Read only. */
+    suspend fun activityBetween(from: Long, to: Long): List<ActivityRow> {
+        val out = mutableListOf<ActivityRow>()
+        for (l in dao.logBetween(from, to)) {
+            if (l.delta == 0) continue
+            out += ActivityRow(l.createdAt, if (l.delta > 0) "STOCK_ADD" else "STOCK_REMOVE",
+                "${l.article} · ${l.colour} · Size ${l.size}",
+                "${if (l.delta > 0) "+" else ""}${l.delta} · now ${l.qtyAfter ?: "-"} · ${activityReason(l.reason)}")
+        }
+        for (b in dao.billsBetween(from, to)) out += ActivityRow(b.createdAt, "BILL", "Bill ${b.billNo} · ₹${"%.0f".format(b.total)}",
+            listOf(b.method, b.customerName).filter { it.isNotBlank() }.joinToString(" · ") + if (b.deleted) " · deleted" else "")
+        for (c in dao.changesBetween(from, to)) out += ActivityRow(c.at, when {
+            c.kind == "BILL" -> "BILL_DELETE"
+            c.kind == "PRICE" -> "PRICE"
+            c.kind == "PHOTO" -> "PHOTO"
+            c.text.startsWith("DELETED") || c.text.contains("REMOVED") -> "PRODUCT_DELETE"
+            else -> "PRODUCT"
+        }, c.text, "")
+        for (r in dao.returnsBetween(from, to)) out += ActivityRow(r.createdAt, "RETURN", "${r.kind} · ${r.refType}",
+            "refund ₹${"%.0f".format(r.refund)} · ${r.reason}" + if (r.status == "REJECTED") " · refused" else "")
+        for (p in dao.custPaysBetween(from, to)) out += ActivityRow(p.paidAt, "PAYMENT", "Customer paid ₹${"%.0f".format(p.amount)}",
+            p.method + if (p.deleted) " · reversed" else "")
+        for (p in dao.suppPaysBetween(from, to)) out += ActivityRow(p.paidAt, "SUPPLIER_PAY", "Paid supplier ₹${"%.0f".format(p.amount)}",
+            p.method + if (p.deleted) " · reversed" else "")
+        for (p in dao.purchasesBetween(from, to)) out += ActivityRow(p.billDate, "SUPPLIER_BILL", "Supplier bill ${p.billNo} · ₹${"%.0f".format(p.amount)}",
+            if (p.addStock) "stock added" else "no stock change")
+        for (o in dao.ordersBetween(from, to)) out += ActivityRow(o.createdAt, "ORDER", "Website order ₹${"%.0f".format(o.total)}", o.orderStatus)
+        for (s in dao.staffBetween(from, to)) out += ActivityRow(s.createdAt, "STAFF", "Staff added · ${s.name}", "")
+        for (t in dao.tasksBetween(from, to)) out += ActivityRow(t.createdAt, "TASK", "Task added · ${t.title}", "")
+        return out.sortedByDescending { it.at }
+    }
+
+    private fun activityReason(r: String): String = when (r) {
+        "SCAN_IN" -> "scan in"
+        "SCAN_OUT" -> "scan out"
+        "SET_EXACT" -> "count set"
+        "EDIT" -> "edited"
+        "INITIAL" -> "opening stock"
+        "PRODUCT_DELETED" -> "product deleted"
+        "COLOUR_RENAMED" -> "colour renamed"
+        else -> r
+    }
+
     private fun stockPayload(pid: String, colour: String, size: String, delta: Int, opId: String, reason: String) =
         JSONObject().put("productId", pid).put("colour", colour).put("size", size)
             .put("delta", delta).put("opId", opId).put("reason", reason)
@@ -409,6 +497,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             // the stock of this product is written to the stock history first, so it is never lost without a trace
             val now = System.currentTimeMillis()
             val art = dao.product(id)?.article ?: ""
+            dao.product(id)?.let { dao.putChange(ChangeE(UUID.randomUUID().toString(), now, "PRODUCT", "DELETED ${it.article} · ${it.brand}")) }
             for (s in dao.sizesOf(id)) if (s.qty != 0) dao.putLog(StockLogE(UUID.randomUUID().toString(), id, art,
                 s.colour, s.size, -s.qty, 0, "PRODUCT_DELETED", now, true))
             dao.delProduct(id); dao.delVariants(id); dao.delSizes(id); dao.delPieces(id)

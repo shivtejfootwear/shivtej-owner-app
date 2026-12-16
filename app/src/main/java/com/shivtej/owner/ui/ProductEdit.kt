@@ -8,6 +8,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -53,6 +54,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+
+/** Round see-through red badge: total pieces of the colour being scanned. */
+@Composable
+internal fun StockTotalBadge(total: Int, modifier: Modifier = Modifier) {
+    Box(modifier.size(46.dp).clip(CircleShape).background(Color(0x8CC62828))
+        .border(2.dp, Color(0xB3FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
+        Text("$total", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+    }
+}
 
 /** One size of one colour. Every piece has its own barcode: qty 3 means 3 barcodes in [codes]. */
 class SizeDraft(size: String = "", qty: String = "0", initial: List<String> = emptyList(), mrp: String = "", price: String = "") {
@@ -226,6 +236,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     var reorderingCategories by remember { mutableStateOf(false) }
     // update 21: the saved size groups ("+ Custom" / "+ Extra size") and the dialogs that use them
     var presets by remember { mutableStateOf(app.repo.sizePresets()) }
+    var openColour by remember { mutableStateOf<VariantDraft?>(null) }                // colour being scanned into (Add Item badge)
     var groupFor by remember { mutableStateOf<Pair<VariantDraft, String>?>(null) }   // colour + kind of the group dialog
     var extraFor by remember { mutableStateOf<VariantDraft?>(null) }                 // colour for the Small / Big chooser
 
@@ -294,6 +305,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
 
     if (!loaded) { EmptyState("Loading..."); return }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
         if (reorderingCategories) {
             CategoryOrderDialog(categories,
@@ -358,6 +370,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                     // puts the cursor back on this size's scan box, so the next piece goes to the same size
                     fun keepHere(size: SizeDraft) { runCatching { size.scanFocus.requestFocus() } }
                     fun acceptScan(size: SizeDraft, code: String) {
+                        openColour = v
                         size.scanText = ""
                         if (code.isEmpty()) return
                         if (size.codes.contains(code)) { Beeps.again(ctx); toast(ctx, "This barcode is already on this size"); keepHere(size); return }
@@ -382,7 +395,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.width(78.dp))
                                 Spacer(Modifier.weight(1f))
-                                IconButton(onClick = { withCamera { scanTarget = s } }) { Icon(Icons.Filled.QrCodeScanner, "Scan barcode") }
+                                IconButton(onClick = { withCamera { openColour = v; scanTarget = s } }) { Icon(Icons.Filled.QrCodeScanner, "Scan barcode") }
                                 IconButton(onClick = {
                                     if ((s.qty.toIntOrNull() ?: 0) > 0)
                                         pendingRemove = "Remove size ${s.size} (${s.qty} in stock) from ${v.colour}?" to { v.sizes.remove(s); Unit }
@@ -407,6 +420,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                                     acceptScan(s, s.scanText.trim())
                                 }),
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp).focusRequester(s.scanFocus)
+                                    .onFocusChanged { if (it.isFocused) openColour = v }
                             )
                             // one barcode per piece: qty 3 = 3 barcodes, each scanned or made separately
                             if (s.price.isNotBlank()) Text(
@@ -452,6 +466,11 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
             ) { Text("Delete product", color = RedOut) }
         }
         Spacer(Modifier.height(40.dp))
+    }
+    // Add Item only: total of the colour being scanned, fixed on screen, taps pass through
+    val oc = openColour
+    if (id == null && oc != null && draft.variants.contains(oc))
+        StockTotalBadge(oc.sizes.sumOf { it.qty.toIntOrNull() ?: 0 }, Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 12.dp))
     }
 
     if (confirmDelete) ConfirmDialog(

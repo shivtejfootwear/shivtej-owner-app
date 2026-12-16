@@ -281,6 +281,7 @@ fun Shell(app: App) {
             DrawerItem("AI Assistant", Icons.Filled.SmartToy, Route.Assistant, DrawerIndigo),
             DrawerItem("Tasks & Reminders", Icons.Filled.Checklist, Route.Tasks, DrawerSlate),
             DrawerItem("Change log", Icons.Filled.Info, Route.ChangeLog, DrawerSlate),
+            DrawerItem("Day activity", Icons.Filled.History, Route.DayActivity, DrawerOrange),
             DrawerItem("Settings", Icons.Filled.Settings, Route.Settings, DrawerSlate)
         ))
     )
@@ -322,6 +323,7 @@ fun Shell(app: App) {
         Route.Assistant -> "AI Assistant"
         Route.StaffTalk -> "Staff Talk"
         Route.Settings -> "Settings"
+        Route.DayActivity -> "Day activity"
         Route.ThemeSettings -> "Theme & Wallpaper"
         Route.Tasks -> "Tasks & Reminders"
         Route.Returns -> "Returns (वापसी)"
@@ -453,6 +455,7 @@ fun Shell(app: App) {
                     Route.Assistant -> AssistantScreen(app)
                     Route.StaffTalk -> StaffTalkScreen(app, nav)
                     Route.Settings -> SettingsScreen(app) { nav.go(it) }
+                    Route.DayActivity -> DayActivityScreen(app)
                     Route.ThemeSettings -> ThemeSettingsScreen(app)
                     Route.Tasks -> TasksScreen(app)
                     Route.Returns -> ReturnsScreen(app, nav)

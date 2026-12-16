@@ -6,6 +6,10 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Inventory2
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -143,6 +147,7 @@ fun SizeFolderScreen(app: App) {
             ChipGrid(
                 options = product.variants.map { it.colour to it.colour },
                 selected = colour, perRow = 3,
+                badges = product.variants.associate { it.colour to it.sizes.sumOf { s -> s.qty } },
                 onPick = { colour = it; size = null },
                 addText = "Add colour", onAdd = { addingColour = true }
             )
@@ -314,7 +319,7 @@ private fun NameDialog(title: String, label: String, options: List<String> = emp
 @Composable
 private fun ChipGrid(
     options: List<Pair<String, String>>, selected: String?, perRow: Int, onPick: (String) -> Unit,
-    addText: String, onAdd: () -> Unit
+    addText: String, onAdd: () -> Unit, badges: Map<String, Int> = emptyMap()
 ) {
     val cells: List<Pair<String, String>?> = options + listOf(null)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -333,6 +338,7 @@ private fun ChipGrid(
                             selected = selected == cell.first,
                             onClick = { onPick(cell.first) },
                             label = { Text(cell.second, maxLines = 1, fontSize = 13.sp) },
+                            trailingIcon = if (badges.containsKey(cell.first)) ({ ColourCount(badges.getValue(cell.first)) }) else null,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -366,4 +372,13 @@ private fun editDistance(a: String, b: String): Int {
         prev = cur
     }
     return prev[b.length]
+}
+
+/** Round badge on a colour chip: total pieces of that colour in stock. Grey when 0. */
+@Composable
+private fun ColourCount(n: Int) {
+    Box(Modifier.size(22.dp).clip(CircleShape).background(if (n <= 0) Color(0xFF9E9E9E) else Color(0xFF111111)),
+        contentAlignment = Alignment.Center) {
+        Text("$n", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
 }

@@ -426,6 +426,17 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putPurchase(p: PurchaseE)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putPurchases(p: List<PurchaseE>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putChange(c: ChangeE)
+    // ---- Day activity: everything that happened between two times (read only)
+    @Query("SELECT * FROM stock_log WHERE createdAt >= :a AND createdAt < :b ORDER BY createdAt DESC") suspend fun logBetween(a: Long, b: Long): List<StockLogE>
+    @Query("SELECT * FROM bills WHERE createdAt >= :a AND createdAt < :b ORDER BY createdAt DESC") suspend fun billsBetween(a: Long, b: Long): List<BillE>
+    @Query("SELECT * FROM change_log WHERE at >= :a AND at < :b ORDER BY at DESC") suspend fun changesBetween(a: Long, b: Long): List<ChangeE>
+    @Query("SELECT * FROM return_log WHERE createdAt >= :a AND createdAt < :b ORDER BY createdAt DESC") suspend fun returnsBetween(a: Long, b: Long): List<ReturnE>
+    @Query("SELECT * FROM customer_payments WHERE paidAt >= :a AND paidAt < :b ORDER BY paidAt DESC") suspend fun custPaysBetween(a: Long, b: Long): List<CustomerPaymentE>
+    @Query("SELECT * FROM supplier_payments WHERE paidAt >= :a AND paidAt < :b ORDER BY paidAt DESC") suspend fun suppPaysBetween(a: Long, b: Long): List<SupplierPaymentE>
+    @Query("SELECT * FROM purchase_bills WHERE billDate >= :a AND billDate < :b ORDER BY billDate DESC") suspend fun purchasesBetween(a: Long, b: Long): List<PurchaseE>
+    @Query("SELECT * FROM orders WHERE createdAt >= :a AND createdAt < :b ORDER BY createdAt DESC") suspend fun ordersBetween(a: Long, b: Long): List<OrderE>
+    @Query("SELECT * FROM staff WHERE createdAt >= :a AND createdAt < :b ORDER BY createdAt DESC") suspend fun staffBetween(a: Long, b: Long): List<StaffE>
+    @Query("SELECT * FROM tasks WHERE createdAt >= :a AND createdAt < :b ORDER BY createdAt DESC") suspend fun tasksBetween(a: Long, b: Long): List<TaskE>
     @Query("SELECT * FROM change_log ORDER BY at DESC LIMIT 500") fun observeChanges(): Flow<List<ChangeE>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSizeRequest(r: SizeRequestE)
     @Query("DELETE FROM size_requests WHERE id = :id") suspend fun delSizeRequest(id: String)

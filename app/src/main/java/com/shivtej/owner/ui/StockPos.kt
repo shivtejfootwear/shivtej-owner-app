@@ -3,6 +3,8 @@
 package com.shivtej.owner.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -18,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -83,6 +86,7 @@ private fun InventoryTab(app: App, initialFilter: String) {
         }
         SizeFilterRow(allSizes, sizeFilter) { sizeFilter = it }
         Text("${rows.size} item(s) · ${rows.sumOf { it.s.qty }} pairs", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (filter == "out") OutOfStockGroups(products, query, sizeFilter) { editing = it } else {
         if (rows.isEmpty()) EmptyState("Nothing to show.")
         LazyColumn {
             items(rows, key = { it.p.id + "|" + it.v.colour + "|" + it.s.size }) { r ->
@@ -99,6 +103,7 @@ private fun InventoryTab(app: App, initialFilter: String) {
                 }
                 HorizontalDivider()
             }
+        }
         }
     }
     editing?.let { StockActionDialog(app, it) { editing = null } }
@@ -177,6 +182,62 @@ private fun HistoryTab(app: App) {
                 }
             }
             HorizontalDivider()
+        }
+    }
+}
+
+/**
+ * Out of stock view: one card per article. Each colour of that article shows ALL its sizes as small
+ * joined boxes: size on top, a thick line, quantity below. Sizes at 0 are red, the rest black.
+ */
+@Composable
+private fun OutOfStockGroups(products: List<Product>, query: String, sizeFilter: String, onPick: (StockRow) -> Unit) {
+    val q = query.trim().lowercase()
+    val arts = products.filter { p ->
+        val m = q.isEmpty() || listOf(p.name, p.article, p.brand).any { it.lowercase().contains(q) } ||
+            p.variants.any { v -> v.colour.lowercase().contains(q) }
+        m && p.variants.any { v -> v.sizes.any { it.qty <= 0 && (sizeFilter == "all" || it.size == sizeFilter) } }
+    }
+    if (arts.isEmpty()) { EmptyState("Nothing to show."); return }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { Text("${arts.size} article(s) with out of stock sizes", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(arts, key = { it.id }) { p ->
+            OutlinedCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(Modifier.padding(8.dp)) {
+                    Text("${p.article} · ${p.name}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                    Text(p.brand, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    p.variants.filter { v -> v.sizes.any { it.qty <= 0 && (sizeFilter == "all" || it.size == sizeFilter) } }.forEach { v ->
+                        Text(v.colour, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 3.dp))
+                        val sizes = v.sizes.filter { sizeFilter == "all" || it.size == sizeFilter }
+                        sizes.chunked(8).forEach { chunk ->
+                            Row {
+                                chunk.forEach { s -> SizeBox(s) { onPick(StockRow(p, v, s)) } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One size box: size on top, thick line, quantity below. Red when 0, black when in stock. */
+@Composable
+private fun SizeBox(s: SizeStock, onClick: () -> Unit) {
+    val red = s.qty <= 0
+    val c = if (red) RedOut else MaterialTheme.colorScheme.onSurface
+    Column(
+        Modifier.size(width = 32.dp, height = 40.dp)
+            .border(1.dp, c)
+            .background(if (red) Color(0xFFFFEBEE) else Color.Transparent)
+            .clickable(onClick = onClick)
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(s.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c, maxLines = 1)
+        }
+        HorizontalDivider(thickness = 2.dp, color = c)
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text("${s.qty}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c, maxLines = 1)
         }
     }
 }
