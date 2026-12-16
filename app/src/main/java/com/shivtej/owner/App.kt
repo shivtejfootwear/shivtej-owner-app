@@ -54,6 +54,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.shivtej.owner.util.CrashLog.install(this)
         prefs = Prefs(this)
         com.shivtej.owner.data.BillMeta.rememberLegacy(prefs)   // shop details of bills made before update 2 (taken once)
         // a restore chosen in Settings is applied here, before Room opens the database (nothing else is running yet)

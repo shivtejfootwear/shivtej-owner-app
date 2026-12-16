@@ -324,6 +324,7 @@ fun Shell(app: App) {
         Route.StaffTalk -> "Staff Talk"
         Route.Settings -> "Settings"
         Route.DayActivity -> "Day activity"
+        Route.CrashLog -> "Crash log"
         Route.ThemeSettings -> "Theme & Wallpaper"
         Route.Tasks -> "Tasks & Reminders"
         Route.Returns -> "Returns (वापसी)"
@@ -456,6 +457,7 @@ fun Shell(app: App) {
                     Route.StaffTalk -> StaffTalkScreen(app, nav)
                     Route.Settings -> SettingsScreen(app) { nav.go(it) }
                     Route.DayActivity -> DayActivityScreen(app)
+                    Route.CrashLog -> CrashLogScreen(app)
                     Route.ThemeSettings -> ThemeSettingsScreen(app)
                     Route.Tasks -> TasksScreen(app)
                     Route.Returns -> ReturnsScreen(app, nav)

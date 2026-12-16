@@ -220,6 +220,15 @@ fun SettingsScreen(app: App, onOpen: (Route) -> Unit = {}) {
             }
         }
 
+        SectionTitle("Errors")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(8.dp)) {
+                TextButton(onClick = { onOpen(Route.CrashLog) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Crash log - app errors saved on this phone", modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
         SectionTitle("Appearance, tasks and assistant")
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(8.dp)) {

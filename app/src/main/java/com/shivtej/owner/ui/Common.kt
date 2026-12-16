@@ -56,6 +56,7 @@ sealed interface Route {
     object StaffTalk : Route
     object Settings : Route
     object DayActivity : Route
+    object CrashLog : Route
     // ---- update 2
     object Staff : Route
     object CustomerNew : Route
