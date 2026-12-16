@@ -57,6 +57,10 @@ sealed interface Route {
     object Settings : Route
     object DayActivity : Route
     object CrashLog : Route
+    object ChatbotMenu : Route      // Chatbot: menu with Instagram, WhatsApp and Bot activity
+    object BotInstagram : Route     // Chatbot > Instagram settings
+    object BotWhatsApp : Route      // Chatbot > WhatsApp settings
+    object BotActivity : Route      // Chatbot > Bot activity log (read only)
     // ---- update 2
     object Staff : Route
     object CustomerNew : Route

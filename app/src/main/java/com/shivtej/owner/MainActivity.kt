@@ -282,6 +282,7 @@ fun Shell(app: App) {
             DrawerItem("Tasks & Reminders", Icons.Filled.Checklist, Route.Tasks, DrawerSlate),
             DrawerItem("Change log", Icons.Filled.Info, Route.ChangeLog, DrawerSlate),
             DrawerItem("Day activity", Icons.Filled.History, Route.DayActivity, DrawerOrange),
+            DrawerItem("Chatbot", Icons.Filled.Forum, Route.ChatbotMenu, DrawerBlue),
             DrawerItem("Settings", Icons.Filled.Settings, Route.Settings, DrawerSlate)
         ))
     )
@@ -325,6 +326,10 @@ fun Shell(app: App) {
         Route.Settings -> "Settings"
         Route.DayActivity -> "Day activity"
         Route.CrashLog -> "Crash log"
+        Route.ChatbotMenu -> "Chatbot"
+        Route.BotInstagram -> "Instagram chatbot"
+        Route.BotWhatsApp -> "WhatsApp chatbot"
+        Route.BotActivity -> "Bot activity"
         Route.ThemeSettings -> "Theme & Wallpaper"
         Route.Tasks -> "Tasks & Reminders"
         Route.Returns -> "Returns (वापसी)"
@@ -458,6 +463,10 @@ fun Shell(app: App) {
                     Route.Settings -> SettingsScreen(app) { nav.go(it) }
                     Route.DayActivity -> DayActivityScreen(app)
                     Route.CrashLog -> CrashLogScreen(app)
+                    Route.ChatbotMenu -> ChatbotMenuScreen(app, nav)
+                    Route.BotInstagram -> InstagramBotScreen(app)
+                    Route.BotWhatsApp -> WhatsAppBotScreen(app)
+                    Route.BotActivity -> BotActivityScreen(app)
                     Route.ThemeSettings -> ThemeSettingsScreen(app)
                     Route.Tasks -> TasksScreen(app)
                     Route.Returns -> ReturnsScreen(app, nav)
