@@ -17,9 +17,30 @@ class Prefs(ctx: Context) {
             "Keep this bill for warranty / exchange reference."
     }
 
+    // The owner code lives in the encrypted store (SecretStore). Older phones kept it in plain text: it is moved once, silently.
+    private val appCtx = ctx.applicationContext
+    @Volatile private var codeCache: String? = null
+
     var ownerCode: String
-        get() = sp.getString("owner_code", "") ?: ""
-        set(v) = sp.edit().putString("owner_code", v).apply()
+        get() {
+            codeCache?.let { return it }
+            val v = loadOwnerCode()
+            codeCache = v
+            return v
+        }
+        set(v) {
+            codeCache = v
+            if (SecretStore.setOwnerCode(appCtx, v)) sp.edit().remove("owner_code").apply()
+            else sp.edit().putString("owner_code", v).apply()   // secure store not available: keep it working as before
+        }
+
+    private fun loadOwnerCode(): String {
+        val secure = SecretStore.ownerCode(appCtx)
+        if (secure.isNotBlank()) return secure
+        val legacy = sp.getString("owner_code", "") ?: ""
+        if (legacy.isNotBlank() && SecretStore.setOwnerCode(appCtx, legacy)) sp.edit().remove("owner_code").apply()
+        return legacy
+    }
 
     var appPin: String   // optional local lock PIN
         get() = sp.getString("app_pin", "") ?: ""

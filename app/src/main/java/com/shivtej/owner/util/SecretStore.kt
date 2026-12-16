@@ -33,6 +33,20 @@ object SecretStore {
 
     fun hasAiKey(ctx: Context): Boolean = aiKey(ctx).isNotBlank()
 
+    // Owner code (the key the app sends to the server). Stored encrypted, so it is not readable as plain text on the phone.
+    private const val KEY_OWNER = "owner_code"
+
+    fun ownerCode(ctx: Context): String = try { prefs(ctx)?.getString(KEY_OWNER, "") ?: "" } catch (e: Exception) { "" }
+
+    /** Saves the owner code encrypted, or removes it when [code] is blank. Returns false if the secure store is not available. */
+    fun setOwnerCode(ctx: Context, code: String): Boolean {
+        return try {
+            val p = prefs(ctx) ?: return false
+            if (code.isBlank()) p.edit().remove(KEY_OWNER).apply() else p.edit().putString(KEY_OWNER, code).apply()
+            true
+        } catch (e: Exception) { false }
+    }
+
     // Shiprocket admin login (access and refresh token as JSON). Empty = not logged in.
     private const val KEY_ADMIN = "admin_session"
 
