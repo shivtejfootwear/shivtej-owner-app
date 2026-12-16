@@ -170,6 +170,20 @@ private fun AnswerBody(text: String, fromUser: Boolean) {
                 else -> Text(line, fontSize = 14.sp, color = textColor)
             }
         }
+        // the colour key under every stock answer, as in the approved preview
+        if (!fromUser && text.contains(StockQuery.BOX_MARK)) StockLegend()
+    }
+}
+
+@Composable
+private fun StockLegend() {
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(14.dp).height(14.dp).background(Color(0xFF111111), RoundedCornerShape(3.dp)))
+        Text("  In stock", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(14.dp))
+        Box(Modifier.width(14.dp).height(14.dp).background(Color(0xFFC62828), RoundedCornerShape(3.dp)))
+        Text("  0 (out of stock)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

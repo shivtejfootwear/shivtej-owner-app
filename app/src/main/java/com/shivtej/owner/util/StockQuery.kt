@@ -107,9 +107,8 @@ internal object StockQuery {
     private const val MAX_LINES = 30
 
     /** How many articles the detail answer shows at once. */
-    private const val MAX_ARTICLES = 30
+    private const val MAX_ARTICLES = 80
 
-    /** Lower case, split into words, and each word mapped to its common form. */
     /** Hindi digits (८५१) and long dashes become the normal ones, so "८५१-६०९६" is read as "851-6096". */
     private fun plainDigits(q: String): String = buildString {
         for (c in q) append(
@@ -147,8 +146,6 @@ internal object StockQuery {
             else brands.firstOrNull { b -> b.lowercase().split(" ").any { bw -> bw == w || near(bw, w) || (w.length >= 4 && bw.startsWith(w)) } }
         }
         val missing = words.any { it in MISSING }
-        // "all", "sab", "details": show every article / colour / size with its boxes, not only totals
-        val detail = words.any { it == "all" || it == "detail" }
         val strong = codeWord != null || brandName != null || sizeWord != null || colourWord != null || words.any { it in STRONG }
         if (!strong) return null
         // an article number that is not in the data: say so, never fall back to a brand summary
@@ -178,11 +175,12 @@ internal object StockQuery {
                 val b: String = brand
                 ctx.kind = "brand"; ctx.value = b
                 val brandProducts = products.filter { it.brand.trim().equals(b, true) }
-                if (detail && !missing) brandDetail(brandProducts, b, sizeWord, colour, d.money)
+                // every brand stock answer uses the box layout; only "what is missing" stays a text list
+                if (!missing) brandDetail(brandProducts, b, sizeWord, colour, d.money)
                 else report(brandProducts, b, sizeWord, colour, missing)
             }
-            // "all / sab / सभी": every article in the box layout, same as an article answer
-            else -> if (detail && !missing) brandDetail(products, "All brands", sizeWord, colour, d.money)
+            // "all / sab / सभी" or any stock question without a brand: every article in the box layout
+            else -> if (!missing) brandDetail(products, "All brands", sizeWord, colour, d.money)
                 else report(products, "All brands", sizeWord, colour, missing)
         }
     }
@@ -279,7 +277,7 @@ internal object StockQuery {
         }
         val shown = list.take(MAX_ARTICLES).map { articleText(it, size, colour, false, money) }
         val more = if (list.size > MAX_ARTICLES) "\n\n...and ${list.size - MAX_ARTICLES} more article(s). Ask one article number to see it." else ""
-        return "$title - ${list.size} article(s), $total pcs in stock\n\n" + shown.joinToString("\n\n---\n\n") + more
+        return "$title - ${list.size} article(s), $total pcs in stock\n\n" + shown.joinToString("\n\n") + more
     }
 
     /** A brand (or all brands): totals per article, or the article list for a size, or what is missing. */
