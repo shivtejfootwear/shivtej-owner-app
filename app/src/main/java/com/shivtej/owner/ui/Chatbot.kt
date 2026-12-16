@@ -139,7 +139,7 @@ private fun <T> BotChoice(options: List<Pair<T, String>>, selected: T, enabled: 
 
 @Composable
 private fun MenuTile(icon: ImageVector, title: String, sub: String, badge: String, badgeColor: Color, onClick: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth().padding(vertical = 6.dp), onClick = onClick) {
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
