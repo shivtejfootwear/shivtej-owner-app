@@ -28,9 +28,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
-import java.io.File
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shivtej.owner.App
@@ -207,13 +204,9 @@ private fun HeadBlock(line: String) {
             Text(price, fontSize = 11.sp, color = soft)
             Text(total, fontSize = 11.sp, color = soft)
         }
+        // the same photo loader as the catalog: the local copy, or a signed link when it is not on the phone yet
         if (photo.isNotBlank()) {
-            AsyncImage(
-                model = if (photo.startsWith("http")) photo else File(photo),
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)
-            )
+            CatalogPhoto(photo, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)))
         }
     }
 }

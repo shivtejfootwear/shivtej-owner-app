@@ -255,7 +255,7 @@ private fun ColourDot(name: String, sizeDp: Int) {
 
 /** A product photo that fills the width (square). Private B2 photos get a signed link first. */
 @Composable
-private fun CatalogPhoto(src: String?, modifier: Modifier) {
+internal fun CatalogPhoto(src: String?, modifier: Modifier) {
     val isPrivate = src != null && src.startsWith("products/")
     val ctx = LocalContext.current
     val remoteUrl by produceState<Any?>(null, src) {
