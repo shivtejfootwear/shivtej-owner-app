@@ -30,6 +30,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
+import com.shivtej.owner.util.SizeSets
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -301,9 +302,16 @@ private fun CatalogCard(app: App, p: Product, onOpen: () -> Unit) {
                 if (cols.size > 6) Text("+${cols.size - 6}", fontSize = 10.sp)
             }
             Text("MRP ${money(app, catalogMrp(p))}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-            val sz = (v?.sizes ?: emptyList()).sortedBy { sizeOrder(it.size) }
+            val sizeSet = SizeSets.setFor(p.category) ?: SizeSets.setFor(p.subCategory)
+            val sz = (v?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
             if (sz.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                sz.forEach { s -> SizePill(s.size, s.qty > 0, small = true) }
+                sz.forEach { s ->
+                    // the price of this size (its own MRP, or the product MRP) sits right above its box
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(money(app, if (s.mrp > 0) s.mrp else catalogMrp(p)), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        SizePill(s.size, s.qty > 0, small = true)
+                    }
+                }
             }
         }
     }
@@ -355,11 +363,17 @@ private fun CatalogDetail(app: App, p: Product, onClose: () -> Unit) {
                         }
                     }
                 }
-                val sz = (v?.sizes ?: emptyList()).sortedBy { sizeOrder(it.size) }
+                val sizeSet = SizeSets.setFor(p.category) ?: SizeSets.setFor(p.subCategory)
+                val sz = (v?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
                 if (sz.isNotEmpty()) {
                     Text("Sizes", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        sz.forEach { s -> SizePill(s.size, s.qty > 0, small = false) }
+                        sz.forEach { s ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(money(app, if (s.mrp > 0) s.mrp else catalogMrp(p)), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                SizePill(s.size, s.qty > 0, small = false)
+                            }
+                        }
                     }
                 }
                 if (p.description.isNotBlank()) Text(p.description, fontSize = 13.sp)

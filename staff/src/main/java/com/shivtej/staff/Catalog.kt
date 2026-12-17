@@ -418,9 +418,16 @@ private fun CatalogCard(p: SProduct, onOpen: () -> Unit) {
                 if (cols.size > 6) Text("+${cols.size - 6}", fontSize = 10.sp)
             }
             Text("MRP ${money(p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-            val sz = (c?.sizes ?: emptyList()).sortedBy { sizeOrder(it.size) }
+            val sizeSet = SizeSets.setFor(p.setCategory.ifBlank { p.category })
+            val sz = (c?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
             if (sz.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                sz.forEach { s -> SizePill(s.size, s.inStock, small = true) }
+                sz.forEach { s ->
+                    // the MRP of this size (its own, or the product MRP) sits right above its box
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(money(if (s.mrp > 0) s.mrp else p.mrp), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        SizePill(s.size, s.inStock, small = true)
+                    }
+                }
             }
         }
     }
@@ -470,11 +477,17 @@ private fun CatalogDetail(p: SProduct, onClose: () -> Unit) {
                         }
                     }
                 }
-                val sz = (c?.sizes ?: emptyList()).sortedBy { sizeOrder(it.size) }
+                val sizeSet = SizeSets.setFor(p.setCategory.ifBlank { p.category })
+                val sz = (c?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
                 if (sz.isNotEmpty()) {
                     Text("Sizes", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        sz.forEach { s -> SizePill(s.size, s.inStock, small = false) }
+                        sz.forEach { s ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(money(if (s.mrp > 0) s.mrp else p.mrp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                SizePill(s.size, s.inStock, small = false)
+                            }
+                        }
                     }
                 }
                 if (p.description.isNotBlank()) Text(p.description, fontSize = 13.sp)

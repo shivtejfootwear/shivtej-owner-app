@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
-data class SSize(val size: String, val inStock: Boolean)
+data class SSize(val size: String, val inStock: Boolean, val mrp: Double = 0.0)
 data class SColour(val colour: String, val images: List<String>, val sizes: List<SSize>)
 data class SProduct(
     val id: String,
@@ -18,7 +18,8 @@ data class SProduct(
     val isNew: Boolean,
     val description: String,
     val images: List<String>,
-    val colours: List<SColour>
+    val colours: List<SColour>,
+    val setCategory: String = ""
 ) {
     val cats: List<String> = category.split(",").map { c ->
         c.trim().lowercase().split(" ").filter { it.isNotEmpty() }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
@@ -37,14 +38,15 @@ fun parseCatalog(a: JSONArray): List<SProduct> = (0 until a.length()).mapNotNull
         brand = o.optString("brand").trim(), category = o.optString("category"), type = o.optString("type").trim(),
         mrp = o.optDouble("mrp", 0.0), isNew = o.optBoolean("new", false), description = o.optString("description"),
         images = o.optJSONArray("images").strings(),
-        colours = (0 until cols.length()).mapNotNull { j ->
+        setCategory = o.optString("set_category").ifBlank { o.optString("category") },
+        colours =(0 until cols.length()).mapNotNull { j ->
             val c: JSONObject = cols.optJSONObject(j) ?: return@mapNotNull null
             val sz = c.optJSONArray("sizes") ?: JSONArray()
             SColour(
                 c.optString("colour").trim(), c.optJSONArray("images").strings(),
                 (0 until sz.length()).mapNotNull { k ->
                     val s = sz.optJSONObject(k) ?: return@mapNotNull null
-                    SSize(s.optString("size"), s.optBoolean("in", false))
+                    SSize(s.optString("size"), s.optBoolean("in", false), s.optDouble("mrp", 0.0))
                 }
             )
         }
