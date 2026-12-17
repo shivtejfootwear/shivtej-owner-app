@@ -781,11 +781,25 @@ private suspend fun previewVideo(ctx: android.content.Context, src: String) {
 private fun ImageRow(list: SnapshotStateList<String>, onGallery: () -> Unit, onCamera: () -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val ctx = LocalContext.current
         list.toList().forEach { src ->
             Box {
                 Thumb(src, 72.dp)
                 IconButton(onClick = { list.remove(src) }, modifier = Modifier.size(28.dp).align(Alignment.TopEnd)) {
                     Icon(Icons.Filled.Cancel, "Remove photo", tint = RedOut)
+                }
+                // Rotate: turns this photo 90 degrees each tap. The new photo replaces the old one in this list.
+                Box(Modifier.size(28.dp).align(Alignment.BottomEnd).clip(CircleShape).background(Color(0xFF1F6FEB))
+                    .clickable {
+                        val local = if (src.startsWith("products/")) PhotoCache.local(ctx, src)?.absolutePath else src
+                        val turned = local?.let { Images.rotate90(ctx, it) }
+                        if (turned != null) {
+                            val i = list.indexOf(src)
+                            if (i >= 0) list[i] = turned
+                        } else toast(ctx, "Photo not ready yet. Try again in a moment.")
+                    },
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.RotateRight, "Rotate photo", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
         }

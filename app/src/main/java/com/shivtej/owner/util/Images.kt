@@ -46,6 +46,16 @@ object Images {
         f.absolutePath
     } catch (e: Exception) { null }
 
+    /** Turns a photo 90 degrees clockwise. Writes a new JPEG in app storage and returns its path (null if it fails). */
+    fun rotate90(ctx: Context, path: String): String? = try {
+        val src = BitmapFactory.decodeFile(path) ?: throw IllegalStateException("decode failed")
+        val bmp = Bitmap.createBitmap(src, 0, 0, src.width, src.height, Matrix().apply { postRotate(90f) }, true)
+        val dir = File(ctx.filesDir, "images").apply { mkdirs() }
+        val f = File(dir, UUID.randomUUID().toString() + ".jpg")
+        FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        f.absolutePath
+    } catch (e: Exception) { null }
+
     fun newCameraTarget(ctx: Context): Pair<File, Uri> {
         val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
         val f = File(dir, "cap_" + UUID.randomUUID() + ".jpg")

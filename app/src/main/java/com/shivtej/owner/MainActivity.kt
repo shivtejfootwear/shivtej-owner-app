@@ -261,6 +261,7 @@ fun Shell(app: App) {
             DrawerItem("Stock check (scan)", Icons.Filled.QrCodeScanner, Route.StockCheck, DrawerOrange),
             DrawerItem("No barcode pieces", Icons.Filled.LabelOff, Route.NoBarcode, DrawerOrange),
             DrawerItem("Size folder", Icons.Filled.Folder, Route.SizeFolder, DrawerOrange),
+            DrawerItem("Website brands", Icons.Filled.Star, Route.WebsiteBrands, DrawerOrange),
             DrawerItem("Suppliers & Purchases", Icons.Filled.Storefront, Route.Suppliers, DrawerOrange),
             DrawerItem("Supplier order list", Icons.Filled.Storefront, Route.SupplierOrders, DrawerOrange)
         )),
