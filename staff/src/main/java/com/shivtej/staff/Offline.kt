@@ -98,8 +98,15 @@ object Offline {
         }
     }
 
-    private fun download(ctx: Context, pid: String, name: String): Boolean = runCatching {
-        val url = Api.photoUrl(pid, name) ?: return false
+    // Free copy of each product's main photo and first photo of each colour on the website (refreshed every morning).
+    private const val WEBSITE_PHOTOS = "https://shivtejfootwear.com/p/img/"
+
+    /** Saves a photo from the website copy; Backblaze is used only when the website does not have it. */
+    private fun download(ctx: Context, pid: String, name: String): Boolean =
+        save(ctx, name, WEBSITE_PHOTOS + android.net.Uri.encode(name.substringAfterLast('/'))) ||
+            save(ctx, name, Api.photoUrl(pid, name) ?: return false)
+
+    private fun save(ctx: Context, name: String, url: String): Boolean = runCatching {
         http.newCall(Request.Builder().url(url).get().build()).execute().use { r ->
             if (!r.isSuccessful) return false
             val body = r.body ?: return false

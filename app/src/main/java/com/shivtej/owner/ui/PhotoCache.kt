@@ -19,6 +19,8 @@ import java.net.URL
  * Product photos kept on the phone. Each photo is downloaded once, as soon as it is in the product list
  * (on start, after every sync, and when a new photo is uploaded), so the screens show it at once.
  * A photo name never changes (each upload gets a new name), so a saved photo is never stale.
+ * Photos are taken from the website copy first (free), and from Backblaze only when the website does not have them.
+ * They stay on the phone across app updates, so the catalog and the AI assistant show them without internet.
  * A photo that cannot be downloaded is listed with the reason, and is tried again only with "दोबारा कोशिश करें".
  */
 object PhotoCache {
@@ -83,8 +85,36 @@ object PhotoCache {
         last.reason
     }
 
+    // The website keeps a free copy of each product's main photo and the first photo of each colour
+    // (refreshed every morning). Those are taken from there, so they never count on the Backblaze download cap.
+    private const val WEBSITE_PHOTOS = "https://shivtejfootwear.com/p/img/"
+
+    /** Saves the photo from the website copy. Returns false when the website does not have it (then Backblaze is used, once). */
+    private fun fromWebsite(ctx: Context, name: String): Boolean {
+        if (!IMAGE_NAME.containsMatchIn(name)) return false
+        val base = name.substringAfterLast('/')
+        return try {
+            val conn = URL(WEBSITE_PHOTOS + android.net.Uri.encode(base)).openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 20_000
+                if (conn.responseCode != 200) return false
+                val f = fileOf(ctx, name)
+                val tmp = File(f.parentFile, f.name + ".web")
+                tmp.outputStream().use { out -> conn.inputStream.use { it.copyTo(out) } }
+                if (tmp.length() == 0L) { tmp.delete(); return false }
+                tmp.renameTo(f)
+            } finally {
+                conn.disconnect()
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private suspend fun fetchOnce(ctx: Context, name: String): Try = withContext(Dispatchers.IO) {
         if (local(ctx, name) != null) return@withContext Try(null, false)
+        if (fromWebsite(ctx, name)) return@withContext Try(null, false)
         val pid = name.split("/").getOrNull(1) ?: return@withContext Try("फ़ाइल का नाम गलत है", false)
         try {
             val url = try {
