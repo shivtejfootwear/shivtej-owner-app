@@ -36,14 +36,31 @@ object PhotoCache {
     // Only one photo is downloaded at a time. A second request for the same photo waits, then finds it saved.
     private val gate = Mutex()
     private val reasons = LinkedHashMap<String, String>()   // photos that failed in this run, with the reason
-    private val failedAt = HashMap<String, Long>()          // when each failed photo was last tried
-    private const val RETRY_AFTER = 10 * 60_000L
+    private val failedAt = java.util.concurrent.ConcurrentHashMap<String, Long>() // when each failed photo was last tried
+    // A failed photo is asked for again only after 6 hours (or with "दोबारा कोशिश करें"), because every try is a
+    // Backblaze download and the free daily download cap is small. It was 10 minutes, which used the cap on broken photos.
+    private const val RETRY_AFTER = 6 * 60 * 60_000L
+    private val IMAGE_NAME = Regex("\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE)
 
     private fun dir(ctx: Context) = File(ctx.applicationContext.filesDir, "photos").apply { mkdirs() }
     private fun fileOf(ctx: Context, name: String) = File(dir(ctx), name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
 
     /** The saved photo for a "products/..." name, or null when it is not on the phone yet. */
     fun local(ctx: Context, name: String): File? = fileOf(ctx, name).takeIf { it.isFile && it.length() > 0 }
+
+    /**
+     * The saved photo; if it is not on the phone yet it is downloaded once now and then shown from the phone.
+     * Screens use this instead of a second, separate download of the same photo (each download counts on the
+     * free Backblaze daily cap). Returns null for a video name or a photo that failed in the last 6 hours.
+     */
+    suspend fun localOrFetch(ctx: Context, name: String): File? {
+        local(ctx, name)?.let { return it }
+        if (!IMAGE_NAME.containsMatchIn(name)) return null
+        val last = failedAt[name]
+        if (last != null && System.currentTimeMillis() - last < RETRY_AFTER) return null
+        if (fetch(ctx, name) != null) failedAt[name] = System.currentTimeMillis()
+        return local(ctx, name)
+    }
 
     private class Try(val reason: String?, val temporary: Boolean, val waitMs: Long = 0)
 

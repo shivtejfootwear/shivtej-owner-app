@@ -260,7 +260,8 @@ internal fun CatalogPhoto(src: String?, modifier: Modifier) {
     val isPrivate = src != null && src.startsWith("products/")
     val ctx = LocalContext.current
     val remoteUrl by produceState<Any?>(null, src) {
-        value = if (src != null && isPrivate) (PhotoCache.local(ctx, src) ?: privatePhotoUrl(src)) else null
+        // a photo is downloaded once to the phone and shown from there (no second download through a signed link)
+        value = if (src != null && isPrivate) (PhotoCache.localOrFetch(ctx, src) ?: (if (isVideoName(src)) privatePhotoUrl(src) else null)) else null
     }
     val model: Any? = when {
         src == null -> null

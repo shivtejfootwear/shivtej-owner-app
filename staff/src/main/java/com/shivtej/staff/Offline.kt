@@ -37,6 +37,8 @@ object Offline {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
     private val lock = Mutex()
+    private val failedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private const val RETRY_AFTER = 6 * 60 * 60_000L
     private val _photos = MutableStateFlow(0)
     /** Goes up each time a new photo is saved, so the screen shows it without a refresh. */
     val photosVersion: StateFlow<Int> = _photos
@@ -81,9 +83,15 @@ object Offline {
             val wanted = photoNames(products)
             val keep = wanted.map { localName(it.second) }.toSet()
             photoDir(ctx).listFiles()?.forEach { if (it.name !in keep) it.delete() }
+            val now = System.currentTimeMillis()
             for ((pid, name) in wanted) {
                 if (photoFile(ctx, name) != null) continue
-                if (download(ctx, pid, name)) _photos.value = _photos.value + 1
+                // a photo that failed is asked for again only after 6 hours: every try is a Backblaze download,
+                // and this runs every minute, which used up the free daily download cap on broken photos
+                val last = failedAt[name]
+                if (last != null && now - last < RETRY_AFTER) continue
+                if (download(ctx, pid, name)) { failedAt.remove(name); _photos.value = _photos.value + 1 }
+                else failedAt[name] = System.currentTimeMillis()
             }
         } finally {
             lock.unlock()

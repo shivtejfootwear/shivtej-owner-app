@@ -144,6 +144,9 @@ val GreenOk = Color(0xFF2E7D32)
 val AmberLow = Color(0xFFEF6C00)
 val RedOut = Color(0xFFC62828)
 
+/** True for a stored video name (these are not downloaded to the phone). */
+fun isVideoName(name: String): Boolean = Regex("\\.(mp4|mov|webm)$", RegexOption.IGNORE_CASE).containsMatchIn(name)
+
 /** Private product photos are saved in B2 as names like "products/<id>/<uuid>.jpg". Their signed URLs are cached. */
 private val signedPhotoCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
 
@@ -167,7 +170,8 @@ fun Thumb(src: String?, size: Dp = 56.dp, crop: Boolean = true) {
     val isPrivate = src != null && src.startsWith("products/")
     val remoteUrl by produceState<Any?>(null, src) {
         // the photo saved on the phone shows at once; the server is used only if it is not saved yet
-        value = if (src != null && isPrivate) (PhotoCache.local(ctx, src) ?: privatePhotoUrl(src)) else null
+        // a photo is downloaded once to the phone and shown from there (no second download through a signed link)
+        value = if (src != null && isPrivate) (PhotoCache.localOrFetch(ctx, src) ?: (if (isVideoName(src)) privatePhotoUrl(src) else null)) else null
     }
     val model: Any? = when {
         src == null -> null

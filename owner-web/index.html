@@ -131,9 +131,14 @@ function photoUrl(name) {
     { headers: { apikey: SB_KEY } }).then((r) => r.json()).then((j) => j.url || "").catch(() => "");
   return photoCache[name];
 }
+// The website keeps a copy of each product's main photo and each colour's first photo (shivtejfootwear.com/p/img/).
+// That copy is used first, so no Backblaze download is needed (free daily cap); only a missing one comes from Backblaze.
 function loadPhotos(root) {
   root.querySelectorAll("img[data-photo]").forEach((img) => {
-    photoUrl(img.dataset.photo).then((u) => { if (u) img.src = u; });
+    const name = img.dataset.photo;
+    if (!/^products\//.test(name)) { photoUrl(name).then((u) => { if (u) img.src = u; }); return; }
+    img.onerror = () => { img.onerror = null; photoUrl(name).then((u) => { if (u) img.src = u; }); };
+    img.src = "https://shivtejfootwear.com/p/img/" + encodeURIComponent(name.split("/").pop());
   });
 }
 
@@ -327,7 +332,7 @@ function searchProducts() {
   }
   const hits = cache.products.filter((p) => (p.article || "").toLowerCase().includes(q) || (p.name || "").toLowerCase().includes(q)).slice(0, 12);
   box.innerHTML = hits.map((p) => `<div class="row" style="padding:8px 0;border-bottom:1px solid #eee" onclick="chooseProduct('${p.id}')">
-      <img class="thumb" data-photo="${esc((p.images || [])[0] || '')}" alt="">
+      <img class="thumb" loading="lazy" data-photo="${esc((p.images || [])[0] || '')}" alt="">
       <div class="grow"><div class="b">${esc(p.article)} · ${esc(p.name)}</div><div class="muted">${money(p.price)} · stock ${productStock(p)}</div></div></div>`).join("")
     || `<div class="muted">No product found.</div>`;
   loadPhotos(box);
@@ -495,7 +500,7 @@ function drawProducts() {
   const q = productFilter.trim().toLowerCase();
   const list = cache.products.filter((p) => !q || (p.article || "").toLowerCase().includes(q) || (p.name || "").toLowerCase().includes(q));
   $("#plist").innerHTML = list.slice(0, 200).map((p) => `<div class="card row" onclick="go('product','${p.id}')">
-      <img class="thumb" data-photo="${esc((p.images || [])[0] || '')}" alt="">
+      <img class="thumb" loading="lazy" data-photo="${esc((p.images || [])[0] || '')}" alt="">
       <div class="grow"><div class="b">${esc(p.article)} · ${esc(p.name)}</div>
       <div class="muted">${money(p.price)} · stock ${productStock(p)} ${p.active === false ? "· inactive" : ""}</div></div></div>`).join("")
     || `<div class="muted">No product.</div>`;

@@ -377,7 +377,9 @@ private fun Photo(productId: String, src: String?, modifier: Modifier) {
         value = when {
             src == null -> null
             src.startsWith("products/") -> withContext(Dispatchers.IO) {
-                Offline.photoFile(ctx, src) ?: value ?: Api.photoUrl(productId, src)
+                // only the photo saved on the phone is shown; it downloads once in the background and then appears
+                // (no second download through a signed link: each download counts on the free Backblaze daily cap)
+                Offline.photoFile(ctx, src) ?: (value as? java.io.File)
             }
             src.startsWith("http") -> src
             else -> null
