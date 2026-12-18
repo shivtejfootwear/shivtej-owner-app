@@ -297,7 +297,7 @@ object Walkie {
         val to = m.optString("to")
         if (to != ALL && to != me) return
         when (m.optString("kind")) {
-            "alert" -> ringAndBuzz(m.optString("name"))
+            "alert" -> Unit   // alerts are only for managers: the owner's phone never rings for one
             "talk" -> onTalk(m)
             "here" -> onHere(from, m.optString("name"))
         }

@@ -191,6 +191,13 @@ fun TalkScreen(onBack: () -> Unit) {
                     Text("Hold and speak · release to stop", color = Color.White.copy(alpha = 0.85f), fontSize = 9.sp)
                 }
             }
+            // alert: rings the other managers' phones (one person or all staff), never the owner
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = { Walkie.sendAlert(pick) },
+                enabled = pick != Walkie.OWNER,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (pick == Walkie.OWNER) "Alert is only for staff (not Owner)" else "ALERT · $pickLabel", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
 
         SmallCard("Last 10 talks") {
