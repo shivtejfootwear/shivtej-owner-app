@@ -155,7 +155,7 @@ fun SizeFolderScreen(app: App) {
             if (variant != null) {
                 Text("Size", fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
                 ChipGrid(
-                    options = variant.sizes.map { it.size to "${it.size} · ${it.qty}" },
+                    options = variant.sizes.map { it.size to (if (it.barcodes.size > it.qty) "${it.size} · ${it.qty} ⚠" else "${it.size} · ${it.qty}") },
                     selected = size, perRow = 4,
                     onPick = { size = it },
                     addText = "Add size", onAdd = { addingSize = true }
@@ -171,6 +171,20 @@ fun SizeFolderScreen(app: App) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("$title · $colNow · $sizeNow", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("Pieces in this size: ${sizeStock.qty}", fontSize = 13.sp)
+                        // more barcodes than pieces: the owner says which is right (nothing changes by itself)
+                        val extra = sizeStock.barcodes.size > sizeStock.qty
+                        if (extra) {
+                            Text("⚠ Stock ${sizeStock.qty} · Barcodes ${sizeStock.barcodes.size} (do not match)",
+                                color = androidx.compose.ui.graphics.Color(0xFFA35A00), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Button(onClick = {
+                                scope.launch {
+                                    runCatching { app.repo.matchStockToBarcodes(pidNow, colNow, sizeNow) }
+                                        .onSuccess { toast(ctx, "Stock is now $it") }
+                                        .onFailure { toast(ctx, it.message ?: "Not done") }
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("All ${sizeStock.barcodes.size} pieces are in shop: make stock ${sizeStock.barcodes.size}") }
+                            Text("Or tap Remove on an old barcode (stock does not change).", fontSize = 12.sp)
+                        }
                         if (sizeStock.barcodes.isEmpty()) {
                             Text("No barcode scanned yet", fontSize = 12.sp)
                         }
@@ -180,7 +194,14 @@ fun SizeFolderScreen(app: App) {
                                     Text(code, fontFamily = FontFamily.Monospace, fontSize = 15.sp)
                                     Text("Barcode", fontSize = 11.sp)
                                 }
-                                IconButton(onClick = { pendingDelete = code }) {
+                                if (extra) TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching { app.repo.removeBarcodeOnly(pidNow, colNow, sizeNow, code) }
+                                            .onSuccess { toast(ctx, "Barcode removed. Stock not changed") }
+                                            .onFailure { toast(ctx, it.message ?: "Not removed") }
+                                    }
+                                }) { Text("Remove", color = androidx.compose.ui.graphics.Color(0xFFC62828)) }
+                                else IconButton(onClick = { pendingDelete = code }) {
                                     Icon(Icons.Filled.Delete, contentDescription = "Delete barcode", tint = androidx.compose.ui.graphics.Color(0xFFC62828))
                                 }
                             }

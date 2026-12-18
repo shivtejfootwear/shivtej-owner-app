@@ -552,13 +552,58 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         require(clash.isEmpty() && !pieceClash) { "This barcode is already assigned to another item" }
         val cur = dao.sizesOf(pid).firstOrNull { it.colour == colour && it.size == size }
         requireNotNull(cur) { "Item not found" }
+        // every piece of this size already has a barcode -> this barcode is a NEW piece: stock +1.
+        // pieces without a barcode in this size -> the barcode goes on one of them (stock stays).
+        val alreadyHere = dao.pieceByBarcode(c)?.let { it.productId == pid && it.colour == colour && it.size == size } ?: false
+        val newPiece = !alreadyHere && dao.piecesOfSize(pid, colour, size).size >= cur.qty
         db.withTransaction {
             dao.putPieces(listOf(PieceBarcodeE(c, pid, colour, size)))
             dao.putSizes(listOf(cur.copy(barcode = if (cur.barcode.isBlank()) c else cur.barcode)))
             val p = load(pid)!!
             enqueue("BARCODE_ASSIGNMENT", pid, productJson(p))
         }
+        if (newPiece) adjustStock(pid, colour, size, 1, "BARCODE_NEW_PIECE")
         onChanged()
+    }
+
+    /** Removes only the barcode (an old barcode of a piece that is not here). Stock does not change. */
+    suspend fun removeBarcodeOnly(pid: String, colour: String, size: String, code: String) {
+        val c = code.trim()
+        db.withTransaction {
+            dao.delPiece(c)
+            val fresh = dao.sizesOf(pid).firstOrNull { it.colour == colour && it.size == size } ?: error("Item not found")
+            if (fresh.barcode == c) {
+                val left = dao.piecesOfSize(pid, colour, size).firstOrNull()?.barcode ?: ""
+                dao.putSizes(listOf(fresh.copy(barcode = left)))
+            }
+            enqueue("BARCODE_ASSIGNMENT", pid, productJson(load(pid)!!))
+        }
+        onChanged()
+    }
+
+    /** All the barcodes of this size are pieces in the shop: stock = number of barcodes. */
+    suspend fun matchStockToBarcodes(pid: String, colour: String, size: String): Int =
+        setStock(pid, colour, size, dao.piecesOfSize(pid, colour, size).size)
+
+    /**
+     * Sizes with stock 0 that still have barcodes (old receipt items): only the barcodes go.
+     * Article, photos, colours, sizes, prices and history stay. Returns how many barcodes were removed.
+     */
+    suspend fun clearZeroStockBarcodes(sizes: List<Triple<String, String, String>>): Int {
+        var n = 0
+        sizes.groupBy { it.first }.forEach { (pid, list) ->
+            db.withTransaction {
+                for ((_, colour, size) in list) {
+                    val cur = dao.sizesOf(pid).firstOrNull { it.colour == colour && it.size == size } ?: continue
+                    if (cur.qty != 0) continue   // never touch a size that has stock
+                    dao.piecesOfSize(pid, colour, size).forEach { dao.delPiece(it.barcode); n++ }
+                    if (cur.barcode.isNotBlank()) dao.putSizes(listOf(cur.copy(barcode = "")))
+                }
+                load(pid)?.let { enqueue("BARCODE_ASSIGNMENT", pid, productJson(it)) }
+            }
+        }
+        onChanged()
+        return n
     }
 
     // ---------------------------------------------------------- stock
