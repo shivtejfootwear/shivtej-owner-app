@@ -39,7 +39,38 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-enum class TrendRange(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Month"), YEAR("Year") }
+enum class TrendRange(val label: String, val word: String) {
+    H1("1H", "hour"), H4("4H", "4 hours"), DAY("Day", "day"), WEEK("Week", "week"), MONTH("Month", "month"), YEAR("Year", "year")
+}
+
+/** Shop hours used by the 1H and 4H charts (hours outside are not shown). */
+const val SHOP_OPEN_HOUR = 10
+const val SHOP_CLOSE_HOUR = 22
+
+/** 1H = one candle per shop hour (12), 4H = 10-2, 2-6, 6-10 (3 a day, last 4 days). Oldest first, ending with the current slot. */
+private fun hourBuckets(bills: List<BillE>, hours: Int, count: Int, now: Long): List<TrendBucket> {
+    val slots = mutableListOf<Pair<Long, Long>>()
+    val day0 = Periods.startOfDay(now)
+    for (d in 8 downTo 0) {
+        val ds = Calendar.getInstance().apply { timeInMillis = day0; add(Calendar.DAY_OF_MONTH, -d) }.timeInMillis
+        var h = SHOP_OPEN_HOUR
+        while (h < SHOP_CLOSE_HOUR) {
+            val st = Calendar.getInstance().apply { timeInMillis = ds; set(Calendar.HOUR_OF_DAY, h) }.timeInMillis
+            val en = Calendar.getInstance().apply { timeInMillis = ds; set(Calendar.HOUR_OF_DAY, minOf(h + hours, SHOP_CLOSE_HOUR)) }.timeInMillis - 1
+            if (st <= now) slots.add(st to en)
+            h += hours
+        }
+    }
+    val hourFmt = SimpleDateFormat("ha", Locale.ENGLISH)
+    val dayFmt = SimpleDateFormat("dd MMM", Locale.ENGLISH)
+    return slots.takeLast(count).map { (st, en) ->
+        val inside = bills.filter { it.createdAt in st..en }
+        val hr = Calendar.getInstance().apply { timeInMillis = st }.get(Calendar.HOUR_OF_DAY)
+        val label = if (hours > 1 && hr == SHOP_OPEN_HOUR) dayFmt.format(java.util.Date(st))
+            else hourFmt.format(java.util.Date(st)).lowercase().replace("m", "")
+        TrendBucket(label, st, en, inside.sumOf { it.total }, inside)
+    }
+}
 
 /** One bar: a day, a week, a month or a year, with its POS bills. */
 data class TrendBucket(val label: String, val start: Long, val end: Long, val total: Double, val bills: List<BillE>)
@@ -49,7 +80,10 @@ data class TrendBucket(val label: String, val start: Long, val end: Long, val to
  * Day = last 7 days, Week = last 8 weeks (Monday start), Month = last 12 months, Year = every year since the first bill.
  */
 fun trendBuckets(bills: List<BillE>, range: TrendRange, now: Long, extra: Int = 0): List<TrendBucket> {
+    if (range == TrendRange.H1) return hourBuckets(bills, 1, 12 + extra, now)
+    if (range == TrendRange.H4) return hourBuckets(bills, 4, 12 + extra, now)
     val (field, step, count0) = when (range) {
+        TrendRange.H1, TrendRange.H4 -> Triple(Calendar.DAY_OF_MONTH, 1, 7)   // not used (handled above)
         TrendRange.DAY -> Triple(Calendar.DAY_OF_MONTH, 1, 7)
         TrendRange.WEEK -> Triple(Calendar.DAY_OF_MONTH, 7, 8)
         TrendRange.MONTH -> Triple(Calendar.MONTH, 1, 12)
@@ -65,7 +99,7 @@ fun trendBuckets(bills: List<BillE>, range: TrendRange, now: Long, extra: Int = 
         timeInMillis = now
         firstDayOfWeek = Calendar.MONDAY
         when (range) {
-            TrendRange.DAY -> return@apply
+            TrendRange.DAY, TrendRange.H1, TrendRange.H4 -> return@apply
             TrendRange.WEEK -> set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
             TrendRange.MONTH -> set(Calendar.DAY_OF_MONTH, 1)
             TrendRange.YEAR -> { set(Calendar.DAY_OF_YEAR, 1) }
@@ -130,7 +164,7 @@ fun SalesTrendScreen(app: App, nav: Nav) {
     val prev = if (buckets.isNotEmpty()) prevOf(buckets.lastIndex) else 0.0
     val change = if (prev <= 0.0) null else ((last - prev) / prev * 100).toInt()
     val billFmt = remember { SimpleDateFormat("hh:mm a", Locale.ENGLISH) }
-    val word = range.label.lowercase()
+    val word = range.word
     fun pct(cur: Double, before: Double): String? = if (before <= 0.0) null else ((cur - before) / before * 100).toInt().let { if (it >= 0) "▲$it%" else "▼${-it}%" }
 
     Column(Modifier.fillMaxSize().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
