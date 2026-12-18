@@ -83,9 +83,18 @@ private fun InventoryTab(app: App, initialFilter: String) {
         SearchField(query, { query = it }, "Search article, product, colour, size, barcode", Modifier.padding(top = 8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("all" to "All", "low" to "Low stock", "out" to "Out of stock").forEach { (k, l) -> Chip(l, filter == k) { filter = k } }
+            // Overstock: sizes with more than 2 pairs (red chip with a warning sign)
+            FilterChip(
+                selected = filter == "over", onClick = { filter = "over" },
+                label = { Text("Overstock", fontWeight = FontWeight.Bold) },
+                leadingIcon = { Icon(Icons.Filled.Warning, null, Modifier.size(16.dp), tint = if (filter == "over") Color.White else RedOut) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = RedOut, selectedLabelColor = Color.White, labelColor = RedOut),
+                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = filter == "over", borderColor = RedOut)
+            )
         }
         SizeFilterRow(allSizes, sizeFilter) { sizeFilter = it }
-        Text("${rows.size} item(s) · ${rows.sumOf { it.s.qty }} pairs", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (filter != "over") Text("${rows.size} item(s) · ${rows.sumOf { it.s.qty }} pairs", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (filter == "over") OverstockGroups(products, query, sizeFilter) { editing = it } else
         if (filter == "out") OutOfStockGroups(products, query, sizeFilter) { editing = it } else {
         if (rows.isEmpty()) EmptyState("Nothing to show.")
         LazyColumn {
@@ -218,6 +227,97 @@ private fun OutOfStockGroups(products: List<Product>, query: String, sizeFilter:
                 }
             }
         }
+    }
+}
+
+/** More than this many pairs in one size = overstock (MOST DANGER). */
+private const val OVER_LIMIT = 2
+
+/**
+ * Overstock view: one card per article that has a size with more than 2 pairs.
+ * Each such colour shows ALL its sizes: round size, square quantity under it.
+ * Sizes over 2 pairs are fully red; 0 shows a red number; the article photo sits on the right.
+ */
+@Composable
+private fun OverstockGroups(products: List<Product>, query: String, sizeFilter: String, onPick: (StockRow) -> Unit) {
+    val q = query.trim().lowercase()
+    fun SizeStock.over() = qty > OVER_LIMIT && (sizeFilter == "all" || size == sizeFilter)
+    val arts = products.filter { p ->
+        val m = q.isEmpty() || listOf(p.name, p.article, p.brand).any { it.lowercase().contains(q) } ||
+            p.variants.any { v -> v.colour.lowercase().contains(q) }
+        m && p.variants.any { v -> v.sizes.any { it.over() } }
+    }
+    val overSizes = arts.sumOf { p -> p.variants.sumOf { v -> v.sizes.count { it.over() } } }
+    val extra = arts.sumOf { p -> p.variants.sumOf { v -> v.sizes.filter { it.over() }.sumOf { it.qty - OVER_LIMIT } } }
+    Text("${arts.size} article(s) · $overSizes sizes over $OVER_LIMIT pairs · $extra extra pairs", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Color(0xFFFFEBEE), MaterialTheme.shapes.small)
+            .border(1.dp, Color(0xFFEF9A9A), MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Warning, null, Modifier.size(16.dp), tint = RedOut)
+        Text("  MOST DANGER: red sizes have more than $OVER_LIMIT pairs", fontSize = 12.sp, color = Color(0xFFB71C1C))
+    }
+    if (arts.isEmpty()) { EmptyState("Nothing to show."); return }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(arts, key = { it.id }) { p ->
+            val n = p.variants.sumOf { v -> v.sizes.count { it.over() } }
+            OutlinedCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(Modifier.padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${p.article} · ${p.name}", fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2)
+                            Text(listOf(p.brand, p.category).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(
+                            "$n size" + (if (n == 1) "" else "s") + " over", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                            modifier = Modifier.background(RedOut, MaterialTheme.shapes.medium).padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            p.variants.filter { v -> v.sizes.any { it.over() } }.forEach { v ->
+                                Text("${v.colour} · ${v.sizes.sumOf { it.qty }} pairs", fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 3.dp))
+                                val sizes = v.sizes.filter { sizeFilter == "all" || it.size == sizeFilter }
+                                sizes.chunked(6).forEach { chunk ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                                        chunk.forEach { s -> OverSizeBox(s) { onPick(StockRow(p, v, s)) } }
+                                    }
+                                }
+                            }
+                        }
+                        Box(Modifier.padding(start = 6.dp, top = 6.dp).border(1.dp, Color(0xFFEEEEEE), MaterialTheme.shapes.small)) {
+                            Thumb(p.allImages.firstOrNull(), 68.dp, crop = false)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(11.dp).background(RedOut)); Text("  More than $OVER_LIMIT (danger)    ", fontSize = 11.sp)
+                Box(Modifier.size(11.dp).border(1.dp, GreenOk)); Text("  0–$OVER_LIMIT OK", fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/** Round size on top, square quantity under it. Fully red when over the limit; red number at 0. */
+@Composable
+private fun OverSizeBox(s: SizeStock, onClick: () -> Unit) {
+    val over = s.qty > OVER_LIMIT
+    Column(Modifier.width(40.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(30.dp).background(if (over) RedOut else Color.Transparent, androidx.compose.foundation.shape.CircleShape)
+                .border(1.dp, if (over) RedOut else Color(0xFF999999), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center
+        ) { Text(s.size, fontSize = 11.sp, fontWeight = if (over) FontWeight.Bold else FontWeight.Normal, color = if (over) Color.White else MaterialTheme.colorScheme.onSurface, maxLines = 1) }
+        Box(
+            Modifier.padding(top = 3.dp).fillMaxWidth().background(if (over) RedOut else Color.Transparent, MaterialTheme.shapes.extraSmall)
+                .border(1.dp, if (over) RedOut else Color(0xFFBBBBBB), MaterialTheme.shapes.extraSmall).padding(vertical = 2.dp),
+            contentAlignment = Alignment.Center
+        ) { Text("${s.qty}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = when { over -> Color.White; s.qty <= 0 -> RedOut; else -> GreenOk }) }
     }
 }
 

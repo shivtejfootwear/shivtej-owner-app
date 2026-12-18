@@ -602,7 +602,7 @@ function stockStep(i, d) { const x = stockRows[i]; if (x) stockDelta(x.p.id, x.c
 function stockSetAt(i) { const x = stockRows[i]; if (x) stockSet(x.p.id, x.colour, x.s.size, x.q); }
 function viewStock() {
   if (!cache.products) { setView(`<div class="card">Loading...</div>`); loadCache().then(() => render()).catch(() => showLogin("Wrong owner code.")); return; }
-  setView(`<div>${[["low", "Low"], ["out", "Out of stock"], ["all", "All"]].map(([k, l]) => `<span class="chip ${stockFilter === k ? 'on' : ''}" onclick="stockFilter='${k}';viewStock()">${l}</span>`).join("")}</div>
+  setView(`<div>${[["low", "Low"], ["out", "Out of stock"], ["over", "Overstock"], ["all", "All"]].map(([k, l]) => `<span class="chip ${stockFilter === k ? 'on' : ''}" onclick="stockFilter='${k}';viewStock()">${l}</span>`).join("")}</div>
     <div id="slist" style="margin-top:8px"></div>`);
   const rows = [];
   for (const p of cache.products) for (const c of (p.colours || [])) for (const s of (c.sizes || [])) {
@@ -610,13 +610,14 @@ function viewStock() {
     const q = num(s.qty);
     if (stockFilter === "low" && !(q >= 1 && q <= 2)) continue;
     if (stockFilter === "out" && q > 0) continue;
+    if (stockFilter === "over" && q <= 2) continue;   // Overstock: more than 2 pairs in one size
     rows.push({ p, colour: c.name, s, q });
   }
   stockRows = rows.slice(0, 300);
   $("#slist").innerHTML = stockRows.map((x, i) => `<div class="card row">
       <div class="grow"><div class="b">${esc(x.p.article)} · ${esc(x.p.name)}</div><div class="muted">${esc(x.colour)} / Size ${esc(x.s.size)}</div></div>
       <button class="btn sm alt" onclick="stockStep(${i},-1)">-</button>
-      <div class="b" style="min-width:34px;text-align:center" onclick="stockSetAt(${i})">${x.q}</div>
+      <div class="b" style="min-width:34px;text-align:center;${x.q > 2 ? 'background:#c62828;color:#fff;border-radius:4px' : ''}" onclick="stockSetAt(${i})">${x.q}</div>
       <button class="btn sm alt" onclick="stockStep(${i},1)">+</button>
     </div>`).join("") || `<div class="muted">Nothing here.</div>`;
 }
