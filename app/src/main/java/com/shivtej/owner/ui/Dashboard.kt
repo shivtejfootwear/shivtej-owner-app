@@ -201,6 +201,24 @@ fun DashboardScreen(app: App, nav: Nav) {
             }
         }
 
+        // ---------------- day close (also opened by the 9:30 pm reminder)
+        item {
+            val done = com.shivtej.owner.util.DayClose.isDone(rctx, com.shivtej.owner.util.DayClose.dayKey(System.currentTimeMillis()))
+            Card(onClick = { nav.go(Route.DayClose) }, modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = cardBorder()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.AccountBalanceWallet, null, tint = BrandRed, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Day close", fontWeight = FontWeight.Bold)
+                        Text("Cash in drawer, pigmy, staff money, expenses", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (done) "Done today" else "Not done", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        color = if (done) Color(0xFF16A34A) else BrandRed)
+                }
+            }
+        }
+
         // ---------------- sales trend
         item {
             Card(onClick = { nav.go(Route.SalesTrend) }, modifier = Modifier.fillMaxWidth(),

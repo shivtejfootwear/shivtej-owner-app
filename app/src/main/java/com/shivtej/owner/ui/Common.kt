@@ -88,6 +88,7 @@ sealed interface Route {
     object ItemHistory : Route
     // ---- sales trend detail (Day / Week / Month / Year), opened from the dashboard card
     object SalesTrend : Route
+    object DayClose : Route      // end of day cash, pigmy, staff money, expenses
     data class ItemSales(val article: String, val colour: String, val size: String) : Route
     // ---- catalog (website products with MRP only, to show customers)
     object Catalog : Route
@@ -253,3 +254,12 @@ fun rememberWithCamera(): (() -> Unit) -> Unit {
         else { pending = action; launcher.launch(Manifest.permission.CAMERA) }
     }
 }
+
+/** Card payment is off for now (the shop does not take cards). Set true to show it again in billing. */
+const val CARD_PAYMENT_ENABLED = false
+
+/** Payment buttons for a bill: Cash and Online (saved as "UPI", as before). */
+fun payMethods(): List<String> = listOf("Cash", "UPI") + (if (CARD_PAYMENT_ENABLED) listOf("Card") else emptyList())
+
+/** What a payment method is called on screen: UPI is shown as Online. */
+fun payLabel(m: String): String = if (m.equals("UPI", true)) "Online" else m

@@ -57,7 +57,7 @@ fun ReturnBillDialog(app: App, s: Repo.SoldInfo, onClose: () -> Unit, onReturned
                     }
                     Text("पैसे कैसे दिए", fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Cash", "UPI").forEach { m -> FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m) }) }
+                        listOf("Cash", "UPI").forEach { m -> FilterChip(selected = method == m, onClick = { method = m }, label = { Text(payLabel(m)) }) }
                     }
                     OutlinedTextField(value = refundText,
                         onValueChange = { t -> refundText = t.filter { it.isDigit() || it == '.' } },

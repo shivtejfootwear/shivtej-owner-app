@@ -276,8 +276,8 @@ fun PosScreen(app: App, nav: Nav) {
                         Column(Modifier.padding(14.dp)) {
                             Text("Payment", fontWeight = FontWeight.Bold)
                             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Cash", "UPI", "Card", "Other").forEach { m ->
-                                    Chip(m, draft.method == m) { cart.updateDraft { it.copy(method = m) } }
+                                payMethods().forEach { m ->
+                                    Chip(payLabel(m), draft.method == m) { cart.updateDraft { it.copy(method = m) } }
                                 }
                             }
                             OutlinedTextField(

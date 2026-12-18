@@ -247,9 +247,32 @@ fun Shell(app: App) {
     val ctx = LocalContext.current
     val route = stack.last()
 
+    // Day close: the notification opens it, and at 9:30 pm a popup asks for the day's cash (Later = not again today)
+    var dayClosePopup by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val act = ctx as? android.app.Activity
+        if (act?.intent?.getBooleanExtra(com.shivtej.owner.util.DayClose.OPEN_EXTRA, false) == true) {
+            act.intent.removeExtra(com.shivtej.owner.util.DayClose.OPEN_EXTRA)
+            nav.go(Route.DayClose)
+        }
+        while (true) {
+            if (stack.last() != Route.DayClose && com.shivtej.owner.util.DayClose.popupDue(ctx)) dayClosePopup = true
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
+    if (dayClosePopup) AlertDialog(
+        onDismissRequest = { dayClosePopup = false; com.shivtej.owner.util.DayClose.later(ctx) },
+        icon = { Icon(Icons.Filled.AccountBalanceWallet, null) },
+        title = { Text("Day close") },
+        text = { Text("It is 9:30 pm. Enter today's cash in drawer, pigmy, staff money and expenses.") },
+        confirmButton = { TextButton(onClick = { dayClosePopup = false; nav.go(Route.DayClose) }) { Text("Open day close") } },
+        dismissButton = { TextButton(onClick = { dayClosePopup = false; com.shivtej.owner.util.DayClose.later(ctx) }) { Text("Later") } }
+    )
+
     val sections = listOf(
         DrawerSection("Sales", listOf(
             DrawerItem("Dashboard", Icons.Filled.Dashboard, Route.Dashboard, DrawerRed),
+            DrawerItem("Day close", Icons.Filled.AccountBalanceWallet, Route.DayClose, DrawerRed),
             DrawerItem("POS Billing", Icons.Filled.PointOfSale, Route.Pos, DrawerRed),
             DrawerItem("Online Orders", Icons.Filled.ShoppingCart, Route.Orders("all"), DrawerRed),
             DrawerItem("Shipping", Icons.Filled.LocalShipping, Route.Orders("shipping"), DrawerRed)
@@ -339,6 +362,7 @@ fun Shell(app: App) {
         is Route.ReturnReceipt -> "Return / Exchange bill"
         Route.ItemHistory -> "Item History"
         Route.SalesTrend -> "Sales trend"
+        Route.DayClose -> "Day close"
         is Route.ItemSales -> "Sales of this size"
         Route.Dues -> "Customer dues"
         Route.AdminPortal -> "Admin Portal"
@@ -477,6 +501,7 @@ fun Shell(app: App) {
                     is Route.ReturnReceipt -> ReturnReceiptScreen(app, nav, route.id)
                     Route.ItemHistory -> ItemHistoryScreen(app, nav)
                     Route.SalesTrend -> SalesTrendScreen(app, nav)
+                    Route.DayClose -> DayCloseScreen(app)
                     is Route.ItemSales -> ItemSalesScreen(app, nav, route.article, route.colour, route.size)
                     Route.Dues -> CustomersScreen(app, nav, initialStatus = "owes")
                     Route.AdminPortal -> AdminPortalScreen(app, nav)

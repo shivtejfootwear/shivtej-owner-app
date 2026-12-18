@@ -209,7 +209,7 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
         }
         Text("Payment", fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Cash", "UPI", "Card").forEach { m -> FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m) }) }
+            payMethods().forEach { m -> FilterChip(selected = method == m, onClick = { method = m }, label = { Text(payLabel(m)) }) }
         }
 
         Card(Modifier.fillMaxWidth().border(2.dp, BrandRed, RoundedCornerShape(10.dp)), colors = CardDefaults.cardColors(containerColor = Color.White)) {
