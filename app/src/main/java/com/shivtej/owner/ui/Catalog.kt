@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.shivtej.owner.ui
 
@@ -31,6 +31,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import com.shivtej.owner.util.SizeSets
+import com.shivtej.owner.util.ColourGroup
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -93,6 +101,7 @@ fun CatalogScreen(app: App) {
     var query by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf("All") }
     var type by remember { mutableStateOf("") }
+    var sub by remember { mutableStateOf("") }          // category under the product type (LACE, WITHOUT LACE ...)
     var brand by remember { mutableStateOf("") }
     var size by remember { mutableStateOf("") }
     var colour by remember { mutableStateOf("") }
@@ -101,23 +110,42 @@ fun CatalogScreen(app: App) {
     var open by remember { mutableStateOf<Product?>(null) }
 
     val cats = remember(products) { products.flatMap { catsOf(it) }.distinct().sorted() }
-    val types = remember(products) { products.map { it.productType.trim() }.filter { it.isNotEmpty() }.distinct().sorted() }
+    // products of the chosen category: the type, category-of-type, colour and size lists show only what it has
+    val inCatList = remember(products, cat) { products.filter { cat == "All" || cat == "NEW" || inCat(it, cat) } }
+    // an item saved as "SPORTS SHOES, SNEAKER" is in both types; the joined name is never a type of its own
+    val types = remember(inCatList) {
+        inCatList.flatMap { ColourGroup.split(it.productType) }.distinctBy { it.uppercase() }.sortedBy { it.uppercase() }
+    }
+    val tree = remember { app.repo.categoryTree() }
+    val subs = remember(inCatList, type, tree) {
+        if (type.isEmpty()) emptyList() else {
+            val order = tree.firstOrNull { it.name.equals(type, true) }?.cats?.map { it.uppercase() } ?: emptyList()
+            inCatList.filter { p -> ColourGroup.split(p.productType).any { it.equals(type, true) } }
+                .flatMap { ColourGroup.split(it.subCategory) }.distinctBy { it.uppercase() }
+                .sortedWith(compareBy({ order.indexOf(it.uppercase()).let { i -> if (i < 0) 9999 else i } }, { it.uppercase() }))
+        }
+    }
     val brands = remember(products) { products.map { it.brand.trim() }.filter { it.isNotEmpty() }.distinct().sorted() }
-    val colours = remember(products) { products.flatMap { p -> p.variants.map { it.colour } }.filter { it.isNotBlank() }.distinct().sorted() }
+    // main colours only (BLACK, WHITE, GREY ...), with how many products have that colour in stock
+    val colours = remember(inCatList) {
+        inCatList.flatMap { p -> p.variants.filter { v -> v.sizes.any { it.qty > 0 } }.map { ColourGroup.of(it.colour) }.filter { it.isNotEmpty() }.distinct() }
+            .groupingBy { it }.eachCount().entries.sortedWith(compareBy({ -it.value }, { it.key })).map { it.key to it.value }
+    }
     val pool = remember(products) {
-        products.flatMap { p -> listOf(p.article.ifBlank { p.name }, p.brand.trim(), p.productType.trim()) + catsOf(p) + p.variants.map { it.colour.trim() } }
+        products.flatMap { p -> listOf(p.article.ifBlank { p.name }, p.brand.trim()) + ColourGroup.split(p.productType) + catsOf(p) + p.variants.map { it.colour.trim() } }
             .filter { it.isNotBlank() }.distinct()
     }
-    val sizes = remember(products, cat) {
-        products.filter { cat == "All" || cat == "NEW" || inCat(it, cat) }
-            .flatMap { p -> p.variants.flatMap { v -> v.sizes.map { it.size } } }.distinct().sortedBy(sizeOrder)
+    val sizes = remember(inCatList, cat) {
+        val set = SizeSets.setFor(cat)
+        inCatList.flatMap { p -> p.variants.flatMap { v -> v.sizes.map { it.size } } }.distinct()
+            .sortedBy { if (set != null) SizeSets.rank(set, it) else sizeOrder(it) }
     }
     // MRP range: from the cheapest to the dearest product, in steps of 10
     val lo = remember(products) { products.minOfOrNull { catalogMrp(it) }?.let { floor(it / 10) * 10 } ?: 0.0 }
     val hi = remember(products) { products.maxOfOrNull { catalogMrp(it) }?.let { ceil(it / 10) * 10 } ?: 0.0 }
     var range by remember(lo, hi) { mutableStateOf(lo.toFloat()..hi.toFloat()) }
 
-    fun clear() { query = ""; cat = "All"; type = ""; brand = ""; size = ""; colour = ""; newOnly = false; sort = "new"; range = lo.toFloat()..hi.toFloat() }
+    fun clear() { query = ""; cat = "All"; type = ""; sub = ""; brand = ""; size = ""; colour = ""; newOnly = false; sort = "new"; range = lo.toFloat()..hi.toFloat() }
 
     val shown = products.filter { p ->
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -126,9 +154,10 @@ fun CatalogScreen(app: App) {
         (cat == "All" || cat == "NEW" || inCat(p, cat)) &&
             (!(cat == "NEW" || newOnly) || p.isNewNow) &&
             (brand.isEmpty() || p.brand.trim() == brand) &&
-            (type.isEmpty() || p.productType.trim() == type) &&
+            (type.isEmpty() || ColourGroup.split(p.productType).any { it.equals(type, true) }) &&
+            (sub.isEmpty() || ColourGroup.split(p.subCategory).any { it.equals(sub, true) }) &&
             (catalogMrp(p) >= range.start - 0.001 && catalogMrp(p) <= range.endInclusive + 0.001) &&
-            (colour.isEmpty() || p.variants.any { it.colour == colour }) &&
+            (colour.isEmpty() || p.variants.any { ColourGroup.of(it.colour) == colour }) &&
             (size.isEmpty() || p.variants.any { v -> v.sizes.any { it.size == size && it.qty > 0 } }) &&
             words.all { w -> text.contains(w) || (normQ(w).isNotEmpty() && textN.contains(normQ(w))) }
     }.let { list ->
@@ -150,13 +179,18 @@ fun CatalogScreen(app: App) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SearchWithSuggestions(query, { query = it }, pool)
                 FilterRow("Category") {
-                    Chip("All", cat == "All") { cat = "All" }
-                    Chip("New", cat == "NEW") { cat = "NEW" }
-                    cats.forEach { c -> Chip(c, cat == c) { cat = c } }
+                    Chip("All", cat == "All") { cat = "All"; type = ""; sub = "" }
+                    Chip("New", cat == "NEW") { cat = "NEW"; type = ""; sub = "" }
+                    cats.forEach { c -> Chip(c, cat == c) { cat = c; type = ""; sub = "" } }
                 }
                 if (types.isNotEmpty()) FilterRow("Product type") {
-                    Chip("All", type.isEmpty()) { type = "" }
-                    types.forEach { t -> Chip(t, type == t) { type = t } }
+                    Chip("All", type.isEmpty()) { type = ""; sub = "" }
+                    types.forEach { t -> Chip(t, type == t) { type = t; sub = "" } }
+                }
+                // the categories of the chosen product type (for example LACE, WITHOUT LACE), in the order of the CATEGORY screen
+                if (type.isNotEmpty() && subs.isNotEmpty()) FilterRow("Category of type") {
+                    Chip("All", sub.isEmpty()) { sub = "" }
+                    subs.forEach { c -> Chip(c, sub == c) { sub = c } }
                 }
                 if (sizes.isNotEmpty()) FilterRow("Size") {
                     Chip("All sizes", size.isEmpty()) { size = "" }
@@ -168,8 +202,8 @@ fun CatalogScreen(app: App) {
                 }
                 if (colours.isNotEmpty()) FilterRow("Colour") {
                     Chip("All colours", colour.isEmpty()) { colour = "" }
-                    colours.forEach { c ->
-                        FilterChip(selected = colour == c, onClick = { colour = c }, label = { Text(c) },
+                    colours.forEach { (c, n) ->
+                        FilterChip(selected = colour == c, onClick = { colour = c }, label = { Text("$c ($n)") },
                             leadingIcon = { ColourDot(c, 14) })
                     }
                 }
@@ -194,10 +228,10 @@ fun CatalogScreen(app: App) {
                 if (shown.isEmpty()) EmptyState(if (products.isEmpty()) "No products on the website yet." else "No products match this filter.")
             }
         }
-        items(shown, key = { it.id }) { p -> CatalogCard(app, p) { open = p } }
+        items(shown, key = { it.id }) { p -> CatalogCard(app, p, colour) { open = p } }
     }
 
-    open?.let { p -> CatalogDetail(app, p) { open = null } }
+    open?.let { p -> CatalogDetail(app, p, colour) { open = null } }
 }
 
 /** Suggestions while typing (like the website): matching articles, brands, product types, categories and colours. */
@@ -278,10 +312,51 @@ internal fun CatalogPhoto(src: String?, modifier: Modifier) {
     }
 }
 
+/** The colour shown first: the one in the chosen colour group (if a colour filter is on), else the first with stock. */
+private fun shownVariant(p: Product, colourGroup: String): Int {
+    if (colourGroup.isNotEmpty()) {
+        val i = p.variants.indexOfFirst { v -> ColourGroup.of(v.colour) == colourGroup && v.sizes.any { it.qty > 0 } }
+        if (i >= 0) return i
+    }
+    return p.variants.indexOfFirst { v -> v.sizes.any { it.qty > 0 } }.coerceAtLeast(0)
+}
+
+private val QTY_BLACK = Color(0xFF111111)
+private val QTY_RED = Color(0xFFC62828)
+private val QTY_BLUE = Color(0xFF1F6FEB)
+
+/** One size: the size on top, its pieces under it. Black = in stock, red = 0, blue = the size tapped. */
 @Composable
-private fun CatalogCard(app: App, p: Product, onOpen: () -> Unit) {
-    val v = p.variants.firstOrNull { va -> va.sizes.any { it.qty > 0 } } ?: p.variants.firstOrNull()
+private fun QtyBox(size: String, qty: Int, selected: Boolean, small: Boolean, onClick: () -> Unit) {
+    val c = when { selected -> QTY_BLUE; qty > 0 -> QTY_BLACK; else -> QTY_RED }
+    val top = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
+    val bottom = RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp)
+    val h = if (small) 19.dp else 24.dp
+    val fs = if (small) 11.sp else 13.sp
+    Column(Modifier.width(IntrinsicSize.Max).widthIn(min = if (small) 30.dp else 40.dp).clickable { onClick() }) {
+        Box(Modifier.fillMaxWidth().height(h).background(if (selected) c else Color.White, top).border(1.dp, c, top),
+            contentAlignment = Alignment.Center) {
+            Text(size, fontSize = fs, fontWeight = FontWeight.Bold, color = if (selected) Color.White else c,
+                maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
+        }
+        Box(Modifier.fillMaxWidth().height(h).background(c, bottom), contentAlignment = Alignment.Center) {
+            Text("$qty", fontSize = fs, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+        }
+    }
+}
+
+/** MRP of the tapped size (its own MRP, or the product MRP); the product MRP when no size is tapped. */
+private fun mrpFor(p: Product, s: com.shivtej.owner.data.SizeStock?): Double =
+    if (s != null && s.mrp > 0) s.mrp else catalogMrp(p)
+
+@Composable
+private fun CatalogCard(app: App, p: Product, colourGroup: String, onOpen: () -> Unit) {
+    val v = p.variants.getOrNull(shownVariant(p, colourGroup))
     val photo = (v?.images ?: emptyList()).firstOrNull() ?: p.allImages.firstOrNull()
+    val sizeSet = SizeSets.setFor(p.category) ?: SizeSets.setFor(p.subCategory)
+    val sz = (v?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
+    var picked by remember(p.id, v?.colour) { mutableStateOf<String?>(null) }
+    val ps = sz.firstOrNull { it.size == picked }
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onOpen() },
         shape = RoundedCornerShape(14.dp),
@@ -302,83 +377,112 @@ private fun CatalogCard(app: App, p: Product, onOpen: () -> Unit) {
                 cols.take(6).forEach { ColourDot(it, 12) }
                 if (cols.size > 6) Text("+${cols.size - 6}", fontSize = 10.sp)
             }
-            Text("MRP ${money(app, catalogMrp(p))}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-            val sizeSet = SizeSets.setFor(p.category) ?: SizeSets.setFor(p.subCategory)
-            val sz = (v?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
-            if (sz.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                sz.forEach { s ->
-                    // the price of this size (its own MRP, or the product MRP) sits right above its box
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(money(app, if (s.mrp > 0) s.mrp else catalogMrp(p)), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        SizePill(s.size, s.qty > 0, small = true)
-                    }
+            // tap a size: this MRP becomes that size's MRP; tap it again: back to the product MRP
+            Text("MRP ${money(app, mrpFor(p, ps))}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            if (ps != null) Text("Size ${ps.size} · ${ps.qty} pcs", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = QTY_BLUE)
+            if (sz.isNotEmpty()) {
+                val total = sz.sumOf { it.qty }
+                Text(if (p.variants.size > 1 && !v?.colour.isNullOrBlank()) "${v?.colour}: $total pcs" else "Total: $total pcs",
+                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    sz.forEach { s -> QtyBox(s.size, s.qty, s.size == picked, small = true) { picked = if (picked == s.size) null else s.size } }
                 }
             }
         }
     }
 }
 
+/** One product, full screen: big photos (swipe; tap to zoom), colours, sizes with pieces, and the MRP. */
 @Composable
-private fun SizePill(size: String, inStock: Boolean, small: Boolean) {
-    Text(
-        size, fontSize = if (small) 11.sp else 14.sp, fontWeight = FontWeight.SemiBold,
-        color = if (inStock) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-        textDecoration = if (inStock) null else TextDecoration.LineThrough,
-        modifier = Modifier.border(1.dp, if (inStock) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
-            RoundedCornerShape(6.dp)).padding(horizontal = if (small) 6.dp else 10.dp, vertical = if (small) 1.dp else 4.dp)
-    )
-}
-
-/** One product: photos of the chosen colour, colours, sizes (crossed out = not in stock) and the MRP. */
-@Composable
-private fun CatalogDetail(app: App, p: Product, onClose: () -> Unit) {
-    val first = p.variants.indexOfFirst { va -> va.sizes.any { it.qty > 0 } }.coerceAtLeast(0)
-    var vi by remember(p.id) { mutableStateOf(first) }
+private fun CatalogDetail(app: App, p: Product, colourGroup: String, onClose: () -> Unit) {
+    var vi by remember(p.id) { mutableStateOf(shownVariant(p, colourGroup)) }
     val v = p.variants.getOrNull(vi)
-    val photos = ((v?.images ?: emptyList()) + p.images).distinct().ifEmpty { listOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-        title = {
-            Column {
-                if (p.brand.isNotBlank()) Text(p.brand.uppercase(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(p.article.ifBlank { p.name }, fontWeight = FontWeight.Bold)
-            }
-        },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(photos) { src -> CatalogPhoto(src, Modifier.size(230.dp).clip(RoundedCornerShape(12.dp))) }
-                }
-                Text("MRP ${money(app, catalogMrp(p))}", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                if (p.productType.isNotBlank() || p.category.isNotBlank()) Text(
-                    listOf(p.productType, catsOf(p).joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · "),
-                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (p.variants.size > 1 || (v?.colour ?: "").isNotBlank()) {
-                    Text("Colour", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        p.variants.forEachIndexed { i, va ->
-                            FilterChip(selected = i == vi, onClick = { vi = i }, label = { Text(va.colour.ifBlank { "-" }) },
-                                leadingIcon = { ColourDot(va.colour, 14) })
-                        }
+    val photos: List<String?> = ((v?.images ?: emptyList()) + p.images).distinct().ifEmpty { listOf(null) }
+    val sizeSet = SizeSets.setFor(p.category) ?: SizeSets.setFor(p.subCategory)
+    val sz = (v?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
+    var picked by remember(p.id, vi) { mutableStateOf<String?>(null) }
+    val ps = sz.firstOrNull { it.size == picked }
+    var zoom by remember { mutableStateOf<String?>(null) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        if (p.brand.isNotBlank()) Text(p.brand.uppercase(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(p.article.ifBlank { p.name }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     }
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
                 }
-                val sizeSet = SizeSets.setFor(p.category) ?: SizeSets.setFor(p.subCategory)
-                val sz = (v?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
-                if (sz.isNotEmpty()) {
-                    Text("Sizes", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        sz.forEach { s ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(money(app, if (s.mrp > 0) s.mrp else catalogMrp(p)), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                SizePill(s.size, s.qty > 0, small = false)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    key(vi) {
+                        val pager = rememberPagerState(pageCount = { photos.size })
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))) {
+                            HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
+                                val src = photos[i]
+                                CatalogPhoto(src, Modifier.fillMaxSize().clickable(enabled = src != null) { zoom = src })
+                            }
+                            if (photos.size > 1) Text("${pager.currentPage + 1} / ${photos.size}", color = Color.White, fontSize = 11.sp,
+                                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x88000000)).padding(horizontal = 8.dp, vertical = 3.dp))
+                            if (photos.firstOrNull() != null) Text("Tap to zoom", color = Color.White, fontSize = 11.sp,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x88000000)).padding(horizontal = 8.dp, vertical = 3.dp))
+                            if (photos.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                repeat(photos.size) { i ->
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (i == pager.currentPage) BrandRed else Color(0xFFBBBBBB)))
+                                }
                             }
                         }
                     }
+                    Text("MRP ${money(app, mrpFor(p, ps))}", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                    if (ps != null) Text("Size ${ps.size} · ${ps.qty} pcs", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = QTY_BLUE)
+                    if (p.productType.isNotBlank() || p.category.isNotBlank()) Text(
+                        listOf(p.productType, p.subCategory, catsOf(p).joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · "),
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (p.variants.size > 1 || (v?.colour ?: "").isNotBlank()) {
+                        Text("Colour", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            p.variants.forEachIndexed { i, va ->
+                                FilterChip(selected = i == vi, onClick = { vi = i }, label = { Text(va.colour.ifBlank { "-" }) },
+                                    leadingIcon = { ColourDot(va.colour, 14) })
+                            }
+                        }
+                    }
+                    if (sz.isNotEmpty()) {
+                        Text("Sizes (pieces)  ·  Total: ${sz.sumOf { it.qty }} pcs", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            sz.forEach { s -> QtyBox(s.size, s.qty, s.size == picked, small = false) { picked = if (picked == s.size) null else s.size } }
+                        }
+                    }
+                    if (p.description.isNotBlank()) Text(p.description, fontSize = 13.sp)
+                    Spacer(Modifier.height(16.dp))
                 }
-                if (p.description.isNotBlank()) Text(p.description, fontSize = 13.sp)
             }
         }
-    )
+    }
+    zoom?.let { src -> ZoomPhoto(src) { zoom = null } }
+}
+
+/** A photo full screen: pinch with two fingers to zoom, drag to move, Close to go back. */
+@Composable
+private fun ZoomPhoto(src: String, onClose: () -> Unit) {
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            CatalogPhoto(src, Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, z, _ ->
+                        scale = (scale * z).coerceIn(1f, 5f)
+                        offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
+                    }
+                }
+                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y))
+            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Color(0x88000000))) {
+                Icon(Icons.Filled.Close, "Close", tint = Color.White)
+            }
+        }
+    }
 }

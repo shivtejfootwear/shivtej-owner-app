@@ -203,13 +203,13 @@ private fun CatalogGrid(products: List<SProduct>) {
 
     // own categories of the chosen product type only (opens after the product type is tapped)
     val ownCats = remember(products, type) {
-        products.filter { type.isEmpty() || it.type == type }.flatMap { it.cats }.filter { it !in PEOPLE_CATS }.distinct().sorted()
+        products.filter { p -> type.isEmpty() || ColourGroup.split(p.type).any { it.equals(type, true) } }.flatMap { it.cats }.filter { it !in PEOPLE_CATS }.distinct().sorted()
     }
-    val types = remember(products) { products.map { it.type }.filter { it.isNotEmpty() }.distinct().sorted() }
+    val types = remember(products) { products.flatMap { ColourGroup.split(it.type) }.distinctBy { it.uppercase() }.sortedBy { it.uppercase() } }
     val brands = remember(products) { products.map { it.brand }.filter { it.isNotEmpty() }.distinct().sorted() }
-    val colours = remember(products) { products.flatMap { p -> p.colours.map { it.colour } }.filter { it.isNotBlank() }.distinct().sorted() }
+    val colours = remember(products) { products.flatMap { p -> p.colours.map { ColourGroup.of(it.colour) } }.filter { it.isNotBlank() }.distinct().sorted() }
     val pool = remember(products) {
-        products.flatMap { p -> listOf(p.title, p.brand, p.type) + p.cats + p.colours.map { it.colour } }
+        products.flatMap { p -> listOf(p.title, p.brand) + ColourGroup.split(p.type) + p.cats + p.colours.map { it.colour } }
             .filter { it.isNotBlank() }.distinct()
     }
     val sizes = remember(products, cat) {
@@ -229,9 +229,9 @@ private fun CatalogGrid(products: List<SProduct>) {
         (cat == "All" || cat == "NEW" || inCat(p, cat)) &&
             (!(cat == "NEW" || newOnly) || p.isNew) &&
             (brand.isEmpty() || p.brand == brand) &&
-            (type.isEmpty() || p.type == type) &&
+            (type.isEmpty() || ColourGroup.split(p.type).any { it.equals(type, true) }) &&
             (p.mrp >= range.start - 0.001 && p.mrp <= range.endInclusive + 0.001) &&
-            (colour.isEmpty() || p.colours.any { it.colour == colour }) &&
+            (colour.isEmpty() || p.colours.any { ColourGroup.of(it.colour) == colour }) &&
             (size.isEmpty() || p.colours.any { c -> c.sizes.any { it.size == size && it.inStock } }) &&
             words.all { w -> text.contains(w) || (normQ(w).isNotEmpty() && textN.contains(normQ(w))) }
     }.let { l ->
