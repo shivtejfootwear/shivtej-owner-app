@@ -125,7 +125,8 @@ fun CatalogScreen(app: App) {
                 .sortedWith(compareBy({ order.indexOf(it.uppercase()).let { i -> if (i < 0) 9999 else i } }, { it.uppercase() }))
         }
     }
-    val brands = remember(products) { products.map { it.brand.trim() }.filter { it.isNotEmpty() }.distinct().sorted() }
+    // one name per company (LAKHANI TOUCH sits under LAKHANI); brands with a logo first
+    val brands = remember(products) { products.map { BrandLogos.group(it.brand) }.filter { it.isNotEmpty() }.distinct().sortedWith(compareBy({ BrandLogos.res(it) == null }, { it })) }
     // main colours only (BLACK, WHITE, GREY ...), with how many products have that colour in stock
     val colours = remember(inCatList) {
         inCatList.flatMap { p -> p.variants.filter { v -> v.sizes.any { it.qty > 0 } }.map { ColourGroup.of(it.colour) }.filter { it.isNotEmpty() }.distinct() }
@@ -153,7 +154,7 @@ fun CatalogScreen(app: App) {
         val textN = normQ(text)
         (cat == "All" || cat == "NEW" || inCat(p, cat)) &&
             (!(cat == "NEW" || newOnly) || p.isNewNow) &&
-            (brand.isEmpty() || p.brand.trim() == brand) &&
+            (brand.isEmpty() || BrandLogos.group(p.brand) == brand) &&
             (type.isEmpty() || ColourGroup.split(p.productType).any { it.equals(type, true) }) &&
             (sub.isEmpty() || ColourGroup.split(p.subCategory).any { it.equals(sub, true) }) &&
             (catalogMrp(p) >= range.start - 0.001 && catalogMrp(p) <= range.endInclusive + 0.001) &&
@@ -198,7 +199,8 @@ fun CatalogScreen(app: App) {
                 }
                 if (brands.isNotEmpty()) FilterRow("Brand") {
                     Chip("All brands", brand.isEmpty()) { brand = "" }
-                    brands.forEach { b -> Chip(b, brand == b) { brand = b } }
+                    brands.forEach { b -> FilterChip(selected = brand == b, onClick = { brand = b },
+                            label = { if (BrandLogos.res(b) != null) BrandMark(b, 22.dp) else Text(b) }) }
                 }
                 if (colours.isNotEmpty()) FilterRow("Colour") {
                     Chip("All colours", colour.isEmpty()) { colour = "" }
@@ -369,8 +371,7 @@ private fun CatalogCard(app: App, p: Product, colourGroup: String, onOpen: () ->
                 modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(6.dp)).background(BrandRed).padding(horizontal = 6.dp, vertical = 2.dp))
         }
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (p.brand.isNotBlank()) Text(p.brand.uppercase(), fontSize = 10.sp, letterSpacing = 0.6.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (p.brand.isNotBlank()) BrandMark(p.brand, 18.dp, 10.sp)
             Text(p.article.ifBlank { p.name }, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val cols = p.variants.map { it.colour }.filter { it.isNotBlank() }
             if (cols.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -408,7 +409,7 @@ private fun CatalogDetail(app: App, p: Product, colourGroup: String, onClose: ()
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        if (p.brand.isNotBlank()) Text(p.brand.uppercase(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (p.brand.isNotBlank()) BrandMark(p.brand, 24.dp)
                         Text(p.article.ifBlank { p.name }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     }
                     IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }

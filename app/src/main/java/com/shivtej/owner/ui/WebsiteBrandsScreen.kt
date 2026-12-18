@@ -99,7 +99,12 @@ fun WebsiteBrandsScreen(app: App) {
                     selected = b in top,
                     enabled = !busy,
                     onClick = { toggle(b) },
-                    label = { Text(b, fontSize = 12.sp) }
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (BrandLogos.res(b) != null) { BrandMark(b, 18.dp); Spacer(Modifier.width(4.dp)) }
+                            Text(b, fontSize = 12.sp)
+                        }
+                    }
                 )
             }
         }
