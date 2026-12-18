@@ -60,7 +60,7 @@ fun WebsiteBrandsScreen(app: App) {
             saved = true
             load()
         } catch (e: Exception) {
-            error = "Could not save. Check internet and try again."
+            error = "Could not save: " + (e.message ?: "check internet and try again")
         } finally { busy = false }
     }
 

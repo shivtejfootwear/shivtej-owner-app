@@ -85,7 +85,8 @@ fun PosScreen(app: App, nav: Nav) {
     val withCamera = rememberWithCamera()
 
     var query by remember { mutableStateOf("") }
-    var scanning by remember { mutableStateOf(false) }
+    // "Scan & bill" shortcut: POS opens with the scanner already on
+    var scanning by remember { mutableStateOf(com.shivtej.owner.util.AppShortcuts.openScanner.also { com.shivtej.owner.util.AppShortcuts.openScanner = false }) }
     var unknownCode by remember { mutableStateOf<String?>(null) }
     var soldScan by remember { mutableStateOf<com.shivtej.owner.data.Repo.SoldInfo?>(null) }
     var returnPick by remember { mutableStateOf<com.shivtej.owner.data.Repo.SoldInfo?>(null) }

@@ -219,6 +219,22 @@ fun DashboardScreen(app: App, nav: Nav) {
             }
         }
 
+        // ---------------- transport (goods that came, by which transport)
+        item {
+            Card(onClick = { nav.go(Route.TransportList()) }, modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = cardBorder()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.LocalShipping, null, tint = BrandRed, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Transport", fontWeight = FontWeight.Bold)
+                        Text("Goods received, LR, parcels, freight, bills", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { nav.go(Route.TransportEdit("", "", "")) }) { Text("+ Add") }
+                }
+            }
+        }
+
         // ---------------- sales trend
         item {
             Card(onClick = { nav.go(Route.SalesTrend) }, modifier = Modifier.fillMaxWidth(),

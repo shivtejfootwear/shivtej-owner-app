@@ -17,6 +17,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         runCatching { com.shivtej.owner.util.UdhaarReminder.dailyCheck(app) }
         // day close: send/bring back saved days, and the 9:30 pm reminder
         runCatching { com.shivtej.owner.util.DayClose.dailyCheck(app) }
+        runCatching { com.shivtej.owner.util.Transport.sync(app) }
         runCatching { com.shivtej.owner.ui.PhotoCache.syncAll(applicationContext, app.repo.products.first()) }
         return if (ok) Result.success() else Result.retry()
     }

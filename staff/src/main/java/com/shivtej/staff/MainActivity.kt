@@ -60,6 +60,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // No screenshots or screen recording of the catalog (the screen shows black in them)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        AppShortcuts.publish(this)
+        val startScreen = intent?.getStringExtra(AppShortcuts.EXTRA) ?: "catalog"
+        intent?.removeExtra(AppShortcuts.EXTRA)
+        StartScreen.value = startScreen
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -119,7 +123,7 @@ fun StaffApp() {
         !perm -> PermissionScreen { perm = LocationService.hasPrecise(ctx); LocationService.start(ctx) }
         !gps -> GpsOffScreen()
         else -> {
-            var screen by remember { mutableStateOf("catalog") }
+            var screen by remember { mutableStateOf(StartScreen.value.also { StartScreen.value = "catalog" }) }
             val logout = { store.logout(closedByOwner = true); token = null }
             Box(Modifier.fillMaxSize()) {
                 when (screen) {

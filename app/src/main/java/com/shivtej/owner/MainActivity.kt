@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as App
         com.shivtej.owner.util.PushSetup.register(app)
+        com.shivtej.owner.util.AppShortcuts.publish(app)
 
         App.dbRefusal?.let { msg ->
             // nothing is opened, changed or deleted: the data stays on the phone as it is
@@ -255,6 +256,14 @@ fun Shell(app: App) {
             act.intent.removeExtra(com.shivtej.owner.util.DayClose.OPEN_EXTRA)
             nav.go(Route.DayClose)
         }
+        // long-press shortcuts on the app icon
+        when (act?.intent?.getStringExtra(com.shivtej.owner.util.AppShortcuts.EXTRA)) {
+            "scan" -> { com.shivtej.owner.util.AppShortcuts.openScanner = true; nav.go(Route.Pos) }
+            "transport" -> nav.go(Route.TransportEdit("", "", ""))
+            "catalog" -> nav.go(Route.Catalog)
+            "talk" -> nav.go(Route.StaffTalk)
+        }
+        act?.intent?.removeExtra(com.shivtej.owner.util.AppShortcuts.EXTRA)
         while (true) {
             if (stack.last() != Route.DayClose && com.shivtej.owner.util.DayClose.popupDue(ctx)) dayClosePopup = true
             kotlinx.coroutines.delay(60_000)
@@ -287,6 +296,7 @@ fun Shell(app: App) {
             DrawerItem("Barcode check", Icons.Filled.QrCode, Route.BarcodeCheck, DrawerOrange),
             DrawerItem("Website brands", Icons.Filled.Star, Route.WebsiteBrands, DrawerOrange),
             DrawerItem("Suppliers & Purchases", Icons.Filled.Storefront, Route.Suppliers, DrawerOrange),
+            DrawerItem("Transport", Icons.Filled.LocalShipping, Route.TransportList(), DrawerOrange),
             DrawerItem("Supplier order list", Icons.Filled.Storefront, Route.SupplierOrders, DrawerOrange)
         )),
         DrawerSection("Customers", listOf(
@@ -335,6 +345,8 @@ fun Shell(app: App) {
         Route.Staff -> "Staff & Sales"
         is Route.StaffDetail -> "Staff history"
         Route.Suppliers -> "Suppliers & Purchases"
+        is Route.TransportList -> "Transport"
+        is Route.TransportEdit -> "Transport"
         is Route.SupplierDetail -> "Supplier"
         is Route.SupplierAbout -> "Supplier info"
         is Route.PurchaseForm -> if (route.billId == null) "New purchase bill" else "Edit purchase bill"
@@ -434,6 +446,12 @@ fun Shell(app: App) {
                         }
                     },
                     actions = {
+                        if (route is Route.SupplierDetail) IconButton(onClick = { nav.go(Route.TransportList(route.id)) }) {
+                            Icon(Icons.Filled.LocalShipping, "Transport of this supplier")
+                        }
+                        if (route == Route.Suppliers) IconButton(onClick = { nav.go(Route.TransportList()) }) {
+                            Icon(Icons.Filled.LocalShipping, "Transport")
+                        }
                         if (route is Route.SupplierDetail) IconButton(onClick = { nav.go(Route.SupplierAbout(route.id)) }) {
                             Icon(Icons.Filled.Info, "Supplier info")
                         }
@@ -474,6 +492,8 @@ fun Shell(app: App) {
                     Route.Staff -> StaffScreen(app, nav)
                     is Route.StaffDetail -> StaffDetailScreen(app, nav, route.id)
                     Route.Suppliers -> SuppliersScreen(app, nav)
+                    is Route.TransportList -> TransportScreen(app, nav, route.supplierId)
+                    is Route.TransportEdit -> TransportEditScreen(app, nav, route.id, route.supplierId, route.purchaseId)
                     is Route.SupplierDetail -> SupplierDetailScreen(app, nav, route.id)
                     is Route.SupplierAbout -> SupplierAboutScreen(app, nav, route.id)
                     is Route.PurchaseForm -> PurchaseFormScreen(app, nav, route.supplierId, route.billId)
@@ -501,7 +521,7 @@ fun Shell(app: App) {
                     is Route.ReturnReceipt -> ReturnReceiptScreen(app, nav, route.id)
                     Route.ItemHistory -> ItemHistoryScreen(app, nav)
                     Route.SalesTrend -> SalesTrendScreen(app, nav)
-                    Route.DayClose -> DayCloseScreen(app)
+                    Route.DayClose -> DayCloseScreen(app, nav)
                     is Route.ItemSales -> ItemSalesScreen(app, nav, route.article, route.colour, route.size)
                     Route.Dues -> CustomersScreen(app, nav, initialStatus = "owes")
                     Route.AdminPortal -> AdminPortalScreen(app, nav)

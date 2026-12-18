@@ -65,6 +65,9 @@ private fun importBill(ctx: android.content.Context, uri: android.net.Uri): Stri
     return com.shivtej.owner.util.Images.importUri(ctx, uri)
 }
 
+/** Opens a bill or LR photo / PDF (for other screens). */
+internal fun openBillFile(ctx: android.content.Context, localPath: String, url: String) = openBill(ctx, localPath, url)
+
 /** Opens the bill photo / PDF: the copy on this phone first, otherwise the copy on the server. */
 private fun openBill(ctx: android.content.Context, localPath: String, url: String) {
     try {
@@ -363,6 +366,14 @@ private fun BillLedgerRow(app: App, nav: Nav, supplierId: String, b: PurchaseE, 
                 Text("Tap the small icon to open the photo or PDF", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        // transport of this bill: when the goods came, by which transport (tap to see / add)
+        val tr = remember(b.id) { com.shivtej.owner.util.Transport.forBill(ctx, b.id) }
+        AssistChip(
+            onClick = { nav.go(Route.TransportEdit(tr?.id ?: "", supplierId, b.id)) },
+            label = { Text(if (tr != null) "Transport · received " + (runCatching { SimpleDateFormat("dd MMM", Locale.ENGLISH).format(SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(tr.receivedOn)!!) }.getOrDefault(tr.receivedOn)) else "Add transport", fontSize = 12.sp) },
+            leadingIcon = { Icon(Icons.Filled.LocalShipping, null, modifier = Modifier.size(16.dp)) },
+            modifier = Modifier.padding(top = 4.dp)
+        )
         if (open) {
             if (lines.isEmpty()) Text("No items (amount only).", fontSize = 12.sp)
             lines.forEach { l ->

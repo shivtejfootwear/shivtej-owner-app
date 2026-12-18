@@ -67,6 +67,8 @@ sealed interface Route {
     data class StaffDetail(val id: String) : Route
     data class CustomerDetail(val mobile: String) : Route
     object Suppliers : Route
+    data class TransportList(val supplierId: String = "") : Route          // goods that came by transport
+    data class TransportEdit(val id: String, val supplierId: String, val purchaseId: String) : Route
     data class SupplierDetail(val id: String) : Route
     data class SupplierAbout(val id: String) : Route
     data class PurchaseForm(val supplierId: String, val billId: String? = null) : Route

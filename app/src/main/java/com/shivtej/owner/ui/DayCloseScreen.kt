@@ -46,7 +46,7 @@ private class EditLine(name: String, amount: String) {
  * and the cash that should be in the drawer, checked against the cash counted.
  */
 @Composable
-fun DayCloseScreen(app: App) {
+fun DayCloseScreen(app: App, nav: Nav) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val bills by app.repo.bills.collectAsStateWithLifecycle(emptyList())
@@ -60,25 +60,26 @@ fun DayCloseScreen(app: App) {
 
     // ---- what the bills say for this day
     val dayBills = bills.filter { it.createdAt in dayStart..dayEnd }
-    val cashSale = dayBills.filter { isCash(it.method) }.sumOf { billPaid(it) }
-    val onlineSale = dayBills.filter { !isCash(it.method) }.sumOf { billPaid(it) }
+    val sale = dayBills.sumOf { billPaid(it) }          // money received on today's bills (cash and online together)
     val dayPays = pays.filter { it.paidAt in dayStart..dayEnd && it.status == "OK" }
-    val udhaarCash = dayPays.filter { isCash(it.method) }.sumOf { it.amount }
-    val udhaarOnline = dayPays.filter { !isCash(it.method) }.sumOf { it.amount }
+    val udhaar = dayPays.sumOf { it.amount }
 
     // ---- what the owner types (loaded again when the date changes)
     val saved = remember(day) { DayClose.get(ctx, day) }
-    val prevDay = remember(day) { DayClose.before(ctx, day) }
-    val autoOpening = prevDay?.counted?.takeIf { it >= 0 }
-    var opening by remember(day) { mutableStateOf(txt(saved?.opening ?: autoOpening ?: 0.0)) }
+    var online by remember(day) { mutableStateOf(txt(saved?.online ?: 0.0)) }
     var pigmy by remember(day) { mutableStateOf(txt(saved?.pigmy ?: 0.0)) }
     val staffLines = remember(day) { mutableStateListOf<EditLine>().apply { saved?.staff?.forEach { add(EditLine(it.name, txt(it.amount))) } } }
     val expLines = remember(day) { mutableStateListOf<EditLine>().apply { saved?.expenses?.forEach { add(EditLine(it.name, txt(it.amount))) } } }
     var counted by remember(day) { mutableStateOf(saved?.counted?.takeIf { it >= 0 }?.let { txt(it) } ?: "") }
     var busy by remember { mutableStateOf(false) }
 
-    val givenOut = num(pigmy) + staffLines.sumOf { num(it.amount) } + expLines.sumOf { num(it.amount) }
-    val shouldBe = num(opening) + cashSale + udhaarCash - givenOut
+    // freight of the transports entered for this day comes in by itself
+    val supNames = app.repo.suppliers.collectAsStateWithLifecycle(emptyList()).value.associate { it.id to it.name }
+    val freightList = remember(day) { com.shivtej.owner.util.Transport.freightOn(ctx, day) }
+    val freight = freightList.sumOf { it.freight }
+    val givenOut = num(pigmy) + staffLines.sumOf { num(it.amount) } + expLines.sumOf { num(it.amount) } + freight
+    // Option A: total sale - online typed (PhonePe) - given out = cash that should be in the drawer
+    val shouldBe = sale + udhaar - num(online) - givenOut
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -92,11 +93,8 @@ fun DayCloseScreen(app: App) {
         if (saved != null && saved.savedAt > 0) Text("Saved for this day. You can change it and save again.", fontSize = 12.sp, color = GREEN)
 
         Box2("SALES (from bills)") {
-            Line("Cash", money(app, cashSale), GREEN)
-            Line("Online", money(app, onlineSale), GREEN)
-            if (udhaarCash > 0) Line("Udhaar received (cash)", money(app, udhaarCash), GREEN)
-            if (udhaarOnline > 0) Line("Udhaar received (online)", money(app, udhaarOnline), GREEN)
-            Line("Total sale · ${dayBills.size} bills", money(app, dayBills.sumOf { it.total }), null, bold = true)
+            Line("Total sale · ${dayBills.size} bills", money(app, sale), null, bold = true)
+            if (udhaar > 0) Line("Udhaar received", money(app, udhaar), GREEN)
         }
 
         Box2("CASH GIVEN OUT") {
@@ -130,6 +128,10 @@ fun DayCloseScreen(app: App) {
                     IconButton(onClick = { expLines.removeAt(i) }) { Icon(Icons.Filled.Close, "Remove", tint = RED) }
                 }
             }
+            freightList.forEach { t ->
+                Line("Freight - ${supNames[t.supplierId] ?: "Supplier"}" + (if (t.transport.isNotBlank()) " (${t.transport})" else "") + " · auto",
+                    money(app, t.freight), RED)
+            }
             OutlinedButton(onClick = { expLines.add(EditLine("", "")) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Add expense")
             }
@@ -137,8 +139,8 @@ fun DayCloseScreen(app: App) {
         }
 
         Box2("CASH IN DRAWER") {
-            AmountRow(if (autoOpening != null) "Opening cash (last day close)" else "Opening cash", opening) { opening = clean(it) }
-            Line("+ Cash sale", money(app, cashSale + udhaarCash), GREEN)
+            Line("Total sale" + (if (udhaar > 0) " + udhaar" else ""), money(app, sale + udhaar), GREEN)
+            AmountRow("- Online received (PhonePe)", online) { online = clean(it) }
             Line("- Given out", money(app, givenOut), RED)
             Line("Should be in drawer", money(app, shouldBe), null, bold = true)
             AmountRow("Cash you counted", counted) { counted = clean(it) }
@@ -151,19 +153,20 @@ fun DayCloseScreen(app: App) {
                 }
                 Text(msg, color = c, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
             }
-            Text("The counted cash becomes the next day's opening cash.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Type the online amount from PhonePe, then the cash you counted.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         Button(enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
-            val e = DayCloseEntry(day, num(opening), num(pigmy),
+            val e = DayCloseEntry(day, 0.0, num(pigmy),
                 staffLines.filter { num(it.amount) > 0 }.map { MoneyLine(it.name.ifBlank { "Staff" }, num(it.amount)) },
                 expLines.filter { num(it.amount) > 0 }.map { MoneyLine(it.name.ifBlank { "Expense" }, num(it.amount)) },
-                if (counted.isBlank()) -1.0 else num(counted), System.currentTimeMillis())
+                if (counted.isBlank()) -1.0 else num(counted), num(online), freight, System.currentTimeMillis())
             busy = true
             scope.launch {
                 val online = withContext(Dispatchers.IO) { DayClose.save(app, e) }
                 toast(ctx, if (online) "Day close saved" else "Saved on this phone. It goes to the server when internet is back.")
                 busy = false
+                nav.home()   // after Save, straight back to the home screen
             }
         }) { Text("Save day close") }
         Spacer(Modifier.height(20.dp))
