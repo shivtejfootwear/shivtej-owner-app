@@ -285,7 +285,7 @@ private fun FilterRow(label: String, content: @Composable RowScope.() -> Unit) {
 
 @Composable
 private fun ColourDot(name: String, sizeDp: Int) {
-    Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(colourOf(name)).border(1.dp, Color(0x33000000), CircleShape))
+    Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(colourOf(ColourGroup.of(name).ifBlank { name })).border(1.dp, Color(0x33000000), CircleShape))
 }
 
 /** A product photo that fills the width (square). Private B2 photos get a signed link first. */

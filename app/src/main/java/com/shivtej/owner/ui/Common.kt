@@ -263,3 +263,11 @@ fun payMethods(): List<String> = listOf("Cash", "UPI") + (if (CARD_PAYMENT_ENABL
 
 /** What a payment method is called on screen: UPI is shown as Online. */
 fun payLabel(m: String): String = if (m.equals("UPI", true)) "Online" else m
+
+/** Rate a scanned or picked piece starts at: that size's own MRP when it has one, else the product's (as before). */
+fun lineRate(p: com.shivtej.owner.data.Product, s: com.shivtej.owner.data.SizeStock): Double =
+    if (s.mrp > 0) s.mrp else maxOf(p.mrp, p.price)
+
+/** MRP printed for a piece: that size's own MRP when it has one, else the product MRP. */
+fun lineMrpOf(p: com.shivtej.owner.data.Product, s: com.shivtej.owner.data.SizeStock): Double =
+    if (s.mrp > 0) s.mrp else p.mrp

@@ -330,7 +330,7 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
                             AssistChip(
                                 enabled = s.inStock, onClick = {
                                     if (c != null) {
-                                        addItem(MBItem(p.id, p.article, p.title, c.colour, s.size, "", 1, p.mrp))
+                                        addItem(MBItem(p.id, p.article, p.title, c.colour, s.size, "", 1, if (s.mrp > 0) s.mrp else p.mrp))  // that size's own MRP
                                         toast(ctx, "Added: ${p.article} ${s.size}"); picker = null; query = ""
                                     }
                                 },
