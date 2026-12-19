@@ -433,13 +433,27 @@ fun CustomerDetailScreen(app: App, nav: Nav, mobile: String) {
                     Text("Outstanding (udhaar)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(moneyG(app, sum.outstanding), fontWeight = FontWeight.Bold, fontSize = 24.sp,
                         color = if (sum.outstanding > 0.0) RedOut else GreenOk)
-                    Text("Billed ${moneyG(app, sum.billed)} · Received ${moneyG(app, sum.payments)}", fontSize = 12.sp)
+                    // paid = money taken on the bills + payments received later
+                    Text("Billed ${moneyG(app, sum.billed)} · Paid ${moneyG(app, sum.paidTotal)} · Due ${moneyG(app, sum.outstanding)}", fontSize = 12.sp)
                     val opening = openings[mobile] ?: 0.0
                     if (opening != 0.0) Text("Includes the opening balance from before the app: ${moneyG(app, opening)}", fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (sum.advance > 0.0) Text("Advance with the shop: ${moneyG(app, sum.advance)}", fontSize = 12.sp, color = GreenOk)
-                    Button(enabled = sum.outstanding > 0.0, onClick = { paying = "" }, modifier = Modifier.padding(top = 8.dp)) {
-                        Text("Receive payment")
+                    val waCtx = androidx.compose.ui.platform.LocalContext.current
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = sum.outstanding > 0.0, onClick = { paying = "" }) {
+                            Text("Receive payment")
+                        }
+                        // udhaar message on WhatsApp, any day (the same Marathi message as the dashboard reminder)
+                        if (sum.outstanding > 0.005 && mobile.length >= 10) Button(
+                            onClick = {
+                                val days = if (sum.oldestDueAt > 0) ((System.currentTimeMillis() - sum.oldestDueAt) / 86_400_000L).toInt() else 0
+                                val r = com.shivtej.owner.util.UdhaarReminder.Row(mobile, row?.name?.takeIf { it.isNotBlank() } ?: "Customer",
+                                    sum.billed, sum.outstanding, sum.oldestDueAt.takeIf { it > 0 } ?: System.currentTimeMillis(), days)
+                                if (!com.shivtej.owner.util.UdhaarReminder.openWhatsApp(waCtx, r)) toast(waCtx, "WhatsApp could not open")
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366))
+                        ) { Text("WhatsApp") }
                     }
                 }
             }
