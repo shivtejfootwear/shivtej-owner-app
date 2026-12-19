@@ -138,7 +138,9 @@ fun CatalogScreen(app: App) {
     }
     val sizes = remember(inCatList, cat) {
         val set = SizeSets.setFor(cat)
+        // a category with a size set (Girl, Ladies ...) shows only its own sizes, in its order
         inCatList.flatMap { p -> p.variants.flatMap { v -> v.sizes.map { it.size } } }.distinct()
+            .filter { set == null || SizeSets.rank(set, it) < 1000 }
             .sortedBy { if (set != null) SizeSets.rank(set, it) else sizeOrder(it) }
     }
     // MRP range: from the cheapest to the dearest product, in steps of 10

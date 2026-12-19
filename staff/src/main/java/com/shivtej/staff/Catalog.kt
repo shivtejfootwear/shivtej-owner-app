@@ -214,8 +214,12 @@ private fun CatalogGrid(products: List<SProduct>) {
             .filter { it.isNotBlank() }.distinct()
     }
     val sizes = remember(products, cat) {
+        // a category with a size set (Girl, Ladies ...) shows only its own sizes, in its order
+        val set = SizeSets.setFor(cat)
         products.filter { cat == "All" || cat == "NEW" || inCat(it, cat) }
-            .flatMap { p -> p.colours.flatMap { c -> c.sizes.map { it.size } } }.distinct().sortedBy(sizeOrder)
+            .flatMap { p -> p.colours.flatMap { c -> c.sizes.map { it.size } } }.distinct()
+            .filter { set == null || SizeSets.rank(set, it) < 1000 }
+            .sortedBy { if (set != null) SizeSets.rank(set, it) else sizeOrder(it) }
     }
     val lo = remember(products) { products.minOfOrNull { it.mrp }?.let { floor(it / 10) * 10 } ?: 0.0 }
     val hi = remember(products) { products.maxOfOrNull { it.mrp }?.let { ceil(it / 10) * 10 } ?: 0.0 }

@@ -5,7 +5,7 @@ package com.shivtej.staff
  *  - Kids / Boys: 8 to 13, then 1 to 5
  *  - Girls: 8 to 13, then 1 to 4
  *  - Men and Senior Men: 6 to 14
- *  - Ladies and Senior Women: 4 to 12, then the fancy sizes 37 to 44
+ *  - Ladies and Senior Women: 4 to 12, then the fancy sizes 36 to 44
  * Sizes that are not in the set come after, in number order.
  */
 object SizeSets {
@@ -16,8 +16,8 @@ object SizeSets {
         "Girls" to listOf(seq(8, 13), seq(1, 4)),
         "Men" to listOf(seq(6, 14)),
         "Senior Men" to listOf(seq(6, 14)),
-        "Ladies" to listOf(seq(4, 12), seq(37, 44)),
-        "Senior Women" to listOf(seq(4, 12), seq(37, 44))
+        "Ladies" to listOf(seq(4, 12), seq(36, 44)),
+        "Senior Women" to listOf(seq(4, 12), seq(36, 44))
     )
 
     /** The set for a category text, in any case or spelling. Null when it is not one of the shop sets. */
