@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.shivtej.staff
 
@@ -35,6 +35,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -424,17 +426,15 @@ private fun CatalogCard(p: SProduct, onOpen: () -> Unit) {
                 cols.take(6).forEach { ColourDot(it, 12) }
                 if (cols.size > 6) Text("+${cols.size - 6}", fontSize = 10.sp)
             }
-            Text("MRP ${money(p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
             val sizeSet = SizeSets.setFor(p.setCategory.ifBlank { p.category })
             val sz = (c?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
+            // tap a size: this MRP becomes that size's MRP; tap again: back to the product MRP (as in the owner app)
+            var picked by remember(p.id, c?.colour) { mutableStateOf<String?>(null) }
+            val ps = sz.firstOrNull { it.size == picked }
+            Text("MRP ${money(if (ps != null && ps.mrp > 0) ps.mrp else p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            if (ps != null) Text("Size ${ps.size}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PICK_BLUE)
             if (sz.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                sz.forEach { s ->
-                    // the MRP of this size (its own, or the product MRP) sits right above its box
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(money(if (s.mrp > 0) s.mrp else p.mrp), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        SizePill(s.size, s.inStock, small = true)
-                    }
-                }
+                sz.forEach { s -> SizeBox(s.size, s.inStock, s.size == picked, small = true) { picked = if (picked == s.size) null else s.size } }
             }
         }
     }
@@ -451,54 +451,116 @@ private fun SizePill(size: String, inStock: Boolean, small: Boolean) {
     )
 }
 
-/** One product: photos of the chosen colour, colours, sizes (crossed out = not in stock) and the MRP. */
+private val PICK_BLUE = Color(0xFF1F6FEB)
+
+/** One size: black box = in stock, red dashed and crossed = not in stock, blue = the size tapped. No piece count for managers. */
+@Composable
+private fun SizeBox(size: String, inStock: Boolean, selected: Boolean, small: Boolean, onClick: () -> Unit) {
+    val c = when { selected -> PICK_BLUE; inStock -> Color(0xFF111111); else -> Color(0xFFC62828) }
+    Box(
+        Modifier.widthIn(min = if (small) 30.dp else 48.dp).height(if (small) 26.dp else 40.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (selected) c else Color.White).border(if (small) 1.5.dp else 2.dp, c, RoundedCornerShape(8.dp))
+            .clickable { onClick() }.padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(size, fontSize = if (small) 12.sp else 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+            color = if (selected) Color.White else c, textDecoration = if (inStock || selected) null else TextDecoration.LineThrough)
+    }
+}
+
+/** One product, full screen (same as the owner app): big photos (swipe; tap to zoom), colours, sizes and the MRP. */
 @Composable
 private fun CatalogDetail(p: SProduct, onClose: () -> Unit) {
     val first = p.colours.indexOfFirst { col -> col.sizes.any { it.inStock } }.coerceAtLeast(0)
     var ci by remember(p.id) { mutableStateOf(first) }
     val c = p.colours.getOrNull(ci)
     val photos: List<String?> = ((c?.images ?: emptyList()) + p.images).distinct().ifEmpty { listOf(null) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-        title = {
-            Column {
-                if (p.brand.isNotBlank()) BrandMark(p.brand, 24.dp)
-                Text(p.title, fontWeight = FontWeight.Bold)
-            }
-        },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(photos) { src -> Photo(p.id, src, Modifier.size(230.dp).clip(RoundedCornerShape(12.dp))) }
-                }
-                Text("MRP ${money(p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                val info = listOf(p.type, p.cats.joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · ")
-                if (info.isNotBlank()) Text(info, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (p.colours.isNotEmpty()) {
-                    Text("Colour", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        p.colours.forEachIndexed { i, col ->
-                            FilterChip(selected = i == ci, onClick = { ci = i }, label = { Text(col.colour.ifBlank { "-" }) },
-                                leadingIcon = { ColourDot(col.colour, 14) })
-                        }
+    val sizeSet = SizeSets.setFor(p.setCategory.ifBlank { p.category })
+    val sz = (c?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
+    var picked by remember(p.id, ci) { mutableStateOf<String?>(null) }
+    val ps = sz.firstOrNull { it.size == picked }
+    var zoom by remember { mutableStateOf<String?>(null) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        if (p.brand.isNotBlank()) BrandMark(p.brand, 24.dp)
+                        Text(p.title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     }
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
                 }
-                val sizeSet = SizeSets.setFor(p.setCategory.ifBlank { p.category })
-                val sz = (c?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
-                if (sz.isNotEmpty()) {
-                    Text("Sizes", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        sz.forEach { s ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(money(if (s.mrp > 0) s.mrp else p.mrp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                SizePill(s.size, s.inStock, small = false)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    key(ci) {
+                        val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { photos.size })
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))) {
+                            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
+                                val src = photos[i]
+                                Photo(p.id, src, Modifier.fillMaxSize().clickable(enabled = src != null) { zoom = src })
+                            }
+                            if (photos.size > 1) Text("${pager.currentPage + 1} / ${photos.size}", color = Color.White, fontSize = 11.sp,
+                                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x88000000)).padding(horizontal = 8.dp, vertical = 3.dp))
+                            if (photos.firstOrNull() != null) Text("Tap to zoom", color = Color.White, fontSize = 11.sp,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x88000000)).padding(horizontal = 8.dp, vertical = 3.dp))
+                            if (photos.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                repeat(photos.size) { i ->
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (i == pager.currentPage) Color(0xFFC62828) else Color(0xFFBBBBBB)))
+                                }
                             }
                         }
                     }
+                    Text("MRP ${money(if (ps != null && ps.mrp > 0) ps.mrp else p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                    if (ps != null) Text("Size ${ps.size} selected", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PICK_BLUE)
+                    val info = listOf(p.type, p.cats.joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · ")
+                    if (info.isNotBlank()) Text(info, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (p.colours.isNotEmpty()) {
+                        Text("Colour", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            p.colours.forEachIndexed { i, col ->
+                                FilterChip(selected = i == ci, onClick = { ci = i }, label = { Text(col.colour.ifBlank { "-" }) },
+                                    leadingIcon = { ColourDot(col.colour, 14) })
+                            }
+                        }
+                    }
+                    if (sz.isNotEmpty()) {
+                        Text("Sizes", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            sz.forEach { s -> SizeBox(s.size, s.inStock, s.size == picked, small = false) { picked = if (picked == s.size) null else s.size } }
+                        }
+                        Text("Black = in stock · Red = not in stock", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (p.description.isNotBlank()) Text(p.description, fontSize = 13.sp)
+                    Spacer(Modifier.height(16.dp))
                 }
-                if (p.description.isNotBlank()) Text(p.description, fontSize = 13.sp)
             }
         }
-    )
+    }
+    zoom?.let { src -> ZoomPhoto(p.id, src) { zoom = null } }
+}
+
+/** A photo full screen: pinch with two fingers to zoom, drag to move, Close to go back. */
+@Composable
+private fun ZoomPhoto(productId: String, src: String, onClose: () -> Unit) {
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Photo(productId, src, Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    androidx.compose.foundation.gestures.detectTransformGestures { _, pan, z, _ ->
+                        scale = (scale * z).coerceIn(1f, 5f)
+                        offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
+                    }
+                }
+                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y))
+            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Color(0x88000000))) {
+                Icon(Icons.Filled.Close, "Close", tint = Color.White)
+            }
+        }
+    }
 }

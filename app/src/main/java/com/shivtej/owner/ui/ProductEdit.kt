@@ -318,7 +318,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
         }
 
         SectionTitle("Photos")
-        ImageRow(draft.images, { pickGallery(draft.images) }, { takePhoto(draft.images) })
+        ImageRow(draft.images, { pickGallery(draft.images) }, { takePhoto(draft.images) }, colours = draft.variants)
 
         SectionTitle("Videos (optional, up to 25 MB each)")
         VideoList(draft.videos, onAdd = { pickVideos(-1) }, onReplace = { i -> pickVideos(i) })
@@ -778,13 +778,17 @@ private suspend fun previewVideo(ctx: android.content.Context, src: String) {
 }
 
 @Composable
-private fun ImageRow(list: SnapshotStateList<String>, onGallery: () -> Unit, onCamera: () -> Unit) {
+private fun ImageRow(list: SnapshotStateList<String>, onGallery: () -> Unit, onCamera: () -> Unit,
+                     colours: List<VariantDraft> = emptyList()) {
+    var viewing by remember { mutableStateOf<String?>(null) }
+    viewing?.let { src -> PhotoViewer(src, list, colours) { viewing = null } }
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val ctx = LocalContext.current
         list.toList().forEach { src ->
             Box {
-                Thumb(src, 72.dp)
+                // tap the photo: it opens big, with Download (and Move to colour for the article photos)
+                Box(Modifier.clickable { viewing = src }) { Thumb(src, 72.dp) }
                 IconButton(onClick = { list.remove(src) }, modifier = Modifier.size(28.dp).align(Alignment.TopEnd)) {
                     Icon(Icons.Filled.Cancel, "Remove photo", tint = RedOut)
                 }
@@ -871,4 +875,87 @@ internal object ItemDefaults {
             e.apply()
         } catch (_: Exception) { }
     }
+}
+
+
+/**
+ * A photo of Add Item, full size. Download saves it in the phone's Gallery (Pictures/Shivtej).
+ * For an article photo (top Photos), Move to colour puts it inside that colour's photos in one tap.
+ */
+@Composable
+private fun PhotoViewer(src: String, list: SnapshotStateList<String>, colours: List<VariantDraft>, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val targets = colours.filter { it.colour.isNotBlank() }
+    var pickColour by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black)) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Photo ${list.indexOf(src) + 1} of ${list.size}", color = Color.White, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close", tint = Color.White) }
+            }
+            CatalogPhoto(src, Modifier.weight(1f).fillMaxWidth())
+            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { savePhotoToGallery(ctx, src) }
+                        toast(ctx, if (ok) "Saved in Gallery (Pictures/Shivtej)" else "Photo not on the phone yet. Try again in a moment.")
+                    }
+                }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black), modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.Download, null); Spacer(Modifier.width(4.dp)); Text("Download")
+                }
+                if (targets.isNotEmpty()) Button(onClick = {
+                    if (targets.size == 1) {
+                        val v = targets[0]
+                        if (src !in v.images) v.images.add(src)
+                        list.remove(src); toast(ctx, "Moved to colour ${v.colour}. Press Save item."); onClose()
+                    } else pickColour = true
+                }, colors = ButtonDefaults.buttonColors(containerColor = RedOut), modifier = Modifier.weight(1f)) {
+                    Text(if (targets.size == 1) "Move to colour: ${targets[0].colour}" else "Move to colour", maxLines = 1)
+                }
+            }
+        }
+    }
+    if (pickColour) AlertDialog(
+        onDismissRequest = { pickColour = false },
+        title = { Text("Move photo to which colour?") },
+        text = {
+            Column {
+                targets.forEach { v ->
+                    TextButton(onClick = {
+                        if (src !in v.images) v.images.add(src)
+                        list.remove(src); pickColour = false
+                        toast(ctx, "Moved to colour ${v.colour}. Press Save item."); onClose()
+                    }, modifier = Modifier.fillMaxWidth()) { Text(v.colour) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { pickColour = false }) { Text("Cancel") } }
+    )
+}
+
+/** Copies a product photo (on the phone or from the server) into the phone's Gallery, Pictures/Shivtej. */
+private suspend fun savePhotoToGallery(ctx: android.content.Context, src: String): Boolean {
+  return runCatching {
+    val file = if (src.startsWith("products/")) PhotoCache.localOrFetch(ctx, src) else java.io.File(src).takeIf { it.isFile }
+    val f = file as? java.io.File ?: return false
+    val name = "Shivtej_" + System.currentTimeMillis() + ".jpg"
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Shivtej")
+        }
+        val uri = ctx.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        ctx.contentResolver.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } } ?: return false
+    } else {
+        @Suppress("DEPRECATION")
+        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Shivtej").apply { mkdirs() }
+        f.copyTo(java.io.File(dir, name), overwrite = true)
+        android.media.MediaScannerConnection.scanFile(ctx, arrayOf(java.io.File(dir, name).absolutePath), null, null)
+    }
+    true
+  }.getOrDefault(false)
 }
