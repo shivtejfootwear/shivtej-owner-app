@@ -23,7 +23,9 @@ class AssistantData(
     val now: Long,
     val webOrders: List<Ledger.WebOrder> = emptyList(),        // the same orders as `orders`, for the udhaar ledger
     val ledgerReturns: List<Ledger.LedgerReturn> = emptyList(), // returns and exchanges, for the udhaar ledger
-    val openings: Map<String, Double> = emptyMap()             // opening balances (dues before the app), keyed by mobile
+    val openings: Map<String, Double> = emptyMap(),            // opening balances (dues before the app), keyed by mobile
+    val words: () -> String = { "" },                          // words taught to the assistant ("pairvan = PARAGON"), see StockQuery
+    val saveWords: (String) -> Unit = {}                       // saves them (phone + server)
 )
 
 /**
@@ -95,10 +97,13 @@ object Assistant {
             "• Today's sales, last 7 days compared with the 7 days before\n" +
             "• What sold today, best sellers (30 days)\n" +
             "• Low stock, out of stock, what to reorder\n" +
-            "• Stock of an article: type its number, for example 6100 or 6100 size 8\n" +
-            "• Company (brand) stock: 'paragon ka stock', size of a brand: 'paragon 7 number kitna hai'\n" +
-            "• Size anywhere: '7 number kya kya hai', missing sizes: '7 number nahi hai'\n" +
-            "• Follow-ups: after an article or brand, ask 'size available hai' or '8 number' and it uses that one\n" +
+            "• Stock in your own words (Hindi, Hinglish, Marathi, voice typing): 'men me chappal ka 7 number kitna hai',\n" +
+            "  'men chappal paragon 7 number', 'ladies me ekken ka maal', 'black 8 number', 'paragon 6 se 9 number'\n" +
+            "• An article: '4008', '4008 me 8 number', 'cw306 black'\n" +
+            "• What is missing, low or too much: 'men chappal me kya khatam hai', 'paragon kam hai', 'kaunse size jyada hai'\n" +
+            "• Totals: 'men chappal size wise', 'paragon kaunse size hai', 'sabse jyada maal kis company ka', '500 ke niche chappal'\n" +
+            "• Follow-ups: 'aur 8 number?', 'aur ekken me?', 'aur black?' keep the last question and change only that\n" +
+            "• Teach me a word: 'pairvan = PARAGON' (I remember it on every phone; 'forget pairvan' removes it)\n" +
             "• Customer dues (udhaar): type 'udhaar' for all, or a name or mobile number\n" +
             "• Supplier dues, pending website orders\n" +
             "• Open tasks and reminders"

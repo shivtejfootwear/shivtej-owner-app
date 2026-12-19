@@ -90,12 +90,19 @@ fun AssistantScreen(app: App) {
             money = { v -> money(app, v) },
             now = System.currentTimeMillis(),
             webOrders = ledgerOrders(orders),
-            ledgerReturns = ledgerReturns(returnRows)
+            ledgerReturns = ledgerReturns(returnRows),
+            words = { app.prefs.assistantWords },
+            saveWords = { s ->
+                // a taught word is kept on this phone and sent to the server with the shop settings
+                app.prefs.assistantWords = s
+                app.prefs.shopEditedAt = System.currentTimeMillis()
+                scope.launch { app.repo.queueShopSettings(ShopSync.payload(app.prefs)) }
+            }
         )
     }
 
     val msgs = remember {
-        mutableStateListOf(Msg(false, "Hi! Ask me about today's sales, low or out of stock, what to reorder, customer dues (udhaar), supplier dues, pending orders, tasks, or the stock of an article such as 6100 size 8. I answer from this phone's data, also without internet."))
+        mutableStateListOf(Msg(false, "Hi! Ask in your own words, in Hindi, Hinglish or Marathi: 'men me chappal ka 7 number kitna hai', 'ladies me paragon ka maal', 'men chappal me kya khatam hai', today's sales, udhaar, reorder, tasks. Teach me a new word like this: pairvan = PARAGON. I answer from this phone's data, also without internet."))
     }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()

@@ -256,6 +256,11 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("wall_overlay", 60)
         set(v) = sp.edit().putInt("wall_overlay", v).apply()
 
+    // words taught to the assistant ("pairvan = PARAGON"): one per line, word TAB target. Also sent to the server with the shop settings.
+    var assistantWords: String
+        get() = sp.getString("assistant_words", "") ?: ""
+        set(v) = sp.edit().putString("assistant_words", v).apply()
+
     // ---- AI assistant (update 4): optional online mode. The API key is NOT stored here (see util/SecretStore.kt).
     var aiOnline: Boolean               // true = use the API when the phone is online (falls back to offline answers)
         get() = sp.getBoolean("ai_online", false)

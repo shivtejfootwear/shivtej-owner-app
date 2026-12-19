@@ -13,6 +13,7 @@ object ShopSync {
         .put("instagram", p.shopInstagram).put("whatsapp", p.shopWhatsapp).put("gstin", p.shopGstin)
         .put("tax_percent", p.taxPercent).put("thanks", p.billThanks).put("footer", p.billFooter)
         .put("notes", p.billNotes)
+        .put("assistant_words", p.assistantWords)   // words taught to the assistant, so every phone knows them
 
     /** Writes the server copy into this phone's settings. A key the server does not have keeps the phone's value. */
     fun apply(p: Prefs, d: JSONObject, updatedMs: Long) {
@@ -30,6 +31,7 @@ object ShopSync {
         p.billThanks = text("thanks", p.billThanks)
         p.billFooter = text("footer", p.billFooter)
         p.billNotes = text("notes", p.billNotes)
+        p.assistantWords = text("assistant_words", p.assistantWords)
         p.shopEditedAt = updatedMs
     }
 }
