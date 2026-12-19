@@ -14,7 +14,8 @@ class StockQuerySeriesTest {
         Product(id, art, "", brand, cat, "", price, price, true, false, emptyList(), listOf(Variant("BLACK", emptyList(), sz)), productType = "CHAPPAL")
     private val products = listOf(
         p("1", "INDUS", "IG-1003", "MEN", 499.0), p("2", "INDUS", "IG-1005", "MEN", 549.0), p("3", "INDUS", "CLS-04", "MEN", 410.0),
-        p("4", "INDUS", "ELITE-02", "MEN", 689.0), p("5", "PARAGON", "PU-7712", "MEN", 299.0), p("6", "PARAGON", "PU-7720", "LADIES", 279.0)
+        p("4", "INDUS", "ELITE-02", "MEN", 689.0), p("5", "PARAGON", "PU-7712", "MEN", 299.0), p("6", "PARAGON", "PU-7720", "LADIES", 279.0),
+        p("7", "INDUS", "SWITCH-01", "MEN", 449.0), p("8", "SPARX", "SM-801", "MEN", 1299.0)
     )
     private val d = AssistantData(products, emptyList(), emptyList(), emptyList(), emptyMap(), emptyList(), emptyList(), 2, { "₹" + it.toInt() }, System.currentTimeMillis())
     private fun ask(q: String) = StockQuery.answer(q, d, StockQuery.Ctx()) ?: ""
@@ -50,5 +51,19 @@ class StockQuerySeriesTest {
     }
     @Test fun duesAreNotStock() {
         assertTrue(ask("udhaar kitna hai").isEmpty())
+    }
+
+    @Test fun longSeriesTypoAndHindi() {
+        assertTrue(ask("swich series").contains("SWITCH-01"))
+        assertTrue(ask("स्विच सीरीज").contains("SWITCH-01"))
+        assertTrue(ask("एसएम सीरीज").contains("SM-801"))
+        assertTrue(ask("I G series").contains("IG-1003"))
+    }
+    @Test fun bachaIsLeftNotKids() {
+        val a = ask("indus ki ig series ka stock bacha hai bhai")
+        assertTrue(a, a.contains("IG-1003") && !a.contains("KIDS"))
+    }
+    @Test fun yesNoIsStock() {
+        assertTrue(ask("ig series me 7 number hai ya nahi").contains("IG-1003"))
     }
 }

@@ -394,7 +394,7 @@ internal object StockQuery {
     private val NO = setOf("no", "n", "nahi", "nhi", "nahin", "na", "galat", "wrong", "नहीं", "नही", "नाही", "ना", "गलत")
 
     /** Words never reported as "not understood". */
-    private val SOFT = setOf("bata", "value", "valuation", "kaun")
+    private val SOFT = setOf("bata", "value", "valuation", "kaun", "kaha", "kahan", "kahaa", "kidhar", "kuthe", "kothe", "mujhe", "muje", "mujhko", "hame", "humko", "mala", "amhala", "chahiye", "chaiye", "chahie", "pahije", "hava", "havi", "have", "bhai", "bhau", "dada", "sir", "boss")
 
     /** Words that say a category name or type must NOT have: "LACE" is not "WITHOUT LACE". */
     private val NEG: Set<String> = listOf("without", "bina", "binaa", "non", "no").map { norm(it) }.toSet()
@@ -498,7 +498,7 @@ internal object StockQuery {
 
     /** "IG series", "PU range", "सीरीज": the word next to it is the start of article numbers (IG-1003, IG-1005 ...). */
     private val SERIESW = Words(
-        listOf("series", "seris", "serise", "siries", "sirij", "seriz", "serij", "sereez", "seriez", "siris", "range", "rang", "renj", "collection", "lot"),
+        listOf("series", "serie", "seri", "seris", "serise", "siries", "sirij", "seriz", "serij", "sereez", "seriez", "siris", "range", "rang", "renj", "collection", "lot"),
         listOf("सीरीज", "सिरीज", "सीरिज", "सिरिज", "सीरीज़", "सिरीज़", "सीरीस", "सिरीस", "सिरीझ", "रेंज", "रेन्ज", "कलेक्शन")
     )
 
@@ -532,6 +532,18 @@ internal object StockQuery {
         val list = if (exact.isNotEmpty()) exact
             else if (series && w.length >= 2) products.filter { articleLead(it.article).startsWith(w) } else emptyList()
         return list.map { it.id }.toSet()
+    }
+
+    private fun seriesKey(w: String): String = skel(w.lowercase().replace("tch", "ch").replace('w', 'v').replace("ph", "f"))
+
+    /** The series (article start of 4+ letters) closest to a mistyped or Hindi-letter word, or null. [strict]: only a 1-letter mistake on 5+ letters. */
+    private fun fuzzyLead(products: List<Product>, w: String, strict: Boolean): String? {
+        if (w.length < 4 || !w.all { it in 'a'..'z' }) return null
+        val leads = products.map { articleLead(it.article) }.filter { it.length >= 4 }.distinct()
+        return leads.firstOrNull { lead ->
+            if (strict) w.length >= 5 && distance(w, lead) <= 1
+            else strength(w, lead) >= 2 || seriesKey(w).let { k -> k.length >= 3 && k == seriesKey(lead) }
+        }
     }
 
     private fun isWord(t: Tok): Boolean =
@@ -765,6 +777,8 @@ internal object StockQuery {
 
     fun answer(question: String, d: AssistantData, ctx: Ctx): String? {
         val text = plainDigits(question).lowercase().trim()
+            .replace(Regex("""(?<![a-z])((?:[a-z][. ] ?){1,3}[a-z])(?![a-z])\.?(?= ?-?(series|serie|seris|siries|सीरीज|सिरीज))""")) { m -> m.groupValues[1].filter { it.isLetter() } + " " }
+            .replace(Regex(" +"), " ")
         if (text.isEmpty()) return null
         val products = d.products
         val taught = parseWords(d.words())
@@ -926,6 +940,7 @@ internal object StockQuery {
         // 8) section: men, ladies, boys, girls, kids, senior
         for (t in toks) {
             if (t.used) continue
+            if (t.raw in LEFT_RAW) continue   // "bacha hai" = left in stock, not "baccha" (kids)
             if (SENIOR.has(t)) { senior = true; t.used = true; continue }
             val g = CAT_GROUPS.firstOrNull { it.second.has(t) }?.first ?: continue
             if (catKey == null) catKey = g
@@ -964,6 +979,14 @@ internal object StockQuery {
                 val letters = if (t.dev) devLetters(t.raw) else t.raw.filter { it != '-' && it != '.' }
                 val hit = if (letters == null) emptySet() else seriesHits(products, letters, nearSeries)
                 if (hit.isNotEmpty() && codeIds.any { it in hit }) { t.used = true; continue }   // "ig 1003": just that article
+                if (hit.isEmpty() && !isWord(t)) {
+                    // a series name typed with a mistake or in Hindi letters: "swich series", "स्विच", "स्टिमुलस" -> SWITCH, STIMULUS
+                    val w = t.n
+                    val lead = fuzzyLead(products, w, strict = !(nearSeries || t.dev))
+                    if (lead != null) {
+                        nameSets.add(seriesHits(products, lead, true)); idLabels.add(lead.uppercase() + " series"); t.used = true; continue
+                    }
+                }
                 if (hit.isNotEmpty() && (letters!!.length <= 3 || nearSeries || t.dev)) {
                     nameSets.add(hit); idLabels.add(letters.uppercase() + " series"); t.used = true; continue
                 }
@@ -986,6 +1009,8 @@ internal object StockQuery {
         }
 
         // 12) what is asked
+        // "7 number hai ya nahi" / "aahe ki nahi" / "available or not": a yes/no about stock, not "what is out of stock"
+        for (i in 1 until toks.size) if (toks[i - 1].raw in setOf("ya", "ki", "or", "kay", "ka", "किंवा", "या", "की") && OUT.has(toks[i])) toks[i].used = true
         fun free(w: Words) = toks.any { !it.used && w.has(it) }
         val out = free(OUT)
         val low = free(LOW)
@@ -998,7 +1023,7 @@ internal object StockQuery {
 
         val fresh = Ask(
             catKey = ck, senior = senior, cats = cats, types = types, subs = subs, brands = brands, ids = ids,
-            idLabel = idLabels.joinToString(" "), colours = colours, sizes = sizes, priceMin = priceMin, priceMax = priceMax
+            idLabel = idLabels.joinToString(" + "), colours = colours, sizes = sizes, priceMin = priceMin, priceMax = priceMax
         )
         val special = salesPre || reorderAsk || valueAsk || deadAsk || people.any
         val anyIntent = out || low || over || rank || total || toks.any { GROUPW.has(it) || WHICH.has(it) }
@@ -1077,6 +1102,11 @@ internal object StockQuery {
         val keptNote = if (keptAll.isEmpty()) "" else "(Same as last question: ${keptAll.joinToString(" · ")})\n"
         return keptNote + body + notes
     }
+
+    private val COUNT_RAW = setOf("kitne", "kitni", "kitna", "ktne", "kitane", "किती", "कितने", "कितनी")
+
+    /** One-c spellings mean "left in stock" (bacha hai), the double-c ones mean a child (baccha). */
+    private val LEFT_RAW = setOf("bacha", "bache", "bachi", "bachaa", "bachey", "bachta", "bachte", "bachat", "bacho")
 
     /** "naya" alone is enough; "aaya" only counts together with naya / new ("kaunsa maal aaya" is not a question about new items alone). */
     private val NEW_STRICT = setOf("naya", "naye", "nayi", "nya", "new", "latest", "navin", "nava", "navi", "nave", "fresh",
@@ -1169,6 +1199,12 @@ internal object StockQuery {
     private fun groupField(toks: List<Tok>, a: Ask): Char? {
         // "indus ki sabhi series" / "series wise": stock by the letters the article numbers start with (IG, CLS, ELITE)
         if (toks.any { SERIESW.has(it) } && !a.idLabel.contains("series")) return 'R'
+        val countAsk = toks.any { it.raw in COUNT_RAW }   // "kitne colour hai" = which colours, "kitne size" = which sizes
+        if (countAsk) {
+            if (toks.any { F_COLOUR.has(it) } && a.colours.isEmpty()) return 'C'
+            if (toks.any { F_SIZE.has(it) } && a.sizes.isEmpty() && toks.none { it.raw in setOf("bacha", "bache", "bachi") }) return 'S'
+            if (toks.any { F_BRAND.has(it) } && a.brands.isEmpty() && a.ids.isEmpty()) return 'B'
+        }
         if (toks.none { GROUPW.has(it) || WHICH.has(it) }) return null
         return when {
             toks.any { F_BRAND.has(it) } && a.brands.isEmpty() && a.ids.isEmpty() -> 'B'
