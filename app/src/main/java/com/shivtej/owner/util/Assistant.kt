@@ -28,6 +28,19 @@ class AssistantData(
     val saveWords: (String) -> Unit = {}                       // saves them (phone + server)
 )
 
+/** The items of a website order as bill items (product, colour, size, qty, price), for the assistant's sales answers. */
+internal fun orderBillItems(json: String): List<BillItem> = try {
+    val a = org.json.JSONArray(json)
+    (0 until a.length()).mapNotNull { i ->
+        val o = a.optJSONObject(i) ?: return@mapNotNull null
+        fun str(k: String) = if (o.isNull(k)) "" else o.optString(k, "")
+        BillItem(
+            str("productId").ifBlank { str("id") }, str("article"), str("name"), str("colour"), str("size"), "",
+            if (o.has("qty")) o.optInt("qty", 1) else o.optInt("q", 1), o.optDouble("price", 0.0)
+        )
+    }
+} catch (e: Exception) { emptyList() }
+
 /**
  * The offline assistant. It understands English, Hinglish (Roman Hindi) and some Hindi words,
  * and answers ONLY from [AssistantData]. It never needs internet. Pure Kotlin, so it can be unit-tested on a JVM.
@@ -104,6 +117,10 @@ object Assistant {
             "• Totals: 'men chappal size wise', 'paragon kaunse size hai', 'sabse jyada maal kis company ka', '500 ke niche chappal'\n" +
             "• Follow-ups: 'aur 8 number?', 'aur ekken me?', 'aur black?' keep the last question and change only that\n" +
             "• Teach me a word: 'pairvan = PARAGON' (I remember it on every phone; 'forget pairvan' removes it)\n" +
+            "• Sales in your words: 'paragon ka is mahine kitna bika', 'men chappal 7 number kitna bika pichle 30 din',\n" +
+            "  'kal ka sale', 'cash kitna aaya aaj', 'kaunsa size sabse jyada bikta hai', 'staff wise sale', 'roz ka sale is mahine',\n" +
+            "  'ramesh ne kya liya', 'bill 0005', 'is mahine aur pichle mahine compare'\n" +
+            "• Stock value: 'kitne ka maal hai', not selling: 'kaunsa maal nahi bik raha' / '90 din se nahi bika', what to order: 'paragon ka kya mangwana hai'\n" +
             "• Customer dues (udhaar): type 'udhaar' for all, or a name or mobile number\n" +
             "• Supplier dues, pending website orders\n" +
             "• Open tasks and reminders"
