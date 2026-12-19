@@ -35,6 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
@@ -552,7 +553,7 @@ private fun ZoomPhoto(productId: String, src: String, onClose: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             Photo(productId, src, Modifier.fillMaxSize()
                 .pointerInput(Unit) {
-                    androidx.compose.foundation.gestures.detectTransformGestures { _, pan, z, _ ->
+                    detectTransformGestures { _, pan, z, _ ->
                         scale = (scale * z).coerceIn(1f, 5f)
                         offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
                     }
