@@ -286,7 +286,7 @@ internal object StockQuery {
     private val DETAILW = Words(listOf("detail", "details", "list", "dikhao", "dikha", "dikhaiye", "show", "breakup"), listOf("डिटेल", "लिस्ट", "दिखाओ", "दाखवा", "विस्तार"))
     private val GROUPW = Words(listOf("wise", "vise", "har", "hisab", "hisaab", "alag", "breakdown", "according", "each", "every"), listOf("वाइज", "हर", "हिसाब", "अलग", "प्रत्येक"))
     private val WHICH = Words(
-        listOf("kaunsa", "konsa", "kaunse", "konse", "kaunsi", "konsi", "kis", "kise", "kisme", "kiske", "which", "konta", "konte", "konti", "kisne", "kisko"),
+        listOf("kaunsa", "konsa", "kaunse", "konse", "kaun", "kounse", "kounsa", "kaunsi", "konsi", "kis", "kise", "kisme", "kiske", "which", "konta", "konte", "konti", "kisne", "kisko"),
         listOf("कौनसा", "कौन", "कौनसी", "कौनसे", "किस", "किसमें", "कोणता", "कोणते", "कोणती", "किसने", "किसको", "कोणी")
     )
     private val F_BRAND = Words(listOf("brand", "brands", "company", "companies", "kampani", "kampni", "compani"), listOf("कंपनी", "ब्रांड", "कंपन्या"))
@@ -394,7 +394,7 @@ internal object StockQuery {
     private val NO = setOf("no", "n", "nahi", "nhi", "nahin", "na", "galat", "wrong", "नहीं", "नही", "नाही", "ना", "गलत")
 
     /** Words never reported as "not understood". */
-    private val SOFT = setOf("bata")
+    private val SOFT = setOf("bata", "value", "valuation", "kaun")
 
     /** Words that say a category name or type must NOT have: "LACE" is not "WITHOUT LACE". */
     private val NEG: Set<String> = listOf("without", "bina", "binaa", "non", "no").map { norm(it) }.toSet()
@@ -487,8 +487,55 @@ internal object StockQuery {
     private val FORGET = Regex("""^(?:forget|bhool jao|bhul jao|bhulo)\s+(\S+)$|^(\S+)\s+(?:bhool jao|bhul jao|bhulo|forget)$""")
     private val RANK = Regex("""sab ?se (jyada|zyada|jada|adhik)|\bmost\b|maximum|सबसे""")
 
+    /** "sabse mehenga" / "sabse sasta": articles by price, costliest or cheapest first. */
+    private val COSTLYW = Words(listOf("mehenga", "mahenga", "mehnga", "mahnga", "mehngi", "mehenge", "mahag", "mahaag", "mahagda", "costly", "expensive", "highest", "premium"),
+        listOf("महंगा", "महँगा", "महंगी", "महंगे", "महाग", "महागडा", "महागडे"))
+    private val CHEAPW = Words(listOf("sasta", "saste", "sasti", "susta", "cheap", "cheapest", "lowest", "swast", "swasta"),
+        listOf("सस्ता", "सस्ते", "सस्ती", "स्वस्त", "स्वस्तात"))
+    /** "naya maal kaunsa aaya": items added in the last 30 days, newest first. */
+    private val NEWW = Words(listOf("naya", "naye", "nayi", "nya", "new", "latest", "navin", "nava", "navi", "nave", "fresh", "aaya", "aya", "aaye", "aayi"),
+        listOf("नया", "नए", "नये", "नई", "नवीन", "नवा", "नवे", "आया", "आए", "आये", "आली", "आला"))
+
+    /** "IG series", "PU range", "सीरीज": the word next to it is the start of article numbers (IG-1003, IG-1005 ...). */
+    private val SERIESW = Words(
+        listOf("series", "seris", "serise", "siries", "sirij", "seriz", "serij", "sereez", "seriez", "siris", "range", "rang", "renj", "collection", "lot"),
+        listOf("सीरीज", "सिरीज", "सीरिज", "सिरिज", "सीरीज़", "सिरीज़", "सीरीस", "सिरीस", "सिरीझ", "रेंज", "रेन्ज", "कलेक्शन")
+    )
+
+    /** English letters as said in Hindi / Marathi voice typing: "आईजी" -> "ig", "पीयू" -> "pu", "सीएलएस" -> "cls". */
+    private val DEV_LETTERS: List<Pair<String, Char>> = listOf(
+        "डब्ल्यू" to 'w', "डबल्यू" to 'w', "डब्लू" to 'w', "क्यू" to 'q', "एक्स" to 'x', "ज़ेड" to 'z', "जेड" to 'z', "झेड" to 'z',
+        "एफ" to 'f', "एच" to 'h', "एल" to 'l', "एम" to 'm', "एन" to 'n', "आर" to 'r', "एस" to 's', "आई" to 'i', "आइ" to 'i',
+        "वाई" to 'y', "वाय" to 'y', "बी" to 'b', "सी" to 'c', "डी" to 'd', "जी" to 'g', "जे" to 'j', "के" to 'k', "पी" to 'p',
+        "टी" to 't', "यू" to 'u', "वी" to 'v', "व्ही" to 'v', "ओ" to 'o', "ए" to 'a', "ई" to 'e'
+    ).sortedByDescending { it.first.length }
+
+    private fun devLetters(raw: String): String? {
+        val sb = StringBuilder()
+        var i = 0
+        while (i < raw.length) {
+            val hit = DEV_LETTERS.firstOrNull { raw.startsWith(it.first, i) } ?: return null
+            sb.append(hit.second); i += hit.first.length
+        }
+        return sb.toString().takeIf { it.length >= 2 }
+    }
+
+    /** The letters an article number starts with: "IG-1003" -> "ig", "CLS 04" -> "cls", "ELITE-02" -> "elite", "1003" -> "". */
+    private fun articleLead(article: String): String =
+        article.lowercase().filter { it.isLetterOrDigit() }.takeWhile { it.isLetter() && it in 'a'..'z' }
+
+    /** Articles whose number starts with these letters ("ig" -> IG-1003, IG-1005, IG 1010). With "series" a shorter start is enough. */
+    private fun seriesHits(products: List<Product>, w: String, series: Boolean): Set<String> {
+        if (w.isEmpty() || !w.all { it in 'a'..'z' }) return emptySet()
+        if (w.length < 2 && !series) return emptySet()
+        val exact = products.filter { articleLead(it.article) == w }
+        val list = if (exact.isNotEmpty()) exact
+            else if (series && w.length >= 2) products.filter { articleLead(it.article).startsWith(w) } else emptyList()
+        return list.map { it.id }.toSet()
+    }
+
     private fun isWord(t: Tok): Boolean =
-        FILL.has(t) || OUT.has(t) || LOW.has(t) || OVER.has(t) || TOTALW.has(t) || DETAILW.has(t) || GROUPW.has(t) ||
+        SERIESW.has(t) || COSTLYW.has(t) || CHEAPW.has(t) || NEWW.has(t) || FILL.has(t) || OUT.has(t) || LOW.has(t) || OVER.has(t) || TOTALW.has(t) || DETAILW.has(t) || GROUPW.has(t) ||
             WHICH.has(t) || F_BRAND.has(t) || F_SIZE.has(t) || F_COLOUR.has(t) || F_TYPE.has(t) || UNIT.has(t) ||
             RANGE.has(t) || PRICE.has(t) || BELOW.has(t) || ABOVE.has(t) || ALLW.has(t) || FOLLOW.has(t) || STOCKW.has(t)
 
@@ -784,6 +831,11 @@ internal object StockQuery {
             if (t.used) continue
             val num = t.raw.toIntOrNull() ?: continue
             if (num < 50) continue
+            // "ig 1003 ki price" / "1003 ka rate": 1003 is the article, not ₹1003
+            val prev = if (i > 0) toks[i - 1].raw.filter { it.isLetterOrDigit() } else ""
+            if (prev.isNotEmpty() && prev.all { it.isLetter() } &&
+                products.any { p -> p.article.lowercase().filter { it.isLetterOrDigit() } == prev + t.raw }) continue
+            if (!rupee && t.raw.length >= 4 && num % 50 != 0 && findArticles(products, t.raw).isNotEmpty()) continue
             val priceCtx = rupee || (maxOf(0, i - 2)..minOf(toks.lastIndex, i + 3)).any { PRICE.has(toks[it]) }
             val j = i + 2
             val num2 = if (j <= toks.lastIndex && RANGE.has(toks[i + 1])) toks[j].raw.toIntOrNull() else null
@@ -904,7 +956,18 @@ internal object StockQuery {
         val nameSets = ArrayList<Set<String>>()
         val unknown = ArrayList<String>()
         var pending: Pending? = null
-        for (t in toks) {
+        val seriesAsk = toks.any { SERIESW.has(it) }
+        for ((i, t) in toks.withIndex()) {
+            // a series: "IG series", "indus ig", "आईजी सीरीज" -> every article whose number starts with IG
+            val nearSeries = (i < toks.lastIndex && SERIESW.has(toks[i + 1])) || (i > 0 && SERIESW.has(toks[i - 1]))
+            if (!t.used && !t.digits && !SERIESW.has(t) && (!isWord(t) || (nearSeries && t.raw.length <= 3))) {
+                val letters = if (t.dev) devLetters(t.raw) else t.raw.filter { it != '-' && it != '.' }
+                val hit = if (letters == null) emptySet() else seriesHits(products, letters, nearSeries)
+                if (hit.isNotEmpty() && codeIds.any { it in hit }) { t.used = true; continue }   // "ig 1003": just that article
+                if (hit.isNotEmpty() && (letters!!.length <= 3 || nearSeries || t.dev)) {
+                    nameSets.add(hit); idLabels.add(letters.uppercase() + " series"); t.used = true; continue
+                }
+            }
             if (t.used || isWord(t) || t.digits || t.raw.length < 3) continue
             if (SALESW.has(t) || REORDERW.has(t) || DEADW.has(t) || COMPAREW.has(t) || RANKW.has(t) || isTimeWord(t) ||
                 F_ARTICLE.has(t) || F_STAFF.has(t) || F_CUSTOMER.has(t) || F_METHOD.has(t) || DAILY.has(t)) continue
@@ -939,11 +1002,12 @@ internal object StockQuery {
         )
         val special = salesPre || reorderAsk || valueAsk || deadAsk || people.any
         val anyIntent = out || low || over || rank || total || toks.any { GROUPW.has(it) || WHICH.has(it) }
-        if (badCode != null && codeIds.isEmpty() && !fresh.any && !special) {
+        // an article number that is not in the phone: say so, also when a size or price came with it ("4008 me 8 number")
+        if (badCode != null && codeIds.isEmpty() && !fresh.section && !fresh.company && fresh.colours.isEmpty() && !special) {
             return if (badIsSize) "No item in this phone has size $badCode."
             else "Article $badCode is not in this phone's data. Check the number and try again."
         }
-        if (dues && !fresh.any && !stockWord && !salesPre) return null
+        if (dues && !fresh.any && !strictStock && !salesPre) return null   // "udhaar kitna hai" is about dues, not stock
         // a word that is probably a company / type / colour, and nothing else names a part of the shop: ask first
         if (pending != null && !fresh.section && !fresh.company && !people.any) {
             ctx.pending = pending
@@ -997,6 +1061,9 @@ internal object StockQuery {
                 }
                 salesAnswer(d, ask, people, methodAsk, p, sGroup, compareAsk || period2 != null, period2)
             }
+            !out && !low && toks.any { COSTLYW.has(it) || CHEAPW.has(it) } ->
+                priceList(list, ask, t, toks.any { COSTLYW.has(it) }, d.money)
+            !out && !low && toks.any { NEWW.has(it) } && toks.any { it.raw in NEW_STRICT } -> newList(list, ask, t, d)
             else -> stockBody(products, list, ask, t, toks, d, out, low, rank, over, total, overLimit)
         }
 
@@ -1011,13 +1078,34 @@ internal object StockQuery {
         return keptNote + body + notes
     }
 
+    /** "naya" alone is enough; "aaya" only counts together with naya / new ("kaunsa maal aaya" is not a question about new items alone). */
+    private val NEW_STRICT = setOf("naya", "naye", "nayi", "nya", "new", "latest", "navin", "nava", "navi", "nave", "fresh",
+        "नया", "नए", "नये", "नई", "नवीन", "नवा", "नवे")
+
+    /** Articles by price: costliest (or cheapest) first, the first 10. */
+    private fun priceList(list: List<Product>, ask: Ask, t: String, costly: Boolean, money: (Double) -> String): String {
+        if (list.isEmpty()) return "$t - no article in stock."
+        val sorted = list.filter { cellsOf(it, ask).any { c -> c.qty > 0 } }.ifEmpty { list }.sortedBy { it.price }
+        val top = (if (costly) sorted.reversed() else sorted).take(10)
+        return "$t - ${if (costly) "costliest" else "cheapest"} first (${top.size} of ${sorted.size} article(s))\n\n" + articles(top, ask, money)
+    }
+
+    /** Items added in the last 30 days, newest first (items without an added date are left out). */
+    private fun newList(list: List<Product>, ask: Ask, t: String, d: AssistantData): String {
+        val from = d.now - 30L * 86_400_000L
+        val fresh = list.filter { it.createdAt in from..d.now }.sortedByDescending { it.createdAt }
+        if (fresh.isEmpty()) return "$t - no new item added in the last 30 days."
+        val pcs = fresh.sumOf { p -> cellsOf(p, ask).sumOf { it.qty.coerceAtLeast(0) } }
+        return "$t - new items (last 30 days): ${fresh.size} article(s), $pcs pcs in stock\n\n" + articles(fresh, ask, d.money)
+    }
+
     /** The stock answers: out of stock, low, overstock, most stock, named articles, totals, or the usual list. */
     private fun stockBody(
         products: List<Product>, list: List<Product>, ask: Ask, t: String, toks: List<Tok>, d: AssistantData,
         out: Boolean, low: Boolean, rank: Boolean, over: Boolean, total: Boolean, overLimit: Int
     ): String {
         val group = groupField(toks, ask)
-        val named = ask.ids.isNotEmpty() && ask.ids.size <= 3
+        val named = ask.ids.isNotEmpty() && ask.ids.size <= 3 && !ask.idLabel.contains("series")   // a series gets the summary line too
         return when {
             out -> {
                 val z = list.flatMap { cellsOf(it, ask) }.filter { it.qty <= 0 }
@@ -1037,8 +1125,8 @@ internal object StockQuery {
             }
             named -> {
                 val ps = products.filter { it.id in ask.ids }
-                val byBrand = if (ask.brands.isEmpty()) ps else ps.filter { p -> ask.brands.any { it.equals(p.brand.trim(), true) } }.ifEmpty { ps }
-                articles(byBrand, ask, d.money)
+                // the other words still count: "1003 ladies" / "4008 paragon" keep only the matching ones (all of them if none match)
+                articles(ps.filter { matches(it, ask) }.ifEmpty { ps }, ask, d.money)
             }
             group != null -> grouped(list, ask, t, group, false)
             total -> totalText(list, ask, t)
@@ -1079,6 +1167,8 @@ internal object StockQuery {
 
     /** Totals by company, size, colour or type: "men chappal size wise", "paragon kaunse size hai", "kis company ka". */
     private fun groupField(toks: List<Tok>, a: Ask): Char? {
+        // "indus ki sabhi series" / "series wise": stock by the letters the article numbers start with (IG, CLS, ELITE)
+        if (toks.any { SERIESW.has(it) } && !a.idLabel.contains("series")) return 'R'
         if (toks.none { GROUPW.has(it) || WHICH.has(it) }) return null
         return when {
             toks.any { F_BRAND.has(it) } && a.brands.isEmpty() && a.ids.isEmpty() -> 'B'
@@ -1208,15 +1298,16 @@ internal object StockQuery {
             'B' -> cells.groupBy { it.p.brand.trim().uppercase().ifEmpty { "NO COMPANY" } }
             'S' -> cells.groupBy { it.size.trim() }
             'C' -> cells.groupBy { it.colour.trim().uppercase() }
+            'R' -> cells.groupBy { articleLead(it.p.article).uppercase().ifEmpty { "NUMBER ONLY" } }
             else -> cells.groupBy { it.p.productType.trim().uppercase().ifEmpty { "NO TYPE" } }
         }
         val groups = map.toList()
         val sorted = if (field == 'S' && !rank) groups.sortedBy { it.first.toDoubleOrNull() ?: 999.0 }
             else groups.sortedByDescending { g -> g.second.sumOf { it.qty } }
-        val name = when (field) { 'B' -> "company"; 'S' -> "size"; 'C' -> "colour"; else -> "type" }
+        val name = when (field) { 'B' -> "company"; 'S' -> "size"; 'C' -> "colour"; 'R' -> "series"; else -> "type" }
         val lines = sorted.take(40).joinToString("\n") { g ->
             val arts = g.second.map { it.p.id }.distinct().size
-            val label = if (field == 'S') "Size ${g.first}" else g.first
+            val label = if (field == 'S') "Size ${g.first}" else if (field == 'R') "${g.first} series" else g.first
             "• $label: ${g.second.sumOf { it.qty }} pcs ($arts article(s))"
         }
         val more = if (sorted.size > 40) "\n...and ${sorted.size - 40} more." else ""
