@@ -378,14 +378,20 @@ fun ProductSearchDialog(app: App, products: List<Product>, title: String, onDism
 @Composable
 fun VariantPickerDialog(
     app: App, p: Product, confirmLabel: String, onDismiss: () -> Unit,
+    /** set (POS "Add to bill"): the owner can tick the exact barcodes being sold; these are left out (already on the bill) */
+    pickCodes: ((colour: String, size: SizeStock, codes: List<String>) -> Unit)? = null,
+    codesInBill: Set<String> = emptySet(),
     onConfirm: (colour: String, size: SizeStock, qty: Int) -> Unit
 ) {
     var colour by remember(p.id) { mutableStateOf(p.variants.firstOrNull()?.colour ?: "") }
     var size by remember(p.id) { mutableStateOf<String?>(null) }
     var qty by remember(p.id) { mutableIntStateOf(1) }
+    val picked = remember(p.id, colour, size) { mutableStateListOf<String>() }
     val variant = p.variants.firstOrNull { it.colour == colour }
     val sel = variant?.sizes?.firstOrNull { it.size == size }
     val assign = confirmLabel.startsWith("Assign")
+    val codes = if (pickCodes == null || sel == null) emptyList()
+        else (sel.barcodes + sel.barcode).map { it.trim() }.filter { it.isNotEmpty() && app.repo.soldInfo(it) == null }.distinct()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("${p.article} · ${p.name}") },
@@ -399,7 +405,22 @@ fun VariantPickerDialog(
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     variant?.sizes?.forEach { s -> Chip("${s.size} (${s.qty})", size == s.size) { size = s.size } }
                 }
-                if (!assign) {
+                if (codes.isNotEmpty()) {
+                    // the exact pieces: the barcodes ticked here are the ones that leave the stock
+                    Text("Pick the pieces (barcodes) you are selling", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                    codes.forEach { c ->
+                        val onBill = c in codesInBill
+                        Row(Modifier.fillMaxWidth().clickable(enabled = !onBill) { if (c in picked) picked.remove(c) else picked.add(c) },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = c in picked || onBill, onCheckedChange = null, enabled = !onBill)
+                            Text(c + if (onBill) " · already on this bill" else "", fontSize = 14.sp,
+                                color = if (onBill) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    Text(if (picked.isEmpty()) "Tick a barcode, or skip and use Qty below" else "Picked ${picked.size} (this is the quantity)",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!assign && picked.isEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                         Text("Qty")
                         IconButton(onClick = { if (qty > 1) qty-- }) { Icon(Icons.Filled.Remove, "Less") }
@@ -411,7 +432,9 @@ fun VariantPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = sel != null && (assign || sel.qty > 0), onClick = { onConfirm(colour, sel!!, qty) }) { Text(confirmLabel) }
+            TextButton(enabled = sel != null && (assign || sel.qty > 0), onClick = {
+                if (pickCodes != null && picked.isNotEmpty()) pickCodes(colour, sel!!, picked.toList()) else onConfirm(colour, sel!!, qty)
+            }) { Text(if (picked.isNotEmpty()) "Add ${picked.size} to bill" else confirmLabel) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

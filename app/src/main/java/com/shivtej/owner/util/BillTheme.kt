@@ -16,6 +16,7 @@ data class BillTheme(
     val showTagline: Boolean = true,
     val showQr: Boolean = true,               // website QR (only when a website address is saved)
     val showInstagramQr: Boolean = true,      // Instagram QR (only when an Instagram address is saved)
+    val upiId: String = "",                    // Bill settings: "Scan to pay" UPI QR on the bill (from the shop settings, not saved in the design)
     val centerHeader: Boolean = false,        // logo + shop name centred instead of left
     val showNotes: Boolean = true,
     val showThanks: Boolean = true,

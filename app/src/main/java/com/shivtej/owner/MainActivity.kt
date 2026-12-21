@@ -508,7 +508,7 @@ fun Shell(app: App) {
                     Route.Assistant -> AssistantScreen(app)
                     Route.StaffTalk -> StaffTalkScreen(app, nav)
                     Route.Settings -> SettingsScreen(app) { nav.go(it) }
-                    Route.DayActivity -> DayActivityScreen(app)
+                    Route.DayActivity -> DayActivityScreen(app, nav)
                     Route.CrashLog -> CrashLogScreen(app)
                     Route.ChatbotMenu -> ChatbotMenuScreen(app, nav)
                     Route.BotInstagram -> InstagramBotScreen(app)

@@ -115,7 +115,7 @@ object BillMeta {
             grandTotal = bill.total, method = bill.method, amountPaid = bill.paid,
             balance = if (bill.amountPaid < 0.0) 0.0 else bill.balance
         )
-        return data to theme
+        return data to theme.copy(upiId = if (bill.deleted) "" else p.upiId.trim())
     }
 
     // ------------------------------------------------------------------ return / exchange at the counter -> its bill

@@ -235,6 +235,19 @@ fun ItemSalesScreen(app: App, nav: Nav, article: String, colour: String, size: S
                             (if (l.online) " · online" else " · shop"), fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (l.mobile.isNotBlank()) Text(l.mobile, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // what is in this bill, before it is opened: "only this item" or every item with its price
+                        bills.firstOrNull { it.id == l.billId }?.let { bl ->
+                            val items = parseBillItems(bl.itemsJson)
+                            Text(if (items.size <= 1) "Only this item · bill ${money(app, bl.total)}" else "${items.size} items · bill ${money(app, bl.total)}",
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                color = if (items.size <= 1) GreenOk else Color(0xFFB35C00))
+                            if (items.size > 1) items.forEach { it2 ->
+                                val me = it2.article.equals(article, true) && it2.colour.equals(colour, true) && it2.size == size
+                                Text((if (me) "▶ " else "+ ") + "${it2.article} · ${it2.colour} · ${it2.size} × ${it2.qty} — ${money(app, it2.price * it2.qty)}",
+                                    fontSize = 12.sp, fontWeight = if (me) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (me) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                     Text("${l.qty} pcs", fontWeight = FontWeight.Bold, color = BrandRed)
                 }

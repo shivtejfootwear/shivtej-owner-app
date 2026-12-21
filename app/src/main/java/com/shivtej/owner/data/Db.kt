@@ -332,6 +332,9 @@ interface AppDao {
     @Query("SELECT * FROM bills WHERE deleted = 0 ORDER BY createdAt DESC") fun observeBills(): Flow<List<BillE>>
     @Query("UPDATE bills SET deleted = 1, deletedAt = :at WHERE id = :id") suspend fun markBillDeleted(id: String, at: Long)
     @Query("UPDATE bills SET deleted = 0, deletedAt = 0 WHERE id = :id") suspend fun markBillRestored(id: String)
+    @Query("SELECT billNo FROM bills") suspend fun allBillNos(): List<String>
+    @Query("SELECT * FROM bills WHERE billNo = :no ORDER BY createdAt DESC LIMIT 1") suspend fun billByNo(no: String): BillE?
+    @Query("SELECT * FROM change_log WHERE kind = 'BILL' AND text LIKE :pat ORDER BY at") suspend fun billChanges(pat: String): List<ChangeE>
     @Query("SELECT * FROM bills WHERE deleted = 1 ORDER BY deletedAt DESC") fun observeDeletedBills(): Flow<List<BillE>>
     // bills whose delete / restore has not reached the server yet (PENDING or FAILED): this phone's state wins until then
     @Query("SELECT DISTINCT refId FROM ops WHERE status IN ('PENDING','FAILED') AND type IN ('DELETE_POS_BILL','RESTORE_POS_BILL')")

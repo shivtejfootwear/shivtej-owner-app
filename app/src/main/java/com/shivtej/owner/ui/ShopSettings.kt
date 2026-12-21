@@ -126,6 +126,8 @@ fun ShopSettingsScreen(app: App, nav: Nav) {
                 isError = tax.isNotBlank() && taxValue == null)
         }
 
+        item { SectionTitle("Bill number") }
+        item { BillNumberSettings(app) }
         item { SectionTitle("Bill text") }
         item { OutlinedTextField(thanks, { thanks = it.take(60) }, label = { Text("Thank you line") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
         item {
@@ -202,5 +204,44 @@ private fun QrPreview(title: String, text: String) {
             Text("Made automatically from the address above. It is printed on every bill.", fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+
+/**
+ * Bill settings (like myBillBook): the letters before the bill number, the next number (it can only go up, so a number
+ * never repeats), and the UPI ID for the "Scan to pay" QR printed on the bill.
+ */
+@Composable
+private fun BillNumberSettings(app: App) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var prefix by remember { mutableStateOf(app.prefs.billPrefix) }
+    var next by remember { mutableStateOf("") }
+    var lowest by remember { mutableIntStateOf(1) }
+    var upi by remember { mutableStateOf(app.prefs.upiId) }
+    LaunchedEffect(Unit) { lowest = app.repo.highestBillSerial() + 1; next = lowest.toString() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(prefix, { prefix = it.uppercase().filter { c -> c.isLetter() }.take(4) }, label = { Text("Prefix") },
+                singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(next, { next = it.filter { c -> c.isDigit() }.take(5) }, label = { Text("Next number") },
+                singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
+        Text("Next bill: ${prefix.ifBlank { "B" }}" + java.text.SimpleDateFormat("yyMMdd", java.util.Locale.US).format(java.util.Date()) +
+            "-" + (next.toIntOrNull() ?: lowest).toString().padStart(4, '0') + " · the number never goes back and never repeats (lowest now: $lowest)",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(upi, { upi = it.trim().take(60) }, label = { Text("UPI ID for \"Scan to pay\" QR on the bill (empty = no QR)") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            val n = next.toIntOrNull() ?: lowest
+            if (n < lowest) { toast(ctx, "Next number can not be lower than $lowest"); return@Button }
+            if (upi.isNotBlank() && !upi.contains('@')) { toast(ctx, "A UPI ID looks like name@bank"); return@Button }
+            app.prefs.billPrefix = prefix.ifBlank { "B" }
+            app.prefs.billCounter = n - 1
+            app.prefs.upiId = upi
+            scope.launch { lowest = app.repo.highestBillSerial() + 1 }
+            toast(ctx, "Bill settings saved")
+        }, modifier = Modifier.fillMaxWidth()) { Text("Save bill number and UPI") }
     }
 }

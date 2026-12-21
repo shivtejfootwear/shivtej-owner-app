@@ -83,6 +83,14 @@ class Prefs(ctx: Context) {
     var billCounter: Int
         get() = sp.getInt("bill_counter", 0)
         set(v) = sp.edit().putInt("bill_counter", v).apply()
+    /** Bill settings: the letters before the bill number (B261221-0169) */
+    var billPrefix: String
+        get() = sp.getString("bill_prefix", "B") ?: "B"
+        set(v) = sp.edit().putString("bill_prefix", v).apply()
+    /** Bill settings: UPI ID printed as a "Scan to pay" QR on the bill ("" = no QR) */
+    var upiId: String
+        get() = sp.getString("upi_id", "") ?: ""
+        set(v) = sp.edit().putString("upi_id", v).apply()
 
     // ---- shop / bill settings (update 2) --------------------------------------------------------
     // storeName / storeAddress / storePhone above are the shop name, address and mobile number.

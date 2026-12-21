@@ -186,7 +186,9 @@ private fun sizeKey(s: String): Double = s.toDoubleOrNull() ?: 9999.0
 
 // ------------------------------------------------------------------ repository
 /** One line of the Day activity screen. kind is a fixed word the screen uses for icon and colour. */
-data class ActivityRow(val at: Long, val kind: String, val title: String, val detail: String)
+data class ActivityRow(val at: Long, val kind: String, val title: String, val detail: String,
+                       /** the bill this line is about ("" = none), and the item (article, colour, size) for stock lines */
+                       val billId: String = "", val article: String = "", val colour: String = "", val size: String = "")
 
 private fun activityJsonList(s: String): List<String> =
     runCatching { JSONArray(s).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
@@ -469,23 +471,43 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     }
 
     /** Day activity: every change between two times, newest first. Read only. */
+    /** Bill history: delete / restore / edit lines of one bill, oldest first. */
+    suspend fun billHistory(billNo: String): List<ChangeE> = dao.billChanges("Bill $billNo %")
+
     suspend fun activityBetween(from: Long, to: Long): List<ActivityRow> {
         val out = mutableListOf<ActivityRow>()
-        for (l in dao.logBetween(from, to)) {
+        val logs = dao.logBetween(from, to)
+        // an edit used to be written twice (once by this phone, once again from the server with another id): show it once
+        val newEdit = Regex("#e[uv]\\d{6,}#\\d+$")
+        val oldEdit = Regex("#e[uv]\\d+:\\d+$")
+        val editedBills = logs.filter { newEdit.containsMatchIn(it.opId) }.map { it.opId.substringBefore('#') }.toSet()
+        val billCache = HashMap<String, BillE?>()
+        suspend fun billOf(id: String): BillE? = if (id.isBlank()) null else billCache.getOrPut(id) { dao.bill(id) }
+        for (l in logs) {
             if (l.delta == 0) continue
+            if (oldEdit.containsMatchIn(l.opId) && l.opId.substringBefore('#') in editedBills) continue
+            val bill = if ('#' in l.opId) billOf(l.opId.substringBefore('#')) else null
             out += ActivityRow(l.createdAt, if (l.delta > 0) "STOCK_ADD" else "STOCK_REMOVE",
                 "${l.article} · ${l.colour} · Size ${l.size}",
-                "${if (l.delta > 0) "+" else ""}${l.delta} · now ${l.qtyAfter ?: "-"} · ${activityReason(l.reason)}")
+                "${if (l.delta > 0) "+" else ""}${l.delta} · now ${l.qtyAfter ?: "-"} · ${activityReason(l.reason)}" +
+                    (bill?.let { " · Bill ${it.billNo}" } ?: ""),
+                billId = bill?.id ?: "", article = l.article, colour = l.colour, size = l.size)
         }
-        for (b in dao.billsBetween(from, to)) out += ActivityRow(b.createdAt, "BILL", "Bill ${b.billNo} · ₹${"%.0f".format(b.total)}",
-            listOf(b.method, b.customerName).filter { it.isNotBlank() }.joinToString(" · ") + if (b.deleted) " · deleted" else "")
+        for (b in dao.billsBetween(from, to)) {
+            val items = parseBillItems(b.itemsJson).joinToString(", ") { "${it.article} ${it.colour} ${it.size}" }
+            out += ActivityRow(b.createdAt, "BILL", "Bill ${b.billNo} · ₹${"%.0f".format(b.total)}",
+                listOf(items, b.method, b.customerName).filter { it.isNotBlank() }.joinToString(" · ") + if (b.deleted) " · deleted" else "",
+                billId = b.id)
+        }
         for (c in dao.changesBetween(from, to)) out += ActivityRow(c.at, when {
+            c.kind == "BILL" && c.text.contains(" restored") -> "BILL_RESTORE"
+            c.kind == "BILL" && c.text.contains(" edited") -> "BILL_EDIT"
             c.kind == "BILL" -> "BILL_DELETE"
             c.kind == "PRICE" -> "PRICE"
             c.kind == "PHOTO" -> "PHOTO"
             c.text.startsWith("DELETED") || c.text.contains("REMOVED") -> "PRODUCT_DELETE"
             else -> "PRODUCT"
-        }, c.text, "")
+        }, c.text, "", billId = if (c.kind == "BILL") dao.billByNo(c.text.removePrefix("Bill ").substringBefore(' '))?.id ?: "" else "")
         for (r in dao.returnsBetween(from, to)) out += ActivityRow(r.createdAt, "RETURN", "${r.kind} · ${r.refType}",
             "refund ₹${"%.0f".format(r.refund)} · ${r.reason}" + if (r.status == "REJECTED") " · refused" else "")
         for (p in dao.custPaysBetween(from, to)) out += ActivityRow(p.paidAt, "PAYMENT", "Customer paid ₹${"%.0f".format(p.amount)}",
@@ -734,15 +756,24 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     }
 
     // ---------------------------------------------------------- POS
-    private fun nextBillNo(): String {
-        val n = prefs.billCounter + 1
+    /**
+     * The next bill number. It never goes back and never repeats: it is one more than the highest number of ANY bill
+     * on this phone (bills from other phones and the server included) and the saved counter (Bill settings).
+     */
+    private suspend fun nextBillNo(): String {
+        val n = highestBillSerial() + 1
         prefs.billCounter = n
-        return "B" + SimpleDateFormat("yyMMdd", Locale.US).format(Date()) + "-" + n.toString().padStart(4, '0')
+        return billPrefix() + SimpleDateFormat("yyMMdd", Locale.US).format(Date()) + "-" + n.toString().padStart(4, '0')
     }
 
+    private fun billPrefix(): String = prefs.billPrefix.trim().uppercase().ifBlank { "B" }
+
+    suspend fun highestBillSerial(): Int =
+        maxOf(prefs.billCounter, dao.allBillNos().maxOfOrNull { it.substringAfterLast('-').toIntOrNull() ?: 0 } ?: 0)
+
     /** The number the NEXT bill will get (shown on the billing screen; the counter itself only moves when a bill is saved). */
-    fun peekBillNo(): String =
-        "B" + SimpleDateFormat("yyMMdd", Locale.US).format(Date()) + "-" + (prefs.billCounter + 1).toString().padStart(4, '0')
+    suspend fun peekBillNo(): String =
+        billPrefix() + SimpleDateFormat("yyMMdd", Locale.US).format(Date()) + "-" + (highestBillSerial() + 1).toString().padStart(4, '0')
 
     /**
      * Saves a POS bill. The stock part is exactly what it always was (one atomic change per line, log id "<billId>#<line>",
@@ -1054,6 +1085,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             }
             dao.markBillRestored(billId)
             dao.markPaymentsRestoredOfBill(billId)
+            dao.putChange(ChangeE(UUID.randomUUID().toString(), now, "BILL", "Bill ${b.billNo} restored · total ₹${b.total}"))
             enqueue("RESTORE_POS_BILL", billId, JSONObject().put("id", billId).put("cycle", now.toString()))
         }
         onChanged()
@@ -1162,7 +1194,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 dao.adjust(l.productId, l.colour, l.size, l.qty)
                 codesTakenBy(oldBillId, l, mine).forEach { returnPiece(l.productId, l.colour, l.size, it) }
                 val after = dao.qtyOf(l.productId, l.colour, l.size) ?: before
-                dao.putLog(StockLogE("$oldBillId#eu${i + 1}:$now", l.productId, l.article, l.colour, l.size,
+                dao.putLog(StockLogE("$oldBillId#eu$now#${i + 1}", l.productId, l.article, l.colour, l.size,
                     after - before, after, "BILL_EDIT_UNDO", now, false))
             }
             // 2) check every new line has enough stock now (old stock is already back)
@@ -1182,7 +1214,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                     SoldInfo(code, old.billNo, oldBillId, old.createdAt, l.productId, l.colour, l.size, l.article, l.price)
                 }
                 val after = dao.qtyOf(l.productId, l.colour, l.size) ?: before
-                dao.putLog(StockLogE("$oldBillId#ev${i + 1}:$now", l.productId, l.article, l.colour, l.size,
+                dao.putLog(StockLogE("$oldBillId#ev$now#${i + 1}", l.productId, l.article, l.colour, l.size,
                     after - before, after, "POS_SALE", now, false))
             }
             // 4) rewrite the bill row (same id, number and date)
@@ -1203,6 +1235,11 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 taxPercent = t.taxPercent, taxAmount = t.taxAmount, amountPaid = paid,
                 balance = BillMath.balance(total, paid), customerGender = gender)
             dao.putBill(bill)
+            // bill history: what it was before this edit
+            val was = parseBillItems(old.itemsJson).joinToString(" + ") { "${it.article} ${it.colour} ${it.size}" }
+            val nowItems = lines.joinToString(" + ") { "${it.article} ${it.colour} ${it.size}" }
+            dao.putChange(ChangeE(UUID.randomUUID().toString(), now, "BILL",
+                "Bill ${old.billNo} edited · was ₹${"%.0f".format(old.total)} ($was) · now ₹${"%.0f".format(bill.total)} ($nowItems)"))
             enqueue("UPDATE_POS_BILL", oldBillId, JSONObject().put("id", oldBillId).put("bill_no", old.billNo)
                 .put("total", total).put("payment_method", method).put("items", items)
                 .put("created_at", iso(old.createdAt)).put("cycle", now.toString())
@@ -2170,6 +2207,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             // only bills that really changed are written (rewriting every bill on each sync made every screen reload)
             dao.putBills(list.filter { it != local[it.id] })
             // a bill made on ANOTHER phone: its pieces are sold here too, so this phone can never sell them again
+            val busyBills = dao.openOps().map { it.refId }.toSet()   // changes of this phone still going up: not touched
             for (b in list) {
                 // a bill deleted on ANOTHER phone: its pieces are back in stock there, so they are not "sold" here either
                 if (b.deleted && local[b.id]?.deleted == false) {
@@ -2179,7 +2217,9 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                     }
                     continue
                 }
-                if (b.deleted || local.containsKey(b.id)) continue
+                if (b.deleted || b.id in busyBills) continue
+                val lb = local[b.id]
+                if (lb != null && !lb.deleted && lb.itemsJson == b.itemsJson) continue
                 parseBillItems(b.itemsJson).forEach { line ->
                     line.barcode.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { code ->
                         if (soldInfo(code) == null) {

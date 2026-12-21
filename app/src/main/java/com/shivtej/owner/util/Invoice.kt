@@ -1,5 +1,6 @@
 package com.shivtej.owner.util
 
+import android.net.Uri
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -149,15 +150,18 @@ object Invoice {
         val insta = Links.instagram(d.shop.instagram)
         val qrSite = if (t.showQr && site.isNotEmpty()) qrFor(site, 300, t.accent2) else null
         val qrInsta = if (t.showInstagramQr && insta.isNotEmpty()) qrFor(insta, 300, t.accent2) else null
+        // UPI "scan to pay" with the bill amount filled in (Bill settings)
+        val qrPay = if (t.upiId.isNotBlank() && d.kind == "SALE") qrFor("upi://pay?pa=" + Uri.encode(t.upiId) + "&pn=" + Uri.encode(d.shop.name) +
+            "&am=" + String.format(java.util.Locale.US, "%.2f", d.grandTotal) + "&cu=INR&tn=" + Uri.encode(d.billNo), 300) else null
 
         val probe = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        val height = Math.ceil(layoutInvoice(Canvas(probe), d, t, logo, qrSite, qrInsta).toDouble()).toInt().coerceAtLeast(400)
+        val height = Math.ceil(layoutInvoice(Canvas(probe), d, t, logo, qrSite, qrInsta, qrPay).toDouble()).toInt().coerceAtLeast(400)
         probe.recycle()
 
         val bmp = Bitmap.createBitmap(W, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         drawBackground(c, W, height, t, logo, bg)
-        layoutInvoice(c, d, t, logo, qrSite, qrInsta)
+        layoutInvoice(c, d, t, logo, qrSite, qrInsta, qrPay)
         return bmp
     }
 
@@ -186,7 +190,7 @@ object Invoice {
      * right (same place as before), details in two columns, a lined item table, totals on the right, notes at the end.
      * The same layout draws a normal bill, an EXCHANGE bill and a RETURN bill ([ReceiptData.kind]).
      */
-    private fun layoutInvoice(c: Canvas, d: ReceiptData, t: BillTheme, logo: Bitmap?, qrSite: Bitmap?, qrInsta: Bitmap?): Float {
+    private fun layoutInvoice(c: Canvas, d: ReceiptData, t: BillTheme, logo: Bitmap?, qrSite: Bitmap?, qrInsta: Bitmap?, qrPay: Bitmap? = null): Float {
         val m = 30f
         val inner = W - 2 * m
         val cur = d.shop.currency.ifBlank { "₹" }
@@ -220,6 +224,7 @@ object Invoice {
             qrRight = x - 22f
             qrBottom = qrTop + qrSize + 54f
         }
+        drawQr(qrPay, "SCAN TO PAY", "(UPI)")
         drawQr(qrInsta, "FOLLOW US ON", "INSTAGRAM")
         drawQr(qrSite, "VISIT OUR", "WEBSITE")
         val rightEdge = qrRight

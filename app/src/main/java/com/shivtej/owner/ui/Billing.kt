@@ -96,6 +96,10 @@ fun PosScreen(app: App, nav: Nav) {
     var error by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var twoItems by remember { mutableStateOf<List<com.shivtej.owner.data.Hit>?>(null) }
+    // leaving POS while a saved bill is being edited: the edit ends, the bill stays as it was
+    DisposableEffect(Unit) {
+        onDispose { if (cart.cancelEditing()) toast(ctx, "Edit cancelled. The bill was not changed.") }
+    }
 
     // The Bluetooth scanner (Netum NT-1228BL, keyboard mode) types the code into whichever box has focus.
     // The search box keeps focus while no dialog is open, so a scan always lands there.
@@ -208,11 +212,15 @@ fun PosScreen(app: App, nav: Nav) {
 
             // ---------------- edit banner (when a saved bill is being changed)
             if (cart.editingBillId.isNotBlank()) item {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SoftRed)) {
-                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Edit, null, tint = BrandRed)
-                        Text("  Editing bill ${cart.editingBillNo} - the number stays the same", fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold, color = BrandRed)
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = BrandRed)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Edit, null, tint = Color.White)
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                            Text("EDITING OLD BILL ${cart.editingBillNo}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text("This is not a new bill. Saving changes this bill.", fontSize = 12.sp, color = Color.White)
+                        }
+                        OutlinedButton(onClick = { cart.cancelEditing(); toast(ctx, "Edit cancelled. The bill was not changed.") },
+                            border = BorderStroke(1.dp, Color.White)) { Text("Cancel edit", color = Color.White) }
                     }
                 }
             }
@@ -461,7 +469,14 @@ fun PosScreen(app: App, nav: Nav) {
         val assigning = assignCode
         VariantPickerDialog(
             app, p, if (assigning != null) "Assign barcode" else "Add to bill",
-            onDismiss = { picker = null; assignCode = null }
+            onDismiss = { picker = null; assignCode = null },
+            pickCodes = if (assigning != null) null else { colour, size, codes ->
+                // the ticked barcodes: exactly these pieces leave the stock on this bill
+                val err = cart.add(CartLine(p.id, p.article, p.name, colour, size.size, codes.joinToString(","), codes.size,
+                    lineRate(p, size), size.qty, lineMrpOf(p, size), p.imageFor(colour)))
+                if (err != null) toast(ctx, err) else { picker = null; query = ""; toast(ctx, "Added ${codes.size}: ${p.article} · $colour · Size ${size.size}") }
+            },
+            codesInBill = cart.lines.flatMap { it.barcode.split(",") }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         ) { colour, size, qty ->
             if (assigning != null) {
                 scope.launch {
@@ -473,7 +488,8 @@ fun PosScreen(app: App, nav: Nav) {
                     } catch (e: Exception) { toast(ctx, e.message ?: "Failed") }
                 }
             } else {
-                val err = cart.add(CartLine(p.id, p.article, p.name, colour, size.size, size.barcode, qty, lineRate(p, size), size.qty, lineMrpOf(p, size), p.imageFor(colour)))
+                // no barcode ticked: no piece is named on the line (any piece of that size leaves the stock)
+                val err = cart.add(CartLine(p.id, p.article, p.name, colour, size.size, "", qty, lineRate(p, size), size.qty, lineMrpOf(p, size), p.imageFor(colour)))
                 if (err != null) toast(ctx, err) else { picker = null; query = "" }
             }
         }
@@ -765,7 +781,8 @@ private fun BillInfoCard(app: App, staff: List<StaffE>) {
             Row {
                 Column(Modifier.weight(1f)) {
                     Text("Bill No.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (editingId.isNotBlank()) editing?.billNo ?: "..." else app.repo.peekBillNo(), fontWeight = FontWeight.Bold)
+                    val nextNo by produceState("...", cart.lines.size, editingId) { value = app.repo.peekBillNo() }
+                    Text(if (editingId.isNotBlank()) editing?.billNo ?: "..." else nextNo, fontWeight = FontWeight.Bold)
                 }
                 if (editingId.isNotBlank()) Column(Modifier.weight(1.3f)) {
                     Text("Date & time (stays the same)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -854,6 +871,8 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String, focus: String = "") {
     var askDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var askRestore by remember { mutableStateOf(false) }
+    var restoredNow by remember { mutableStateOf(false) }
+    val history by produceState(emptyList<com.shivtej.owner.data.ChangeE>(), b.billNo, b.deleted, b.total) { value = app.repo.billHistory(b.billNo) }
     var restoring by remember { mutableStateOf(false) }
     val withBt = rememberWithBluetooth(app)
 
@@ -896,8 +915,11 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String, focus: String = "") {
                     scope.launch {
                         try {
                             app.repo.restoreBill(b.id)
-                            toast(ctx, "Bill restored")
-                            nav.back()
+                            // stay on this bill: it is back in the bills list and sales, and the owner sees it
+                            bill = app.repo.bill(b.id)
+                            restoredNow = true
+                            askRestore = false
+                            restoring = false
                         } catch (e: Exception) {
                             restoring = false
                             toast(ctx, e.message ?: "Bill could not be restored")
@@ -944,15 +966,29 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String, focus: String = "") {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+        if (restoredNow && !b.deleted) Card(Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)), border = BorderStroke(1.dp, GreenOk)) {
+            Text("✓ Bill restored. ${b.billNo} is back in the bills list and in sales. Its items left the stock again.",
+                color = GreenOk, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(12.dp))
+        }
         if (b.deleted) {
-            Text("This bill is deleted", color = RedOut, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+            val df = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH) }
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)), border = BorderStroke(1.dp, RedOut)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("DELETED · not counted in sales. Its stock was added back.", color = RedOut, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Column(Modifier.weight(1f)) { Text("Bill date", fontSize = 11.sp); Text(df.format(Date(b.createdAt)), fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        Column(Modifier.weight(1f)) { Text("Deleted on", fontSize = 11.sp); Text(if (b.deletedAt > 0L) df.format(Date(b.deletedAt)) else "-", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
             Button(
                 onClick = { askRestore = true }, enabled = !restoring,
                 colors = ButtonDefaults.buttonColors(containerColor = GreenOk),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(50.dp)
             ) {
                 Icon(Icons.Filled.Restore, null); Spacer(Modifier.width(6.dp))
-                Text("Restore", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Recover bill", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         } else {
             OutlinedButton(
@@ -984,6 +1020,17 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String, focus: String = "") {
         }
         Text(if (b.synced) "Saved and synced" else "Saved on this phone - will sync when online",
             color = if (b.synced) GreenOk else AmberLow, modifier = Modifier.padding(vertical = 8.dp))
+        // bill history: created, deleted, restored, edited (with what it was)
+        run {
+            val hf = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.ENGLISH) }
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Text("Bill history", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                if (history.isNotEmpty()) Text("Last activity: " + history.last().text.removePrefix("Bill ${b.billNo} ").substringBefore(" ·") +
+                    " · " + hf.format(Date(history.last().at)), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                Text("• ${hf.format(Date(b.createdAt))}  Created", fontSize = 12.sp)
+                history.forEach { h -> Text("• ${hf.format(Date(h.at))}  " + h.text.removePrefix("Bill ${b.billNo} "), fontSize = 12.sp) }
+            }
+        }
 
         // Edit this bill: re-open its items and customer in POS Billing. The bill number stays the same.
         if (!b.deleted) {

@@ -83,6 +83,18 @@ class CartStore(private val prefs: Prefs) {
         if (draft.salesPersonId.isBlank() && prefs.lastSalesPersonId.isNotBlank()) {
             draft = draft.copy(salesPersonId = prefs.lastSalesPersonId)
         }
+        // an edit left open when the app closed is never kept: the next bill must be a NEW bill
+        if (editingBillId.isNotBlank()) cancelEditing()
+    }
+
+    /**
+     * Leaves the edit of a saved bill without saving: the cart is emptied and the saved bill stays exactly as it was.
+     * (Before, the edit stayed open after leaving POS, and the next "new" bill silently replaced the old bill.)
+     */
+    fun cancelEditing(): Boolean {
+        if (editingBillId.isBlank()) return false
+        clear()
+        return true
     }
 
     private fun save() {
