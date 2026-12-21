@@ -95,7 +95,6 @@ fun DayActivityScreen(app: App, nav: Nav) {
     }
 }
 
-@Composable
 private fun kindOf(k: String): String = when (k) {
     "STOCK_ADD" -> "ADD"; "STOCK_REMOVE" -> "REMOVE"
     "BILL", "BILL_EDIT", "BILL_RESTORE" -> "BILL"
