@@ -567,6 +567,20 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         return Hit(p, s.colour, size, c)
     }
 
+    /** Every item this barcode is on (a piece and / or a size's main barcode). Two or more = a mistake to fix. */
+    suspend fun lookupAll(code: String): List<Hit> {
+        val c = code.trim()
+        if (c.isEmpty()) return emptyList()
+        val keys = LinkedHashSet<Triple<String, String, String>>()
+        dao.pieceByBarcode(c)?.let { keys.add(Triple(it.productId, it.colour, it.size)) }
+        dao.sizesByBarcode(c).forEach { keys.add(Triple(it.productId, it.colour, it.size)) }
+        return keys.mapNotNull { (pid, colour, size) ->
+            val p = load(pid) ?: return@mapNotNull null
+            val s = p.variants.firstOrNull { it.colour == colour }?.sizes?.firstOrNull { it.size == size } ?: return@mapNotNull null
+            Hit(p, colour, s, c)
+        }
+    }
+
     suspend fun assignBarcode(pid: String, colour: String, size: String, code: String) {
         val c = code.trim()
         require(c.isNotEmpty()) { "Barcode is empty" }

@@ -95,6 +95,7 @@ fun PosScreen(app: App, nav: Nav) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var twoItems by remember { mutableStateOf<List<com.shivtej.owner.data.Hit>?>(null) }
 
     // The Bluetooth scanner (Netum NT-1228BL, keyboard mode) types the code into whichever box has focus.
     // The search box keeps focus while no dialog is open, so a scan always lands there.
@@ -113,7 +114,10 @@ fun PosScreen(app: App, nav: Nav) {
         searchFocus.requestFocus()   // every scan lands in the search box, even after a tap somewhere else
         if (c.isEmpty()) return
         scope.launch {
-            val h = app.repo.lookup(c)
+            // one barcode found on two or more items: never guess, the owner picks the right one
+            val all = app.repo.lookupAll(c)
+            if (all.size > 1 && cart.lines.none { line -> c in line.barcode.split(",") }) { Beeps.again(ctx); twoItems = all; return@launch }
+            val h = all.firstOrNull()
             when {
                 h == null -> {
                     val sold = app.repo.soldInfo(c)
@@ -123,7 +127,7 @@ fun PosScreen(app: App, nav: Nav) {
                 else -> {
                     val err = cart.add(CartLine(h.product.id, h.product.article, h.product.name, h.colour, h.size.size,
                         c, 1, lineRate(h.product, h.size), h.size.qty, lineMrpOf(h.product, h.size), h.product.imageFor(h.colour)))
-                    if (err != null) { Beeps.fail(ctx); toast(ctx, err) } else { Beeps.ok(ctx); toast(ctx, "Added: ${h.product.article} ${h.size.size}") }
+                    if (err != null) { Beeps.fail(ctx); toast(ctx, err) } else { Beeps.ok(ctx); toast(ctx, "Added: ${h.product.article} · ${h.colour} · Size ${h.size.size}") }
                 }
             }
         }
@@ -400,6 +404,29 @@ fun PosScreen(app: App, nav: Nav) {
 
     // ---- scanner
     if (scanning) ScannerDialog(onResult = { scanning = false; handleCode(it) }, onDismiss = { scanning = false })
+
+    // ---- a barcode that is on two or more items: pick the one in the customer's hand
+    twoItems?.let { hits ->
+        AlertDialog(
+            onDismissRequest = { twoItems = null },
+            title = { Text("This barcode is on ${hits.size} items") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Barcode ${hits.first().scanned}. Tap the item in the customer's hand. Then fix the barcode in Size folder.", fontSize = 13.sp)
+                    hits.forEach { h ->
+                        OutlinedButton(onClick = {
+                            twoItems = null
+                            val err = cart.add(CartLine(h.product.id, h.product.article, h.product.name, h.colour, h.size.size,
+                                h.scanned, 1, lineRate(h.product, h.size), h.size.qty, lineMrpOf(h.product, h.size), h.product.imageFor(h.colour)))
+                            if (err != null) toast(ctx, err) else toast(ctx, "Added: ${h.product.article} · ${h.colour} · Size ${h.size.size}")
+                        }, modifier = Modifier.fillMaxWidth()) { Text("${h.product.article} · ${h.colour} · Size ${h.size.size}") }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { twoItems = null }) { Text("Cancel") } }
+        )
+    }
 
     // ---- unknown barcode
     // a sold piece was scanned at the counter: is it a return to stock, or only a look?
@@ -714,7 +741,7 @@ private fun BillInfoCard(app: App, staff: List<StaffE>) {
         val tState = rememberTimePickerState(initialHour = base.get(java.util.Calendar.HOUR_OF_DAY), initialMinute = base.get(java.util.Calendar.MINUTE), is24Hour = false)
         AlertDialog(
             onDismissRequest = { showTimePick = false },
-            title = { Text("Choose period") },
+            title = { Text("Choose time") },
             text = { TimePicker(state = tState) },
             confirmButton = {
                 TextButton(onClick = {
@@ -730,14 +757,20 @@ private fun BillInfoCard(app: App, staff: List<StaffE>) {
             dismissButton = { TextButton(onClick = { showTimePick = false }) { Text("Cancel") } }
         )
     }
+    // editing a saved bill: its own number and date are shown (they do not change); a new bill shows the next number
+    val editingId = cart.editingBillId
+    val editing by produceState<BillE?>(null, editingId) { value = if (editingId.isBlank()) null else app.repo.bill(editingId) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row {
                 Column(Modifier.weight(1f)) {
                     Text("Bill No.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(app.repo.peekBillNo(), fontWeight = FontWeight.Bold)
+                    Text(if (editingId.isNotBlank()) editing?.billNo ?: "..." else app.repo.peekBillNo(), fontWeight = FontWeight.Bold)
                 }
-                Column(Modifier.weight(1.3f)) {
+                if (editingId.isNotBlank()) Column(Modifier.weight(1.3f)) {
+                    Text("Date & time (stays the same)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(editing?.let { Fmt.dateTime(it.createdAt) } ?: "...", fontWeight = FontWeight.Bold)
+                } else Column(Modifier.weight(1.3f)) {
                     Text("Date & time (tap to change)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(Fmt.dateTime(d.billDateMillis ?: now), fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { showDatePick = true })
@@ -793,7 +826,7 @@ private val ColBrown = Color(0xFF6D4C41)    // Return / Exchange
 private val ColRed = Color(0xFFC62828)      // Delete (kept red: it is a warning action)
 
 @Composable
-fun ReceiptScreen(app: App, nav: Nav, billId: String) {
+fun ReceiptScreen(app: App, nav: Nav, billId: String, focus: String = "") {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var bill by remember { mutableStateOf<BillE?>(null) }
@@ -930,6 +963,20 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String) {
             ) {
                 Icon(Icons.Filled.Delete, null, Modifier.size(ActIcon)); Spacer(Modifier.width(6.dp))
                 Text("Delete", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        // opened from an item's sales: say clearly which item of this bill it was, so a 2-item bill is never confusing
+        if (focus.isNotBlank()) {
+            val (fa, fc, fs) = (focus.split("|") + listOf("", "", "")).let { Triple(it[0], it[1], it[2]) }
+            val items = parseBillItems(b.itemsJson)
+            val at = items.indexOfFirst { it.article.equals(fa, true) && it.colour.equals(fc, true) && (fs.isBlank() || it.size == fs) }
+            Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6))) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Bill ${b.billNo} · opened for $fa · $fc" + (if (fs.isNotBlank()) " · Size $fs" else ""),
+                        fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(if (at >= 0) "This item is line ${at + 1} of ${items.size} in this bill (bill total ${money(app, b.total)})."
+                         else "This item is not on this bill.", fontSize = 13.sp)
+                }
             }
         }
         Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {

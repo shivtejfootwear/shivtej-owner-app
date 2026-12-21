@@ -226,7 +226,7 @@ fun ItemSalesScreen(app: App, nav: Nav, article: String, colour: String, size: S
         LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 6.dp, bottom = 24.dp)) {
             itemsIndexed(lines) { _, l ->
                 Row(Modifier.fillMaxWidth().clickable {
-                    if (l.billId.isNotBlank()) nav.go(Route.Receipt(l.billId)) else nav.go(Route.OrderDetail(l.orderId))
+                    if (l.billId.isNotBlank()) nav.go(Route.Receipt(l.billId, "$article|$colour|$size")) else nav.go(Route.OrderDetail(l.orderId))
                 }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(l.customer, fontWeight = FontWeight.SemiBold,

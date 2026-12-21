@@ -42,6 +42,16 @@ fun BarcodeCheckScreen(app: App) {
         }.sortedWith(compareBy({ it.qty == 0 }, { it.title }))
     }
     val zero = list.filter { it.qty == 0 }
+    // one barcode on two or more items: scanning it could put the wrong item on a bill
+    val dups = remember(products) {
+        val m = HashMap<String, LinkedHashSet<String>>()
+        for (p in products) {
+            val title = listOf(p.brand, p.article.ifBlank { p.name }).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+            for (v in p.variants) for (sz in v.sizes) for (c in (sz.barcodes + sz.barcode).map { it.trim() }.filter { it.isNotEmpty() }.toSet())
+                m.getOrPut(c) { LinkedHashSet() }.add("$title · ${v.colour} · Size ${sz.size}")
+        }
+        m.filter { it.value.size > 1 }.toList().sortedBy { it.first }
+    }
 
     fun run(block: suspend () -> String) {
         if (busy) return
@@ -61,7 +71,21 @@ fun BarcodeCheckScreen(app: App) {
                 onClick = { askZero = true }, enabled = !busy,
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
             ) { Text("Remove barcodes of all 0-stock sizes (${zero.size})") }
-            if (list.isEmpty()) EmptyState("All good. Stock and barcodes match.")
+            if (dups.isNotEmpty()) {
+                Text("Same barcode on 2 or more items (${dups.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    color = Color(0xFFC62828), modifier = Modifier.padding(top = 12.dp))
+                Text("Scanning these can put the wrong item on a bill. Open Size folder of the wrong item and remove the barcode there.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                dups.forEach { (code, where) ->
+                    Card(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text("Barcode $code", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            where.forEach { Text("• $it", fontSize = 13.sp) }
+                        }
+                    }
+                }
+            }
+            if (list.isEmpty() && dups.isEmpty()) EmptyState("All good. Stock and barcodes match.")
         }
         items(list, key = { "${it.pid}|${it.colour}|${it.size}" }) { m ->
             Card(Modifier.fillMaxWidth()) {

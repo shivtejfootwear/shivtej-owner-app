@@ -39,7 +39,8 @@ sealed interface Route {
     data class ProductEdit(val id: String?) : Route
     data class Stock(val tab: Int = 0, val filter: String = "all") : Route
     object Pos : Route
-    data class Receipt(val billId: String) : Route
+    /** [focus] = "article|colour|size" of the item the bill was opened for (shown at the top of the receipt). */
+    data class Receipt(val billId: String, val focus: String = "") : Route
     data class Orders(val mode: String = "all") : Route
     data class OrderDetail(val id: String) : Route
     object Customers : Route

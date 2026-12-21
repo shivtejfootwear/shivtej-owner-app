@@ -479,7 +479,7 @@ fun Shell(app: App) {
                     is Route.ProductEdit -> ProductEditScreen(app, nav, route.id)
                     is Route.Stock -> StockScreen(app, route.tab, route.filter)
                     Route.Pos -> PosScreen(app, nav)
-                    is Route.Receipt -> ReceiptScreen(app, nav, route.billId)
+                    is Route.Receipt -> ReceiptScreen(app, nav, route.billId, route.focus)
                     is Route.Orders -> if (route.mode == "all") OnlineOrdersScreen(app, nav) else OrdersScreen(app, nav, route.mode)
                     is Route.OrderDetail -> OrderDetailScreen(app, nav, route.id)
                     Route.Customers -> CustomersScreen(app, nav, fixedKind = "shop")

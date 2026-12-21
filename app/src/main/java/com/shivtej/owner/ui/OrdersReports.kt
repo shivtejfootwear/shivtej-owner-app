@@ -280,7 +280,7 @@ fun ReportsScreen(app: App, nav: Nav) {
                     val amt = lines.sumOf { it.second.qty * it.second.price }
                     SectionTitle(value.substringAfter("|") + " (" + value.substringBefore("|") + ") · $qty pcs · ${money(app, amt)}")
                     lines.sortedByDescending { it.first.createdAt }.forEach { (bl, it) ->
-                        Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Receipt(bl.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Receipt(bl.id, "${it.article}|${it.colour}|${it.size}")) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("${bl.billNo} · ${it.colour} · Size ${it.size}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 Text(fmt.format(Date(bl.createdAt)) + " · " + bl.method, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
