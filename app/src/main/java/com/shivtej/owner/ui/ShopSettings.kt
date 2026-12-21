@@ -128,6 +128,7 @@ fun ShopSettingsScreen(app: App, nav: Nav) {
 
         item { SectionTitle("Bill number") }
         item { BillNumberSettings(app) }
+        item { GoogleContactsCard(app) }
         item { SectionTitle("Bill text") }
         item { OutlinedTextField(thanks, { thanks = it.take(60) }, label = { Text("Thank you line") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
         item {

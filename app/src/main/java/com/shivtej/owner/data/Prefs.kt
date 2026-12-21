@@ -84,6 +84,14 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("bill_counter", 0)
         set(v) = sp.edit().putInt("bill_counter", v).apply()
     /** Bill settings: the letters before the bill number (B261221-0169) */
+    /** Google account (email) where customer numbers are saved as contacts. "" = not chosen yet. */
+    var gContactsAccount: String
+        get() = sp.getString("g_contacts_account", "") ?: ""
+        set(v) = sp.edit().putString("g_contacts_account", v).apply()
+    /** Save every new customer number to Google Contacts by itself. */
+    var gContactsAuto: Boolean
+        get() = sp.getBoolean("g_contacts_auto", true)
+        set(v) = sp.edit().putBoolean("g_contacts_auto", v).apply()
     var billPrefix: String
         get() = sp.getString("bill_prefix", "B") ?: "B"
         set(v) = sp.edit().putString("bill_prefix", v).apply()

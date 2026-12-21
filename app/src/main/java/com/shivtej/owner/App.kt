@@ -72,6 +72,11 @@ class App : Application() {
         cart = com.shivtej.owner.data.CartStore(prefs)
         printer = com.shivtej.owner.util.PrinterManager(this, prefs)
         repo.onChanged = { sync.kick() }
+        repo.onCustomerSeen = { name, mobile ->
+            val acc = prefs.gContactsAccount
+            if (prefs.gContactsAuto && acc.isNotBlank() && com.shivtej.owner.util.GContacts.hasPermission(this))
+                scope.launch(Dispatchers.IO) { runCatching { com.shivtej.owner.util.GContacts.save(this@App, acc, name, mobile) } }
+        }
         if (dbRefusal == null) {
             SyncWorker.schedule(this)
             // the startup stock repair (fixQtyFromBarcodes) is OFF: it pushed stock changes from every phone that had not set its flag,

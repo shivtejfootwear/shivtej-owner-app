@@ -2,6 +2,17 @@ package com.shivtej.owner.ui
 
 import android.content.Context
 import android.content.Intent
+import android.accounts.AccountManager
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import com.shivtej.owner.util.GContacts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -63,6 +74,7 @@ fun CustomerNumbersScreen(app: App) {
                 Text("CSV")
             }
         }
+        GoogleContactsCard(app)
         Text("Gender is set on the bill (MALE / FEMALE) or on the customer's page. Customers saved before this update show under \"All\" until you set it.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
         rows.forEach { (c, m) ->
@@ -102,4 +114,78 @@ private fun shareFile(ctx: Context, name: String, mime: String, body: String) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     ctx.startActivity(Intent.createChooser(i, "Share customer numbers").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+
+/**
+ * Google Contacts: customer numbers saved in the owner's Google account (his email).
+ * Pick the email once; after that every new customer number on a bill is saved by itself.
+ */
+@Composable
+fun GoogleContactsCard(app: App) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var account by remember { mutableStateOf(app.prefs.gContactsAccount) }
+    var auto by remember { mutableStateOf(app.prefs.gContactsAuto) }
+    var busy by remember { mutableStateOf(false) }
+    val gBlue = Color(0xFF1A73E8)
+
+    fun saveAllNow(acc: String) {
+        busy = true
+        scope.launch {
+            val list = app.repo.posCustomers.first().mapNotNull { c ->
+                val m = BillMath.normMobile(c.mobile); if (m.length == 10) c.name to m else null
+            }
+            val (added, there) = withContext(Dispatchers.IO) { GContacts.saveAll(ctx, acc, list) }
+            busy = false
+            toast(ctx, "$added new contacts saved to $acc · $there were already there")
+        }
+    }
+
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val name = r.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME).orEmpty()
+        if (r.resultCode == Activity.RESULT_OK && name.isNotBlank()) {
+            app.prefs.gContactsAccount = name; account = name
+            app.prefs.gContactsAuto = true; auto = true
+            saveAllNow(name)
+        }
+    }
+    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        if (res.values.all { it }) {
+            if (account.isBlank()) runCatching {
+                chooser.launch(AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null))
+            }.onFailure { toast(ctx, "No Google account on this phone") }
+            else saveAllNow(account)
+        } else toast(ctx, "Contacts permission is needed to save numbers to your email")
+    }
+    fun start() = perms.launch(arrayOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.WRITE_CONTACTS))
+
+    OutlinedCard(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Google Contacts (your email)", fontWeight = FontWeight.Bold)
+            if (account.isBlank()) {
+                Text("Save customer numbers in your Google account. They show on every phone and computer with that email.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { start() }, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = gBlue),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Save to Google Contacts") }
+            } else {
+                Text("Account: $account", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Auto save new customers", fontSize = 14.sp)
+                        Text("A new mobile number on a bill is saved to your email by itself.", fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = auto, onCheckedChange = { auto = it; app.prefs.gContactsAuto = it; if (it && !GContacts.hasPermission(ctx)) start() })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    Button(onClick = { start() }, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = gBlue),
+                        modifier = Modifier.weight(1f)) { Text(if (busy) "Saving…" else "Save all now") }
+                    OutlinedButton(onClick = {
+                        runCatching { chooser.launch(AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null)) }
+                    }, enabled = !busy) { Text("Change email") }
+                }
+            }
+        }
+    }
 }

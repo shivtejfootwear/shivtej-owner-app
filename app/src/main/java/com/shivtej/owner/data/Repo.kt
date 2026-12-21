@@ -194,6 +194,8 @@ private fun activityJsonList(s: String): List<String> =
     runCatching { JSONArray(s).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
 
 class Repo(private val db: AppDb, val prefs: Prefs) {
+    /** Called with (name, 10-digit mobile) whenever a customer number is saved or billed (Google Contacts auto save). */
+    var onCustomerSeen: ((String, String) -> Unit)? = null
     private val dao = db.dao()
     /** Called after every change made on this phone: the next download writes every product again (the safe way). */
     var onChanged: () -> Unit = {}
@@ -998,6 +1000,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             // A NEW customer is not saved here: the receipt screen offers to save them (see SaveCustomerOffer).
             if (bill.customerMobile.isNotEmpty()) {
                 val old = dao.posCustomer(bill.customerMobile)
+                val seenName = (old?.name ?: "").ifBlank { cName }
+                if (seenName.isNotBlank() && bill.customerMobile.length == 10) runCatching { onCustomerSeen?.invoke(seenName, bill.customerMobile) }
                 if (old != null) {
                     val name = old.name.ifBlank { cName }
                     val addr = old.address.ifBlank { cAddr }
@@ -1337,6 +1341,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             saved = c
         }
         onChanged()
+        runCatching { onCustomerSeen?.invoke(saved!!.name, m) }
         return saved!!
     }
 
