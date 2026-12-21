@@ -16,7 +16,7 @@ import kotlin.math.sin
  *  again = the same piece scanned again: three quick mid beeps (1000 Hz) + a double vibration
  *  fail  = not valid / not found / already used elsewhere: a low square buzz (160 Hz) + a long vibration
  * These are the samples the owner picked (OK A, AGAIN C, FAIL B).
- * The sound is on/off from the "आवाज़" switch in the stock check (prefs.stockCheckSound).
+ * The sound is on/off from the "Sound" switch in the stock check (prefs.stockCheckSound).
  */
 object Beeps {
     private const val RATE = 22050

@@ -69,19 +69,19 @@ private const val MAX_SLIDES = 6
 /** Season animations on the website. Same keys and order as season.js in the website (calendar order). */
 private data class SeasonItem(val key: String, val hi: String, val en: String, val what: String)
 private val SEASONS = listOf(
-    SeasonItem("sankranti", "मकर संक्रांति", "Makar Sankranti", "पतंगें, हवा की आवाज़"),
-    SeasonItem("republic", "गणतंत्र / स्वतंत्रता दिवस", "Republic & Independence Day", "तिरंगे की पंखुड़ियाँ, ढोल और घंटी"),
-    SeasonItem("holi", "होली", "Holi", "उड़ता गुलाल, ढोल"),
-    SeasonItem("padwa", "गुढी पाडवा", "Gudi Padwa", "आम के पत्ते और गेंदे का तोरण, घंटी"),
-    SeasonItem("summer", "गर्मी", "Summer", "धूप, तितलियाँ, चिड़ियों की आवाज़"),
-    SeasonItem("eid", "ईद", "Eid", "चाँद, तारे, कंदील, घंटियाँ"),
-    SeasonItem("monsoon", "बरसात", "Monsoon", "बारिश, बिजली, बारिश की आवाज़"),
-    SeasonItem("ganesh", "गणपति", "Ganesh Chaturthi", "जास्वंद और गेंदे के फूल, ढोल-ताशा, घंटी"),
-    SeasonItem("navratri", "नवरात्रि / दसरा", "Navratri & Dussehra", "रंगीन पंखुड़ियाँ, सुनहरी चमक, डांडिया"),
-    SeasonItem("diwali", "दिवाली", "Diwali", "दीये, आकाश कंदील, आतिशबाज़ी, पटाखे"),
-    SeasonItem("winter", "सर्दी", "Winter", "बर्फ़, ठंडी हवा"),
-    SeasonItem("christmas", "क्रिसमस", "Christmas", "रंगीन लाइटें, बर्फ़, घंटियाँ"),
-    SeasonItem("newyear", "नया साल", "New Year", "कंफ़ेटी, सुनहरी आतिशबाज़ी")
+    SeasonItem("sankranti", "Makar Sankranti", "Makar Sankranti", "Kites, wind sound"),
+    SeasonItem("republic", "Republic / Independence Day", "Republic & Independence Day", "Tricolour petals, dhol and bells"),
+    SeasonItem("holi", "Holi", "Holi", "Flying gulal, dhol"),
+    SeasonItem("padwa", "Gudi Padwa", "Gudi Padwa", "Mango leaf and marigold toran, bells"),
+    SeasonItem("summer", "Summer", "Summer", "Sunshine, butterflies, bird sounds"),
+    SeasonItem("eid", "Eid", "Eid", "Moon, stars, lanterns, bells"),
+    SeasonItem("monsoon", "Monsoon", "Monsoon", "Rain, lightning, rain sound"),
+    SeasonItem("ganesh", "Ganpati", "Ganesh Chaturthi", "Hibiscus and marigold flowers, dhol-tasha, bells"),
+    SeasonItem("navratri", "Navratri / Dussehra", "Navratri & Dussehra", "Colourful petals, golden sparkle, dandiya"),
+    SeasonItem("diwali", "Diwali", "Diwali", "Diyas, sky lanterns, fireworks, crackers"),
+    SeasonItem("winter", "Winter", "Winter", "Snow, cold wind"),
+    SeasonItem("christmas", "Christmas", "Christmas", "Colourful lights, snow, bells"),
+    SeasonItem("newyear", "New Year", "New Year", "Confetti, golden fireworks")
 )
 
 /** One extra screen of the home slider. kind is "photo" or "video" (empty url = plain red background). */
@@ -123,8 +123,8 @@ fun AdminPortalScreen(app: App, nav: Nav) {
     var announceText by remember { mutableStateOf("") }
     var freeAbove by remember { mutableStateOf("") }
     var trustOn by remember { mutableStateOf(false) }
-    var trust1 by remember { mutableStateOf("100% ओरिजिनल प्रोडक्ट") }
-    var trust2 by remember { mutableStateOf("सुरक्षित भुगतान") }
+    var trust1 by remember { mutableStateOf("100% original products") }
+    var trust2 by remember { mutableStateOf("Secure payment") }
     var promoOn by remember { mutableStateOf(false) }
     var promoText by remember { mutableStateOf("") }
     var promoCode by remember { mutableStateOf("") }
@@ -289,7 +289,7 @@ fun AdminPortalScreen(app: App, nav: Nav) {
             announceText = s.optString("announceText", "")
             freeAbove = s.optString("freeDeliveryAbove", "")
             trustOn = s.optBoolean("trustOn", false)
-            trust1 = s.optString("trust1", "100% ओरिजिनल प्रोडक्ट"); trust2 = s.optString("trust2", "सुरक्षित भुगतान")
+            trust1 = s.optString("trust1", "100% original products"); trust2 = s.optString("trust2", "Secure payment")
             promoOn = s.optBoolean("promoOn", false)
             promoText = s.optString("promoText", ""); promoCode = s.optString("promoCode", "")
             promoTerms = s.optString("promoTerms", "")
@@ -574,32 +574,32 @@ fun AdminPortalScreen(app: App, nav: Nav) {
                 if (filmOpen in 0 until films.size) {
                     val i = filmOpen
                     val f = films[i]
-                    TextButton(onClick = { filmOpen = -1 }) { Text("‹ फ़िल्म की सूची") }
-                    Text("फ़िल्म ${i + 1} · ${(i + 1) * 6} प्रोडक्ट के बाद", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text(if (f.article.isBlank()) "पहले फ़िल्म की लाइन में आर्टिकल कोड डालें।" else "आर्टिकल ${f.article}",
+                    TextButton(onClick = { filmOpen = -1 }) { Text("‹ Film list") }
+                    Text("Film ${i + 1} · after ${(i + 1) * 6} products", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(if (f.article.isBlank()) "First type the article code in the film row." else "Article ${f.article}",
                         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Column(Modifier.padding(12.dp)) {
-                            Text("प्रोडक्ट", fontWeight = FontWeight.SemiBold)
-                            Text("वेबसाइट पर इस आर्टिकल का पेज खुलेगा।", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Product", fontWeight = FontWeight.SemiBold)
+                            Text("This article's page opens on the website.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedButton(
                                 onClick = {
                                     ctx.startActivity(Intent(Intent.ACTION_VIEW,
                                         Uri.parse("https://shivtejfootwear.com/?article=" + Uri.encode(f.article))))
                                 },
                                 enabled = f.article.isNotBlank()
-                            ) { Text("प्रोडक्ट खोलें") }
+                            ) { Text("Open product") }
                         }
                     }
                     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("म्यूट / अनम्यूट", fontWeight = FontWeight.SemiBold)
+                                Text("Mute / Unmute", fontWeight = FontWeight.SemiBold)
                                 Text(
                                     when {
-                                        !f.isVideo -> "फ़ोटो है, इसमें आवाज़ नहीं होती"
-                                        f.muted -> "अभी: म्यूट (आवाज़ बंद)"
-                                        else -> "अभी: अनम्यूट (आवाज़ चालू)"
+                                        !f.isVideo -> "It is a photo, it has no sound"
+                                        f.muted -> "Now: Muted (sound off)"
+                                        else -> "Now: Unmuted (sound on)"
                                     },
                                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -607,36 +607,36 @@ fun AdminPortalScreen(app: App, nav: Nav) {
                             Switch(f.muted, { films[i] = f.copy(muted = it) }, enabled = f.isVideo && ready && uploadingSlot == null)
                         }
                     }
-                    Text("म्यूट चालू हो तो फ़िल्म बिना आवाज़ चलेगी और वेबसाइट पर \"आवाज़ चालू करें\" का बटन दिखेगा।",
+                    Text("When mute is on, the film plays without sound and the website shows a \"Turn sound on\" button.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SaveWebsiteButton(enabled = saving) { saveWebsite() }
                 } else {
-                    Text("वेबसाइट पर हर 6 प्रोडक्ट के बाद एक फ़िल्म आएगी: फ़िल्म 1 के बाद 6 प्रोडक्ट, फ़िल्म 2 के बाद 12, फ़िल्म 3 के बाद 18, फ़िल्म 4 के बाद 24। " +
-                        "हर लाइन में वीडियो या फ़ोटो डालें। आर्टिकल कोड डालकर लाइन खोलें, वहाँ \"प्रोडक्ट\" और \"म्यूट / अनम्यूट\" के विकल्प होंगे।",
+                    Text("On the website a film shows after every 6 products: film 1 after 6 products, film 2 after 12, film 3 after 18, film 4 after 24. " +
+                        "Put a video or photo in each row. Type the article code to open the row; it has \"Product\" and \"Mute / Unmute\" options.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     films.forEachIndexed { i, f ->
                         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                             Column(Modifier.padding(12.dp)) {
-                                Text("${i + 1}. फ़िल्म ${i + 1} · ${(i + 1) * 6} प्रोडक्ट के बाद", fontWeight = FontWeight.SemiBold)
+                                Text("${i + 1}. Film ${i + 1} · after ${(i + 1) * 6} products", fontWeight = FontWeight.SemiBold)
                                 Text(
                                     when {
-                                        f.url.isBlank() -> "अभी कुछ नहीं डला है (यह लाइन वेबसाइट पर नहीं दिखेगी)"
-                                        f.isVideo -> "वीडियो अपलोड हो गया"
-                                        else -> "फ़ोटो अपलोड हो गई"
+                                        f.url.isBlank() -> "Nothing added yet (this row will not show on the website)"
+                                        f.isVideo -> "Video uploaded"
+                                        else -> "Photo uploaded"
                                     },
                                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = { pickPhoto("film", i) }, enabled = ready && uploadingSlot == null) {
-                                        Text(if (uploadingSlot == "film$i") "अपलोड हो रहा है..." else "वीडियो या फ़ोटो चुनें")
+                                        Text(if (uploadingSlot == "film$i") "Uploading..." else "Choose video or photo")
                                     }
                                     if (f.url.isNotBlank()) {
-                                        TextButton(onClick = { films[i] = FilmDraft() }, enabled = ready && uploadingSlot == null) { Text("हटाएँ") }
+                                        TextButton(onClick = { films[i] = FilmDraft() }, enabled = ready && uploadingSlot == null) { Text("Remove") }
                                     }
                                 }
-                                SuggestField("आर्टिकल कोड (इस लाइन को खोलने के लिए)", f.article, suggestionsFor(f.article, articleOptions)) { films[i] = films[i].copy(article = it.trim()) }
+                                SuggestField("Article code (to open this row)", f.article, suggestionsFor(f.article, articleOptions)) { films[i] = films[i].copy(article = it.trim()) }
                                 if (f.article.isNotBlank()) {
-                                    TextButton(onClick = { filmOpen = i }) { Text("${f.article} खोलें ›") }
+                                    TextButton(onClick = { filmOpen = i }) { Text("Open ${f.article} ›") }
                                 }
                             }
                         }
@@ -717,13 +717,13 @@ fun AdminPortalScreen(app: App, nav: Nav) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(announceOn, { announceOn = it }); Spacer(Modifier.width(8.dp)); Text("Top bar on the website")
                 }
-                Field("Top bar text (example: ₹999 से ऊपर फ्री डिलीवरी)", announceText) { announceText = it }
+                Field("Top bar text (example: Free delivery above ₹999)", announceText) { announceText = it }
                 SaveWebsiteButton(enabled = saving) { saveWebsite() }
             }
             "trust" -> {
-                SwitchRow("Trust line under the top bar (भारत में डिलीवरी हमेशा दिखेगा)", trustOn) { trustOn = it }
-                Field("Trust point 1 (example: 100% ओरिजिनल प्रोडक्ट)", trust1) { trust1 = it }
-                Field("Trust point 2 (example: सुरक्षित भुगतान)", trust2) { trust2 = it }
+                SwitchRow("Trust line under the top bar (Delivery across India always shows)", trustOn) { trustOn = it }
+                Field("Trust point 1 (example: 100% original products)", trust1) { trust1 = it }
+                Field("Trust point 2 (example: Secure payment)", trust2) { trust2 = it }
                 SaveWebsiteButton(enabled = saving) { saveWebsite() }
             }
             "promo" -> {
@@ -909,31 +909,31 @@ private val AdminIndigo = Color(0xFF3949AB)
 private val AdminSlate = Color(0xFF546E7A)
 
 private val ADMIN_GROUPS = listOf(
-    AdminGroup("वेबसाइट के टेक्स्ट और फ़ोटो", listOf(
-        AdminTileItem("text", "मुख्य हेडिंग और टेक्स्ट", "हेडिंग, छोटा टेक्स्ट, टेक्स्ट एनिमेशन", Icons.Filled.Edit, AdminRed),
-        AdminTileItem("photos", "फ़ोटो और वीडियो", "ऊपर का फ़ोटो, फ़्लोटिंग सैंडल, बैंड", Icons.Filled.PhotoLibrary, AdminOrange),
-        AdminTileItem("films", "ब्रांड फिल्में और वीडियो", "4 लाइन: 6, 12, 18, 24 प्रोडक्ट के बाद", Icons.Filled.VideoLibrary, AdminPurple),
-        AdminTileItem("slider", "होम स्लाइडर और बीच का बैंड", "स्लाइड, दिखाएँ या छिपाएँ, क्रम", Icons.Filled.PlayCircle, AdminOrange),
-        AdminTileItem("social", "Instagram, Facebook, WhatsApp", "सोशल लिंक और WhatsApp नंबर", Icons.Filled.Share, AdminBlue)
+    AdminGroup("Website text and photos", listOf(
+        AdminTileItem("text", "Main heading and text", "Heading, small text, text animation", Icons.Filled.Edit, AdminRed),
+        AdminTileItem("photos", "Photos and videos", "Top photo, floating sandal, band", Icons.Filled.PhotoLibrary, AdminOrange),
+        AdminTileItem("films", "Brand films and videos", "4 rows: after 6, 12, 18, 24 products", Icons.Filled.VideoLibrary, AdminPurple),
+        AdminTileItem("slider", "Home slider and middle band", "Slides, show or hide, order", Icons.Filled.PlayCircle, AdminOrange),
+        AdminTileItem("social", "Instagram, Facebook, WhatsApp", "Social links and WhatsApp number", Icons.Filled.Share, AdminBlue)
     )),
-    AdminGroup("वेबसाइट की सेटिंग", listOf(
-        AdminTileItem("switches", "वेबसाइट बंद करें और ऊपर की पट्टी", "बंद पेज का संदेश, टॉप बार", Icons.Filled.Warning, AdminRed),
-        AdminTileItem("trust", "भरोसे की पट्टी", "दो छोटी बातें, डिलीवरी अपने-आप", Icons.Filled.Checklist, AdminTeal),
-        AdminTileItem("promo", "प्रोमो बैनर", "कूपन कोड वाला बैनर", Icons.Filled.AddCircle, AdminPurple),
-        AdminTileItem("offer", "आज का ऑफ़र पॉपअप", "वेबसाइट पर खुलने वाला ऑफ़र बॉक्स", Icons.Filled.Notifications, AdminIndigo),
-        AdminTileItem("store", "दुकान का पता और समय", "Google Maps लिंक, दुकान का समय", Icons.Filled.Place, AdminTeal),
-        AdminTileItem("featured", "चुने हुए प्रोडक्ट", "होम पर दिखने वाले article codes", Icons.Filled.Storefront, AdminBlue),
-        AdminTileItem("lowstock", "स्टॉक कम होने का संदेश", "\"सिर्फ़ N बचे\" दिखाना", Icons.Filled.Inventory, AdminOrange),
-        AdminTileItem("motion", "ऊपर का बटन और स्क्रॉल", "बटन का नाम और लिंक, स्क्रॉल एनिमेशन", Icons.Filled.Sync, AdminIndigo),
-        AdminTileItem("season", "मौसम का एनिमेशन", "13 मौसम, एक समय पर एक", Icons.Filled.Dashboard, AdminPurple)
+    AdminGroup("Website settings", listOf(
+        AdminTileItem("switches", "Close website and top strip", "Closed page message, top bar", Icons.Filled.Warning, AdminRed),
+        AdminTileItem("trust", "Trust strip", "Two short points, delivery automatic", Icons.Filled.Checklist, AdminTeal),
+        AdminTileItem("promo", "Promo banner", "Coupon code banner", Icons.Filled.AddCircle, AdminPurple),
+        AdminTileItem("offer", "Today's offer popup", "Offer box that opens on the website", Icons.Filled.Notifications, AdminIndigo),
+        AdminTileItem("store", "Shop address and hours", "Google Maps link, shop hours", Icons.Filled.Place, AdminTeal),
+        AdminTileItem("featured", "Selected products", "Article codes shown on home", Icons.Filled.Storefront, AdminBlue),
+        AdminTileItem("lowstock", "Low stock message", "Show \"Only N left\"", Icons.Filled.Inventory, AdminOrange),
+        AdminTileItem("motion", "Top button and scroll", "Button name and link, scroll animation", Icons.Filled.Sync, AdminIndigo),
+        AdminTileItem("season", "Season animation", "13 seasons, one at a time", Icons.Filled.Dashboard, AdminPurple)
     )),
-    AdminGroup("ऑर्डर, पैकिंग और कूपन", listOf(
-        AdminTileItem("orders", "ऑनलाइन ऑर्डर", "ऑर्डर खोलें, पैक करें, शिप करें", Icons.Filled.ShoppingCart, AdminRed),
-        AdminTileItem("packing", "पैकिंग चार्ज और मुफ़्त डिलीवरी", "हर वेबसाइट ऑर्डर पर चार्ज", Icons.Filled.LocalShipping, AdminOrange),
-        AdminTileItem("coupons", "कूपन", "कूपन बनाएँ, चालू या बंद करें", Icons.Filled.Receipt, AdminBlue)
+    AdminGroup("Orders, packing and coupons", listOf(
+        AdminTileItem("orders", "Online orders", "Open, pack and ship orders", Icons.Filled.ShoppingCart, AdminRed),
+        AdminTileItem("packing", "Packing charge and free delivery", "Charge on every website order", Icons.Filled.LocalShipping, AdminOrange),
+        AdminTileItem("coupons", "Coupons", "Create coupons, turn them on or off", Icons.Filled.Receipt, AdminBlue)
     )),
-    AdminGroup("डेटा", listOf(
-        AdminTileItem("export", "CSV एक्सपोर्ट और सिंक", "ऑर्डर और ग्राहक की फ़ाइल, Sync now", Icons.Filled.Storage, AdminSlate)
+    AdminGroup("Data", listOf(
+        AdminTileItem("export", "CSV export and sync", "Orders and customers file, Sync now", Icons.Filled.Storage, AdminSlate)
     ))
 )
 
@@ -942,7 +942,7 @@ private fun adminPageTitle(key: String): String =
 
 @Composable
 private fun AdminMenu(onOpen: (String) -> Unit) {
-    Text("नीचे किसी विकल्प पर टैप करें। हर विकल्प अपने अलग पेज पर खुलेगा।",
+    Text("Tap an option below. Each option opens on its own page.",
         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     ADMIN_GROUPS.forEach { group ->
         Text(group.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,

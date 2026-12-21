@@ -147,9 +147,9 @@ internal fun ContinuousScanner(height: Dp = 190.dp, onCode: (String) -> Unit) {
 fun StockCheckPage(app: App) {
     var open by remember { mutableStateOf(true) }
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text("स्टॉक चेक", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        Text("स्कैनर खुला रहेगा। हर स्कैन पर वाइब्रेशन होगा।", fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
-        Button(onClick = { open = true }) { Text("स्टॉक चेक खोलें") }
+        Text("Stock check", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Text("The scanner stays open. It vibrates on each scan.", fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+        Button(onClick = { open = true }) { Text("Open stock check") }
     }
     if (open) StockCheckDialog(app) { open = false }
 }
@@ -228,7 +228,7 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
     val st = state.value
     var soundOn by remember { mutableStateOf(app.repo.prefs.stockCheckSound) }
     var tab by remember { mutableIntStateOf(0) }
-    var lastText by remember { mutableStateOf("स्कैनर चालू है, बारकोड दिखाइए") }
+    var lastText by remember { mutableStateOf("Scanner is on, show the barcode") }
     var lastRed by remember { mutableStateOf(false) }
     var lastCode by remember { mutableStateOf("") }
     var lastAt by remember { mutableLongStateOf(0L) }
@@ -307,33 +307,33 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
                 // sold earlier: never counted in stock; ask whether the customer brought it back
                 feedback.notFound(); lastRed = true
                 val s = app.repo.soldInfo(code)!!
-                lastText = "बिका हुआ: ${s.article} · ${s.colour} · ${s.size} (${s.bill})"
+                lastText = "Sold: ${s.article} · ${s.colour} · ${s.size} (${s.bill})"
                 soldHit = s
             }
             hit == null -> {
                 feedback.notFound(); lastRed = true
-                lastText = "बारकोड नहीं मिला: $code"
+                lastText = "Barcode not found: $code"
             }
             st.brand.isNotEmpty() && st.brand != hit.brand -> {
                 feedback.notFound(); lastRed = true
-                lastText = "यह आइटम इस ब्रांड का नहीं: ${hit.article} · ${hit.colour} · ${hit.size}"
+                lastText = "This item is not of this brand: ${hit.article} · ${hit.colour} · ${hit.size}"
             }
             st.type.isNotEmpty() && st.type != hit.type -> {
                 feedback.notFound(); lastRed = true
-                lastText = "यह आइटम इस टाइप का नहीं: ${hit.article} · ${hit.colour} · ${hit.size}"
+                lastText = "This item is not of this type: ${hit.article} · ${hit.colour} · ${hit.size}"
             }
             st.colour.isNotEmpty() && st.colour != hit.colour.trim().uppercase() -> {
                 feedback.notFound(); lastRed = true
-                lastText = "यह आइटम इस रंग का नहीं: ${hit.article} · ${hit.colour} · ${hit.size}"
+                lastText = "This item is not of this colour: ${hit.article} · ${hit.colour} · ${hit.size}"
             }
             st.scanned.containsKey(code) -> {
                 feedback.again(); lastRed = true
-                lastText = "दो बार स्कैन: ${hit.article} · ${hit.colour} · ${hit.size}"
+                lastText = "Scanned twice: ${hit.article} · ${hit.colour} · ${hit.size}"
             }
             else -> {
                 st.scanned[code] = now
                 feedback.ok(); lastRed = false
-                lastText = "स्कैन ✓ ${hit.article} · ${hit.colour} · ${hit.size}"
+                lastText = "Scanned ✓ ${hit.article} · ${hit.colour} · ${hit.size}"
                 save()
             }
         }
@@ -345,27 +345,27 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
     soldHit?.let { s ->
         AlertDialog(
             onDismissRequest = { soldHit = null },
-            title = { Text("यह माल बिका हुआ है") },
-            text = { Text("${s.article} · ${s.colour} · साइज़ ${s.size}\nबिल: ${s.bill}\nयह स्टॉक में नहीं है, गिनती में नहीं जुड़ेगा।\nकिसी ग्राहक ने वापस किया है तो स्टॉक में जोड़ें।") },
+            title = { Text("This item is sold") },
+            text = { Text("${s.article} · ${s.colour} · Size ${s.size}\nBill: ${s.bill}\nThis piece is not in stock, so it is not counted.\nIf a customer returned it, add it back to stock.") },
             confirmButton = { TextButton(onClick = {
                 soldHit = null
                 scopeSold.launch {
                     val ok = runCatching { app.repo.restockSold(s.code) }.getOrDefault(false)
-                    lastText = if (ok) "वापसी: स्टॉक में जुड़ा ${s.article} · ${s.colour} · ${s.size}" else "स्टॉक में नहीं जुड़ पाया"
+                    lastText = if (ok) "Return: added to stock ${s.article} · ${s.colour} · ${s.size}" else "Could not add to stock"
                     lastRed = !ok
                     tick++
                 }
-            }) { Text("हाँ, वापसी है: स्टॉक में जोड़ें") } },
-            dismissButton = { TextButton(onClick = { soldHit = null }) { Text("नहीं, बस देखा") } }
+            }) { Text("Yes, it is a return: add to stock") } },
+            dismissButton = { TextButton(onClick = { soldHit = null }) { Text("No, just looked") } }
         )
     }
     fun shareCheck() {
-        val sb = StringBuilder("स्टॉक चेक · ").append(if (st.cat.isEmpty()) "ALL" else st.cat).append("\n")
-        sb.append("\nस्कैन हुए (").append(scannedHere.size).append("):\n")
+        val sb = StringBuilder("Stock check · ").append(if (st.cat.isEmpty()) "ALL" else st.cat).append("\n")
+        sb.append("\nScanned (").append(scannedHere.size).append("):\n")
         sizeRows.forEach { r -> r.codes.filter { it in st.scanned }.forEach { c -> sb.append("${r.article} · ${r.colour} · ${r.size} · $c\n") } }
-        sb.append("\nनहीं स्कैन हुए ($missingCount):\n")
+        sb.append("\nNot scanned ($missingCount):\n")
         sizeRows.forEach { r -> r.codes.filter { it !in st.scanned }.forEach { c -> sb.append("${r.article} · ${r.colour} · ${r.size} · $c\n") } }
-        sb.append("\nबिना बारकोड (हाथ से): $handCounted\n")
+        sb.append("\nNo barcode (counted by hand): $handCounted\n")
         val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, sb.toString())
         ctx.startActivity(Intent.createChooser(share, "Share stock check").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -378,11 +378,11 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
                     Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Wordmark()
                         Spacer(Modifier.weight(1f))
-                        OverlayChip(if (soundOn) "🔊 चालू" else "🔇 बंद") {
+                        OverlayChip(if (soundOn) "🔊 On" else "🔇 Off") {
                             soundOn = !soundOn; app.repo.prefs.stockCheckSound = soundOn
                         }
                         Spacer(Modifier.width(6.dp))
-                        OverlayChip("बंद करें", onClose)
+                        OverlayChip("Close", onClose)
                     }
                     Text(lastText, color = if (lastRed) Color(0xFFFF8A80) else Color(0xFFA5D6A7),
                         fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
@@ -397,23 +397,23 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("$pct%", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("स्कैन $scannedTotal · कुल $totalPieces", fontSize = 13.sp, color = Color(0xFF6E6E73))
+                        Text("Scanned $scannedTotal · Total $totalPieces", fontSize = 13.sp, color = Color(0xFF6E6E73))
                     }
                     LinearProgressIndicator(
                         progress = if (totalPieces == 0) 0f else scannedTotal.toFloat() / totalPieces,
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp),
                         color = Color(0xFF2E7D32), trackColor = Color(0xFFECEEF2))
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        Text("बाकी $missingCount", fontSize = 13.sp, color = Color(0xFFC62828), fontWeight = FontWeight.SemiBold)
-                        if (soldCount > 0) Text("  · बिका हुआ (गिनती में नहीं): $soldCount", fontSize = 12.sp, color = Color(0xFF8E0000))
+                        Text("Left $missingCount", fontSize = 13.sp, color = Color(0xFFC62828), fontWeight = FontWeight.SemiBold)
+                        if (soldCount > 0) Text("  · Sold (not counted): $soldCount", fontSize = 12.sp, color = Color(0xFF8E0000))
                         Spacer(Modifier.weight(1f))
-                        Text("हाथ से गिनती: $handCounted", fontSize = 12.sp, color = Color(0xFF6E6E73))
+                        Text("Counted by hand: $handCounted", fontSize = 12.sp, color = Color(0xFF6E6E73))
                     }
                 }
 
                 TabRow(selectedTabIndex = tab) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("स्कैन हुए ($scannedTotal)") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("नहीं स्कैन हुए ($missingCount)") })
+                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Scanned ($scannedTotal)") })
+                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Not scanned ($missingCount)") })
                 }
 
                 // filters: ALL (everything together), then brand, type and colour
@@ -437,13 +437,13 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
                                     Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                                 }
                                 items(got, key = { "s_${it.pid}|${it.colour}|${it.size}" }) { r ->
-                                    Text("  साइज़ ${r.size}:  ${gotOf(r)} / ${totalOf(r)}" +
-                                        if (r.noBarcode > 0) "  (बिना बारकोड ${r.noBarcode})" else "",
+                                    Text("  Size ${r.size}:  ${gotOf(r)} / ${totalOf(r)}" +
+                                        if (r.noBarcode > 0) "  (no barcode ${r.noBarcode})" else "",
                                         fontSize = 13.sp, modifier = Modifier.padding(vertical = 1.dp))
                                 }
                             }
                         }
-                        if (byItem.values.none { rows -> rows.any { gotOf(it) > 0 } }) item { Text("अभी कोई आइटम स्कैन नहीं हुआ", fontSize = 13.sp) }
+                        if (byItem.values.none { rows -> rows.any { gotOf(it) > 0 } }) item { Text("No item scanned yet", fontSize = 13.sp) }
                     } else {
                         val byItem = sizeRows.groupBy { "${it.article} · ${it.colour}" }
                         byItem.forEach { (title, rows) ->
@@ -454,7 +454,7 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
                             items(missRows, key = { "m_${it.pid}|${it.colour}|${it.size}" }) { r ->
                                 val miss = totalOf(r) - gotOf(r)
                                 Column(Modifier.padding(start = 8.dp, bottom = 4.dp)) {
-                                    Text("साइज़ ${r.size}: बाकी $miss" + if (r.noBarcode > 0) " · बिना बारकोड ${r.noBarcode}" else "",
+                                    Text("Size ${r.size}: left $miss" + if (r.noBarcode > 0) " · No barcode ${r.noBarcode}" else "",
                                         fontSize = 13.sp, color = Color(0xFFC62828))
                                     if (r.noBarcode > 0) {
                                         val k = sizeKey(r.pid, r.colour, r.size)
@@ -465,7 +465,7 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
                                                 if (n == null) st.manual.remove(k) else st.manual[k] = n
                                                 save()
                                             },
-                                            label = { Text("हाथ से गिनती (बिना बारकोड)") },
+                                            label = { Text("Count by hand (no barcode)") },
                                             singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                                     }
                                 }
@@ -475,13 +475,13 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
                 }
 
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.weight(1f)) { Text("सब साफ़ करें", fontSize = 12.sp) }
-                    OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text("रोकें (बाद में जारी)", fontSize = 12.sp) }
-                    Button(onClick = { confirmApply = true }, modifier = Modifier.weight(1f)) { Text("लागू करें", fontSize = 12.sp) }
+                    OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.weight(1f)) { Text("Clear all", fontSize = 12.sp) }
+                    OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text("Pause (continue later)", fontSize = 12.sp) }
+                    Button(onClick = { confirmApply = true }, modifier = Modifier.weight(1f)) { Text("Apply", fontSize = 12.sp) }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = { shareCheck() }, modifier = Modifier.weight(1f)) {
-                        Text("सूची शेयर (WhatsApp / Excel)", fontSize = 12.sp)
+                        Text("Share list (WhatsApp / Excel)", fontSize = 12.sp)
                     }
                 }
             }
@@ -490,29 +490,29 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
 
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },
-        title = { Text("सब साफ़ करें?") },
-        text = { Text("यह चेक पूरा हटा देगा, नया शुरू होगा। स्टॉक में कुछ नहीं बदलेगा।") },
+        title = { Text("Clear all?") },
+        text = { Text("This removes the whole check and starts a new one. Stock does not change.") },
         confirmButton = { TextButton(onClick = {
-            st.scanned.clear(); st.manual.clear(); save(); lastText = "नया चेक शुरू हुआ"; lastRed = false; confirmClear = false
-        }) { Text("हाँ, साफ़ करें") } },
-        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("रद्द") } })
+            st.scanned.clear(); st.manual.clear(); save(); lastText = "New check started"; lastRed = false; confirmClear = false
+        }) { Text("Yes, clear") } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
 
     if (confirmApply) AlertDialog(
         onDismissRequest = { confirmApply = false },
-        title = { Text("स्टॉक चेक लागू करें?") },
-        text = { Text("स्कैन हुए: $scannedTotal पीस, स्टॉक वही रहेगा।\n" +
-            "नहीं स्कैन हुए: $missingCount पीस, ये स्टॉक से हट जाएँगे (बिका या गायब मानें)।\n" +
-            "इनमें बिना बारकोड और हाथ से न गिने गए: $uncounted।\nसूची एक बार देख लें।") },
+        title = { Text("Apply stock check?") },
+        text = { Text("Scanned: $scannedTotal pcs, stock stays the same.\n" +
+            "Not scanned: $missingCount pcs, these will leave stock (taken as sold or missing).\n" +
+            "Of these, no barcode and not counted by hand: $uncounted.\nPlease check the list once.") },
         confirmButton = { TextButton(onClick = {
             confirmApply = false
             scope.launch {
                 val changed = app.repo.applyStockCheck(inScope, applyList, st.manual.toMap(), st.colour)
                 st.scanned.clear(); st.manual.clear(); save()
-                toast(ctx, "स्टॉक चेक लागू हुआ: $changed साइज़ बदले")
+                toast(ctx, "Stock check applied: $changed sizes changed")
                 onClose()
             }
-        }) { Text("हाँ, लागू करें") } },
-        dismissButton = { TextButton(onClick = { confirmApply = false }) { Text("रद्द") } })
+        }) { Text("Yes, apply") } },
+        dismissButton = { TextButton(onClick = { confirmApply = false }) { Text("Cancel") } })
 }
 
 
@@ -530,7 +530,7 @@ private fun OverlayChip(text: String, onClick: () -> Unit) {
             .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp))
 }
 
-/** One filter button: shows its name, or the chosen value; opens the list of values ("सभी" first). */
+/** One filter button: shows its name, or the chosen value; opens the list of values ("All" first). */
 @Composable
 private fun FilterPick(label: String, value: String, options: List<String>, modifier: Modifier, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -544,12 +544,12 @@ private fun FilterPick(label: String, value: String, options: List<String>, modi
         title = { Text(label) },
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                item { TextButton(onClick = { open = false; onPick("") }, modifier = Modifier.fillMaxWidth()) { Text("सभी", modifier = Modifier.fillMaxWidth()) } }
+                item { TextButton(onClick = { open = false; onPick("") }, modifier = Modifier.fillMaxWidth()) { Text("All", modifier = Modifier.fillMaxWidth()) } }
                 items(options) { o ->
                     TextButton(onClick = { open = false; onPick(o) }, modifier = Modifier.fillMaxWidth()) { Text(o, modifier = Modifier.fillMaxWidth()) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("बंद करें") } }
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } }
     )
 }

@@ -5,6 +5,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -188,9 +193,23 @@ private fun activityJsonList(s: String): List<String> =
 
 class Repo(private val db: AppDb, val prefs: Prefs) {
     private val dao = db.dao()
+    /** Called after every change made on this phone: the next download writes every product again (the safe way). */
     var onChanged: () -> Unit = {}
+        set(v) { field = { synchronized(productRowHash) { productRowHash.clear() }; v() } }
 
-    val products: Flow<List<Product>> =
+    /**
+     * Lists kept ready in memory for every screen (one database read shared by all screens instead of one per screen).
+     * Screens open with the data already there, so a screen never shows "₹0 / no bills" while it loads.
+     */
+    private val shareScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun <T> Flow<T>.ready(): Flow<T> = flowOn(Dispatchers.IO).shareIn(shareScope, SharingStarted.Eagerly, 1)
+
+    /** The products straight from the database (always the newest, for stock checks before a bill is saved). */
+    suspend fun productsNow(): List<Product> = productsQuery.first()
+
+    val products: Flow<List<Product>> by lazy { productsQuery.ready() }
+
+    private val productsQuery: Flow<List<Product>> =
         combine(dao.observeProducts(), dao.observeVariants(), dao.observeSizes(), dao.observePieces()) { ps, vs, ss, pcs ->
             val vmap = vs.groupBy { it.productId }
             val smap = ss.groupBy { it.productId }
@@ -209,16 +228,16 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             }
         }
 
-    val bills = dao.observeBills()
+    val bills = dao.observeBills().ready()
     val deletedBills = dao.observeDeletedBills()
     val stockLog = dao.observeLog()
-    val orders = dao.observeOrders()
-    val customers = dao.observeCustomers()
-    val returns = dao.observeReturns()
-    val staff = dao.observeStaff()
-    val posCustomers = dao.observePosCustomers()
-    val suppliers = dao.observeSuppliers()
-    val purchases = dao.observePurchases()
+    val orders = dao.observeOrders().ready()
+    val customers = dao.observeCustomers().ready()
+    val returns = dao.observeReturns().ready()
+    val staff = dao.observeStaff().ready()
+    val posCustomers = dao.observePosCustomers().ready()
+    val suppliers = dao.observeSuppliers().ready()
+    val purchases = dao.observePurchases().ready()
     val changeLog = dao.observeChanges()
     val sizeRequests = dao.observeSizeRequests()
 
@@ -228,15 +247,19 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             name.trim(), article.trim(), size.trim(), System.currentTimeMillis()))
     }
     suspend fun deleteSizeRequest(id: String) = dao.delSizeRequest(id)
-    val supplierPayments = dao.observeSupplierPayments()
-    val customerPayments = dao.observeCustomerPayments()
+    val supplierPayments = dao.observeSupplierPayments().ready()
+    val customerPayments = dao.observeCustomerPayments().ready()
     val tasks = dao.observeTasks()
     val pendingOps = dao.observePending()
+    suspend fun pendingCount(): Int = dao.observePending().first()
     val failedOps = dao.observeFailed()
     val failedOpList = dao.observeFailedOps()
 
     private suspend fun enqueue(type: String, ref: String, payload: JSONObject, opId: String = UUID.randomUUID().toString()) {
-        dao.addOp(OpE(opId = opId, type = type, refId = ref, payload = payload.toString(), createdAt = System.currentTimeMillis()))
+        val op = OpE(opId = opId, type = type, refId = ref, payload = payload.toString(), createdAt = System.currentTimeMillis())
+        dao.addOp(op)
+        // a product changed on this phone is written again from the next download (not skipped as "unchanged")
+        synchronized(productRowHash) { productRowHash.remove(ref); productsTouchedBy(op).forEach { productRowHash.remove(it) } }
     }
 
     // ---------------------------------------------------------- products
@@ -718,30 +741,49 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     data class SoldInfo(val code: String, val bill: String, val billId: String, val at: Long,
                         val pid: String, val colour: String, val size: String, val article: String, val price: Double)
 
-    private fun soldMap(): JSONObject = try { JSONObject(prefs.soldJson.ifBlank { "{}" }) } catch (e: Exception) { JSONObject() }
+    /**
+     * The sold barcodes are read from the phone's storage ONCE and kept in memory. Before, every check read and
+     * parsed the whole list again (thousands of times in one server download), which made billing and sync slow.
+     */
+    private val soldLock = Any()
+    private var soldCache: LinkedHashMap<String, SoldInfo>? = null
 
-    fun soldInfo(code: String): SoldInfo? {
-        val o = soldMap().optJSONObject(code) ?: return null
-        return SoldInfo(code, o.str("bill"), o.str("billId"), o.optLong("at"), o.str("pid"), o.str("colour"),
-            o.str("size"), o.str("article"), o.optDouble("price", 0.0))
+    private fun sold(): LinkedHashMap<String, SoldInfo> {
+        soldCache?.let { return it }
+        val m = LinkedHashMap<String, SoldInfo>()
+        try {
+            val o = JSONObject(prefs.soldJson.ifBlank { "{}" })
+            for (code in o.keys()) {
+                val x = o.optJSONObject(code) ?: continue
+                m[code] = SoldInfo(code, x.str("bill"), x.str("billId"), x.optLong("at"), x.str("pid"), x.str("colour"),
+                    x.str("size"), x.str("article"), x.optDouble("price", 0.0))
+            }
+        } catch (e: Exception) { }
+        soldCache = m
+        return m
     }
 
-    fun soldAll(): List<SoldInfo> = soldMap().keys().asSequence().mapNotNull { soldInfo(it) }.toList()
+    private fun saveSold(m: Map<String, SoldInfo>) {
+        val o = JSONObject()
+        for (s in m.values) o.put(s.code, JSONObject().put("bill", s.bill).put("billId", s.billId).put("at", s.at)
+            .put("pid", s.pid).put("colour", s.colour).put("size", s.size).put("article", s.article).put("price", s.price))
+        prefs.soldJson = o.toString()
+    }
+
+    fun soldInfo(code: String): SoldInfo? = synchronized(soldLock) { sold()[code] }
+
+    fun soldAll(): List<SoldInfo> = synchronized(soldLock) { sold().values.toList() }
 
     /** Remembers a sold barcode, so a later product download (the server still lists it) does not put it back in stock. */
-    private fun markSold(info: SoldInfo) {
-        val m = soldMap()
-        m.put(info.code, JSONObject().put("bill", info.bill).put("billId", info.billId).put("at", info.at)
-            .put("pid", info.pid).put("colour", info.colour).put("size", info.size).put("article", info.article).put("price", info.price))
-        prefs.soldJson = m.toString()
+    private fun markSold(info: SoldInfo) = synchronized(soldLock) {
+        val m = sold(); m[info.code] = info; saveSold(m)
     }
 
-    private fun unmarkSold(code: String) {
-        val m = soldMap()
-        if (m.has(code)) { m.remove(code); prefs.soldJson = m.toString() }
+    private fun unmarkSold(code: String) = synchronized(soldLock) {
+        val m = sold(); if (m.remove(code) != null) saveSold(m)
     }
 
-    private fun soldSet(): Set<String> = soldMap().keys().asSequence().toSet()
+    private fun soldSet(): Set<String> = synchronized(soldLock) { HashSet(sold().keys) }
 
     private suspend fun consumePieces(pid: String, colour: String, size: String, qty: Int, scanned: String,
                                       sale: (String) -> SoldInfo? = { null }) {
@@ -772,14 +814,14 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     }
 
     /** A sold barcode comes back (customer returned it): stock +1, the barcode is in stock again, the sale record is cleared. */
-    suspend fun restockSold(code: String, reason: String = "वापसी (बारकोड स्कैन)", refund: Double = 0.0): Boolean =
+    suspend fun restockSold(code: String, reason: String = "Return (barcode scan)", refund: Double = 0.0): Boolean =
         restockSoldId(code, reason, refund) != null
 
     /** Same as [restockSold]; returns the id of the saved return ("" when the piece was already back in stock), null when it can not. */
-    suspend fun restockSoldId(code: String, reason: String = "वापसी (बारकोड स्कैन)", refund: Double = 0.0): String? {
+    suspend fun restockSoldId(code: String, reason: String = "Return (barcode scan)", refund: Double = 0.0): String? {
         val info = soldInfo(code) ?: return null
         if (dao.pieceByBarcode(code) != null || dao.sizesByBarcode(code).isNotEmpty()) { unmarkSold(code); return "" }
-        val id = processReturn("BILL", info.billId, "RETURN", "$reason: बिल ${info.bill}", true, refund,
+        val id = processReturn("BILL", info.billId, "RETURN", "$reason: Bill ${info.bill}", true, refund,
             listOf(RetLine(info.pid, info.article, info.article, info.colour, info.size, 1, info.price, code, soldMrp(info))), emptyList())
         returnPiece(info.pid, info.colour, info.size, code)
         unmarkSold(code)
@@ -805,7 +847,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         val diff = BillMath.round2(back.sumOf { it.qty * it.price } - out.sumOf { it.qty * it.price })
         val cap = if (diff > 0.0) maxCashRefundIn("BILL", info.billId, back.sumOf { it.qty * it.price }, out.sumOf { it.qty * it.price }) else 0.0
         val refund = if (diff > 0.0) minOf(diff, BillMath.round2(cap)) else diff
-        val id = processReturn("BILL", info.billId, "EXCHANGE", "$reason · $method: बिल ${info.bill}", true, refund, back, out)
+        val id = processReturn("BILL", info.billId, "EXCHANGE", "$reason · $method: Bill ${info.bill}", true, refund, back, out)
         returnPiece(info.pid, info.colour, info.size, code)
         unmarkSold(code)
         return id
@@ -857,7 +899,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         for ((label, barcode, _) in lines) for (c in barcode.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
             val sold = soldAndGone(c) ?: continue
             if (sold.billId == exceptBill) continue
-            throw IllegalArgumentException("$label: यह पीस (बारकोड $c) पहले ही बिल ${sold.bill} में बिक चुका है। इसे बिल से हटाएँ।")
+            throw IllegalArgumentException("$label: this piece (barcode $c) is already sold on bill ${sold.bill}. Remove it from the bill.")
         }
     }
 
@@ -976,11 +1018,12 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             val b = dao.bill(billId) ?: throw IllegalArgumentException("This bill was not found")
             require(b.deleted) { "This bill is not deleted" }
             val items = parseBillItems(b.itemsJson)
-            // check every line first
-            for (l in items) {
-                val have = dao.qtyOf(l.productId, l.colour, l.size)
-                    ?: throw IllegalArgumentException("${l.article} ${l.colour} ${l.size}: यह प्रोडक्ट या साइज़ अब मौजूद नहीं है")
-                require(have >= l.qty) { "${l.article} ${l.colour} ${l.size}: स्टॉक सिर्फ़ $have बचा है, ${l.qty} चाहिए" }
+            // check every size first (two lines of the same size need their total in stock)
+            for ((k, ls) in items.groupBy { Triple(it.productId, it.colour, it.size) }) {
+                val l = ls.first(); val want = ls.sumOf { it.qty }
+                val have = dao.qtyOf(k.first, k.second, k.third)
+                    ?: throw IllegalArgumentException("${l.article} ${l.colour} ${l.size}: this product or size no longer exists")
+                require(have >= want) { "${l.article} ${l.colour} ${l.size}: only $have in stock, $want needed" }
             }
             // a piece of this bill that was sold again on another bill can not come back on this bill
             refuseSoldItems(items, exceptBill = billId)
@@ -1150,7 +1193,11 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 .put("total", total).put("payment_method", method).put("items", items)
                 .put("created_at", iso(old.createdAt)).put("cycle", now.toString())
                 .put("sales_person_id", extra.salesPersonId).put("sales_person", bill.salesPerson)
-                .put("customer_name", cName).put("customer_mobile", bill.customerMobile).put("customer_address", cAddr))
+                .put("customer_name", cName).put("customer_mobile", bill.customerMobile).put("customer_address", cAddr)
+                // the money part too, so the server (and every other phone) has the edited bill exactly (SQL update 41)
+                .put("total_mrp", t.totalMrp).put("total_discount", t.totalDiscount).put("sub_total", t.subTotal)
+                .put("tax_percent", t.taxPercent).put("tax_amount", t.taxAmount)
+                .put("amount_paid", paid).put("balance", bill.balance).put("meta", runCatching { JSONObject(old.metaJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())))
             if (bill.customerMobile.isNotEmpty()) {
                 val oc = dao.posCustomer(bill.customerMobile)
                 if (oc != null) {
@@ -1772,7 +1819,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             }
             // a new piece given out must not be a piece already sold on a bill
             for (l in outLines) for (c in l.barcode.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
-                soldAndGone(c)?.let { sold -> throw IllegalArgumentException("${l.article} ${l.colour}/${l.size}: यह पीस (बारकोड $c) पहले ही बिल ${sold.bill} में बिक चुका है") }
+                soldAndGone(c)?.let { sold -> throw IllegalArgumentException("${l.article} ${l.colour}/${l.size}: this piece (barcode $c) is already sold on bill ${sold.bill}") }
             }
             val oldBillNo = if (refType == "BILL") dao.bill(refId)?.billNo.orEmpty() else ""
             if (restock) inLines.forEachIndexed { i, l ->
@@ -2011,25 +2058,32 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         db.withTransaction {
             // read the open queue INSIDE the transaction so a change made while we were downloading is never overwritten
             val protectedIds = dao.openOps().flatMap { listOf(it.refId) + productsTouchedBy(it) }.toSet()
+            val soldHere = soldSet()   // read once for the whole download
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val id = o.str("id")
                 if (id.isBlank() || id in protectedIds) continue
+                // the same server row as the last download (and nothing changed here since): nothing to write
+                val rowHash = o.toString().hashCode()
+                if (synchronized(productRowHash) { productRowHash[id] } == rowHash) continue
                 val (pe, vs, ss) = parseProduct(o)
                 // upserts only: a size or colour missing from the server is kept here, never deleted (its stock is not lost)
                 // a server copy without product_type keeps the type already saved on this phone
                 val keep = dao.product(id)
                 val withType = if (o.has("product_type")) pe else pe.copy(productType = keep?.productType ?: "")
                 dao.putProduct(if (o.has("sub_category")) withType else withType.copy(subCategory = keep?.subCategory ?: ""))
-                val soldHere = soldSet()
                 dao.putVariants(vs); dao.putSizes(ss.map { if (it.barcode.isNotBlank() && it.barcode in soldHere) it.copy(barcode = "") else it })
                 // upsert only: pieces this phone already has stay; the server's list adds the rest
-                val sold = soldSet()
+                val sold = soldHere
                 val pieces = parsePieces(o).filter { it.barcode !in sold }   // sold here: not back in stock
                 if (pieces.isNotEmpty()) dao.putPieces(pieces)
+                synchronized(productRowHash) { productRowHash[id] = rowHash }
             }
         }
     }
+
+    /** Server product rows already written in this app run (by id). */
+    private val productRowHash = HashMap<String, Int>()
 
     suspend fun applyServerOrders(arr: JSONArray) = db.withTransaction {
         val protectedIds = dao.pendingOrderIds().toSet()
@@ -2099,7 +2153,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                     deletedAt = if (!deleted) 0L else (l?.deletedAt?.takeIf { it > 0L } ?: parseTime(o.str("deleted_at")))
                 ))
             }
-            dao.putBills(list)
+            // only bills that really changed are written (rewriting every bill on each sync made every screen reload)
+            dao.putBills(list.filter { it != local[it.id] })
             // a bill made on ANOTHER phone: its pieces are sold here too, so this phone can never sell them again
             for (b in list) {
                 // a bill deleted on ANOTHER phone: its pieces are back in stock there, so they are not "sold" here either

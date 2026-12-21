@@ -21,7 +21,7 @@ import java.net.URL
  * A photo name never changes (each upload gets a new name), so a saved photo is never stale.
  * Photos are taken from the website copy first (free), and from Backblaze only when the website does not have them.
  * They stay on the phone across app updates, so the catalog and the AI assistant show them without internet.
- * A photo that cannot be downloaded is listed with the reason, and is tried again only with "दोबारा कोशिश करें".
+ * A photo that cannot be downloaded is listed with the reason, and is tried again only with "Try again".
  */
 object PhotoCache {
     /** A photo that is not on the phone: its file name, the item it belongs to, and why it failed. */
@@ -39,7 +39,7 @@ object PhotoCache {
     private val gate = Mutex()
     private val reasons = LinkedHashMap<String, String>()   // photos that failed in this run, with the reason
     private val failedAt = java.util.concurrent.ConcurrentHashMap<String, Long>() // when each failed photo was last tried
-    // A failed photo is asked for again only after 6 hours (or with "दोबारा कोशिश करें"), because every try is a
+    // A failed photo is asked for again only after 6 hours (or with "Try again"), because every try is a
     // Backblaze download and the free daily download cap is small. It was 10 minutes, which used the cap on broken photos.
     private const val RETRY_AFTER = 6 * 60 * 60_000L
     private val IMAGE_NAME = Regex("\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE)
@@ -115,17 +115,17 @@ object PhotoCache {
     private suspend fun fetchOnce(ctx: Context, name: String): Try = withContext(Dispatchers.IO) {
         if (local(ctx, name) != null) return@withContext Try(null, false)
         if (fromWebsite(ctx, name)) return@withContext Try(null, false)
-        val pid = name.split("/").getOrNull(1) ?: return@withContext Try("फ़ाइल का नाम गलत है", false)
+        val pid = name.split("/").getOrNull(1) ?: return@withContext Try("File name is wrong", false)
         try {
             val url = try {
                 Api.productPhotoUrl(pid, name)
             } catch (e: Exception) {
                 val st = (e as? ApiError)?.status ?: 0
                 return@withContext when (st) {
-                    404 -> Try("सर्वर पर यह फ़ोटो इस प्रोडक्ट से जुड़ी नहीं मिली", false)
-                    400 -> Try("सर्वर ने फ़ाइल का नाम नहीं माना", false)
-                    0 -> Try("इंटरनेट या सर्वर की दिक्कत", true)
-                    else -> Try("सर्वर ने लिंक नहीं दिया (कोड $st)", st >= 500)
+                    404 -> Try("On the server this photo is not linked to this product", false)
+                    400 -> Try("Server did not accept the file name", false)
+                    0 -> Try("Internet or server problem", true)
+                    else -> Try("Server gave no link (code $st)", st >= 500)
                 }
             }
             val conn = URL(url).openConnection() as HttpURLConnection
@@ -138,10 +138,10 @@ object PhotoCache {
                 val have = if (tmp.isFile) tmp.length() else 0L
                 if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
                 val code = conn.responseCode
-                if (code == 416) { tmp.delete(); return@withContext Try("फ़ोटो दोबारा शुरू हो रही है", true) }
+                if (code == 416) { tmp.delete(); return@withContext Try("Photos are starting again", true) }
                 if (code != 200 && code != 206) {
                     val ra = (conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull() ?: 0L) * 1000L
-                    return@withContext Try("स्टोरेज से फ़ोटो नहीं आई (कोड $code)", code == 429 || code >= 500, ra.coerceAtMost(30_000L))
+                    return@withContext Try("Photo did not come from storage (code $code)", code == 429 || code >= 500, ra.coerceAtMost(30_000L))
                 }
                 val appendMode = code == 206          // server sent only the rest
                 // A very slow link must not keep the whole queue waiting: after 60 s this try stops,
@@ -151,21 +151,21 @@ object PhotoCache {
                     conn.inputStream.use { inp ->
                         val buf = ByteArray(8192)
                         while (true) {
-                            if (System.currentTimeMillis() > deadline) return@withContext Try("नेटवर्क बहुत धीमा है, आधी फ़ोटो सेव है", false)
+                            if (System.currentTimeMillis() > deadline) return@withContext Try("Network is very slow, photo is half saved", false)
                             val n = inp.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
                         }
                     }
                 }
-                if (tmp.length() == 0L) { tmp.delete(); return@withContext Try("फ़ाइल खाली आई", true) }
+                if (tmp.length() == 0L) { tmp.delete(); return@withContext Try("File came empty", true) }
                 tmp.renameTo(f)
                 Try(null, false)
             } finally {
                 conn.disconnect()
             }
         } catch (e: Exception) {
-            Try("नेटवर्क टूटा (${e.javaClass.simpleName})", true)
+            Try("Network broke (${e.javaClass.simpleName})", true)
         }
     }
 

@@ -73,7 +73,7 @@ internal fun noBarcodeRows(products: List<Product>): List<NoBcRow> {
 
 /**
  * Dashboard shortcut "No barcode pieces": every piece in stock that has no barcode yet, by item and colour.
- * Pressing "बारकोड लगाएँ" on a size and scanning the piece's label gives it that barcode;
+ * Pressing "Add barcode" on a size and scanning the piece's label gives it that barcode;
  * one less piece is then in the list, and when none is left the size goes off the list.
  */
 @Composable
@@ -99,26 +99,26 @@ private fun NoBarcodeBody(app: App) {
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("बिना बारकोड वाले पीस: $missingPieces", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("स्टॉक में कुल पीस: $totalPieces · बारकोड वाले: ${totalPieces - missingPieces}",
+                Text("Pieces without barcode: $missingPieces", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Total pcs in stock: $totalPieces · With barcode: ${totalPieces - missingPieces}",
                     fontSize = 13.sp)
-                Text("किसी साइज़ पर \"बारकोड लगाएँ\" दबाइए, फिर उस पीस का लेबल स्कैन कीजिए। स्कैन होते ही वह पीस लिस्ट से हट जाएगा।",
+                Text("Press \"Add barcode\" on a size, then scan that piece's label. Once scanned, the piece leaves this list.",
                     fontSize = 12.sp)
             }
         }
         OutlinedTextField(
             value = query, onValueChange = { query = it }, singleLine = true,
-            label = { Text("आर्टिकल, रंग या साइज़ खोजें") },
+            label = { Text("Search article, colour or size") },
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
         )
 
         if (rows.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("सभी पीस पर बारकोड लगा है। कोई पीस बाकी नहीं।", fontSize = 15.sp)
+                Text("All pieces have a barcode. None left.", fontSize = 15.sp)
             }
         } else if (groups.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("खोज से कोई आइटम नहीं मिला", fontSize = 15.sp)
+                Text("No item matches the search", fontSize = 15.sp)
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -131,19 +131,19 @@ private fun NoBarcodeBody(app: App) {
                                 Thumb(first.photo, 84.dp, crop = false)
                                 Column(Modifier.padding(start = 10.dp).weight(1f)) {
                                     Text(first.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Text("रंग: ${first.colour}", fontSize = 13.sp)
+                                    Text("Colour: ${first.colour}", fontSize = 13.sp)
                                 }
                             }
                             HorizontalDivider(Modifier.padding(vertical = 6.dp))
                             group.forEach { r ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("साइज़ ${r.size}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                        Text("बिना बारकोड: ${r.missing} (कुल ${r.total}, बारकोड वाले ${r.barcoded})", fontSize = 12.sp)
+                                        Text("Size ${r.size}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                        Text("No barcode: ${r.missing} (total ${r.total}, with barcode ${r.barcoded})", fontSize = 12.sp)
                                     }
                                     Button(onClick = {
                                         target = NoBcTarget(r.pid, r.colour, r.size, "${r.title} · ${r.colour} · ${r.size}")
-                                    }) { Text("बारकोड लगाएँ") }
+                                    }) { Text("Add barcode") }
                                 }
                             }
                         }
@@ -163,15 +163,15 @@ private fun NoBarcodeBody(app: App) {
                     val hit = app.repo.lookup(c)
                     when {
                         hit != null && hit.product.id == t.pid && hit.colour == t.colour && hit.size.size == t.size -> {
-                            Beeps.again(ctx); toast(ctx, "यह बारकोड इसी साइज़ पर पहले से लगा है")
+                            Beeps.again(ctx); toast(ctx, "This barcode is already on this size")
                         }
                         hit != null -> {
                             Beeps.fail(ctx)
-                            toast(ctx, "यह बारकोड दूसरे आइटम पर लगा है: ${titleOf(hit.product.brand, hit.product.article, hit.product.name)} ${hit.colour} ${hit.size.size}")
+                            toast(ctx, "This barcode is on another item: ${titleOf(hit.product.brand, hit.product.article, hit.product.name)} ${hit.colour} ${hit.size.size}")
                         }
                         else -> runCatching { app.repo.assignBarcode(t.pid, t.colour, t.size, c) }
-                            .onSuccess { Beeps.ok(ctx); toast(ctx, "बारकोड लग गया: ${t.label}") }
-                            .onFailure { Beeps.fail(ctx); toast(ctx, it.message ?: "बारकोड नहीं लगा") }
+                            .onSuccess { Beeps.ok(ctx); toast(ctx, "Barcode added: ${t.label}") }
+                            .onFailure { Beeps.fail(ctx); toast(ctx, it.message ?: "Barcode not added") }
                     }
                 }
             },

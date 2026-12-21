@@ -49,7 +49,7 @@ fun StockScreen(app: App, initialTab: Int, initialFilter: String) {
     var checking by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Button(onClick = { checking = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text("स्टॉक चेक (बारकोड स्कैन से गिनती)")
+            Text("Stock check (count by barcode scan)")
         }
         TabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Inventory") })

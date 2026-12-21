@@ -67,7 +67,7 @@ fun CategoryDialog(app: App, products: List<Product>, onDismiss: () -> Unit) {
             for (p in list) {
                 try { app.repo.saveProduct(p, false, stockDeltas = false) } catch (e: Exception) { err = e.message ?: "Error"; break }
             }
-            toast(ctx, err ?: "${list.size} प्रोडक्ट अपडेट हुए")
+            toast(ctx, err ?: "${list.size} products updated")
             after()
         }
     }
@@ -85,10 +85,10 @@ fun CategoryDialog(app: App, products: List<Product>, onDismiss: () -> Unit) {
                         IconButton(onClick = { openCat = null }) { Icon(Icons.Filled.ArrowBack, "Back") }
                         Column(Modifier.weight(1f)) {
                             Text(cat, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                            Text("$type · ${list.size} प्रोडक्ट", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("$type · ${list.size} products", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (list.isEmpty()) Text("इस कैटेगरी में अभी कोई प्रोडक्ट नहीं है।", fontSize = 13.sp,
+                    if (list.isEmpty()) Text("No product in this category yet.", fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(list.chunked(3), key = { row -> row.joinToString(",") { it.id } }) { row ->
@@ -160,7 +160,7 @@ fun CategoryDialog(app: App, products: List<Product>, onDismiss: () -> Unit) {
 
                     item { SectionTitle("NOT IN A CATEGORY YET (${notIn.size})") }
                     if (notIn.isEmpty()) item {
-                        Text("सभी प्रोडक्ट की कैटेगरी सेट है।", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("All products have a category.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     // only the photos, three in a row: tap a photo to tick it (no article text)
                     items(notIn.chunked(3), key = { row -> row.joinToString(",") { it.id } }) { row ->

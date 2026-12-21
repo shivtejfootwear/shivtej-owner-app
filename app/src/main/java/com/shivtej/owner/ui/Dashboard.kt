@@ -127,7 +127,7 @@ fun DashboardScreen(app: App, nav: Nav) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = {
-                    if (app.prefs.appPin.isBlank()) toast(ctx, "पहले Settings में App PIN लगाएँ")
+                    if (app.prefs.appPin.isBlank()) toast(ctx, "First set an App PIN in Settings")
                     else AppLock.lockNow(app.prefs)
                 }) { Text("Lock app") }
             }
@@ -313,9 +313,9 @@ fun DashboardScreen(app: App, nav: Nav) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Receipt, null, tint = BrandRed, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("आज के बिल", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("Today's bills", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     }
-                    if (todayBills.isEmpty()) Text("आज अभी तक कोई बिल नहीं बना।", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                    if (todayBills.isEmpty()) Text("No bill made today yet.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                     todayBills.forEach { b ->
                         Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Receipt(b.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(b.billNo, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

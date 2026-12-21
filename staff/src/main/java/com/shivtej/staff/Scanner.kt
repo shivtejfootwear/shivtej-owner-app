@@ -48,7 +48,7 @@ fun rememberWithCamera(): (() -> Unit) -> Unit {
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) pending?.invoke()
-        else android.widget.Toast.makeText(ctx, "Scan के लिए कैमरा की अनुमति चाहिए", android.widget.Toast.LENGTH_SHORT).show()
+        else android.widget.Toast.makeText(ctx, "Camera permission is needed to scan", android.widget.Toast.LENGTH_SHORT).show()
         pending = null
     }
     return { action ->
@@ -59,7 +59,7 @@ fun rememberWithCamera(): (() -> Unit) -> Unit {
 
 /** Full-screen live camera scanner (CameraX + ML Kit). Calls onResult once with the decoded text. */
 @Composable
-fun ScannerDialog(title: String = "बारकोड स्कैन करें", onResult: (String) -> Unit, onDismiss: () -> Unit) {
+fun ScannerDialog(title: String = "Scan barcode", onResult: (String) -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
             Box(Modifier.fillMaxSize()) {
@@ -77,7 +77,7 @@ fun ScannerDialog(title: String = "बारकोड स्कैन करे�
                     Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 }
                 Text(
-                    "प्रोडक्ट के बारकोड पर कैमरा रखें",
+                    "Point the camera at the product barcode",
                     color = Color.White, fontSize = 14.sp,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(32.dp)
                 )

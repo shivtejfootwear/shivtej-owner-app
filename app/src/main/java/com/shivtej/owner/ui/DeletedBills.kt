@@ -22,7 +22,7 @@ import java.util.Locale
 
 /**
  * History of every deleted bill, newest deletion first. Nothing in the app erases these rows: a deleted bill
- * can only be brought back ("रिस्टोर") from its receipt. Tap a row to open its receipt.
+ * can only be brought back ("Restore") from its receipt. Tap a row to open its receipt.
  */
 @Composable
 fun DeletedBillsScreen(app: App, nav: Nav) {
@@ -35,12 +35,12 @@ fun DeletedBillsScreen(app: App, nav: Nav) {
     ) {
         item {
             Text(
-                "यहाँ वो सब बिल हैं जो डिलीट हुए हैं। इन्हें यहाँ से मिटाया नहीं जा सकता। " +
-                    "किसी बिल को फिर चालू करने के लिए उसे खोलें और \"रिस्टोर\" दबाएँ।",
+                "All deleted bills are here. They cannot be erased from here. " +
+                    "To bring a bill back, open it and press \"Restore\".",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (rows.isEmpty()) item { EmptyState("अभी तक कोई बिल डिलीट नहीं हुआ।") }
+        if (rows.isEmpty()) item { EmptyState("No bill has been deleted yet.") }
         items(rows, key = { it.id }) { b ->
             Card(
                 Modifier.fillMaxWidth().clickable { nav.go(Route.Receipt(b.id)) },
@@ -52,11 +52,11 @@ fun DeletedBillsScreen(app: App, nav: Nav) {
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(b.billNo, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Text(
-                            b.customerName.ifBlank { "Walk-in Customer" } + " · बिल बना: " + fmt.format(Date(b.createdAt)),
+                            b.customerName.ifBlank { "Walk-in Customer" } + " · Billed: " + fmt.format(Date(b.createdAt)),
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2
                         )
                         Text(
-                            "डिलीट: " + (if (b.deletedAt > 0L) fmt.format(Date(b.deletedAt)) else "-"),
+                            "Deleted: " + (if (b.deletedAt > 0L) fmt.format(Date(b.deletedAt)) else "-"),
                             fontSize = 12.sp, color = RedOut
                         )
                     }

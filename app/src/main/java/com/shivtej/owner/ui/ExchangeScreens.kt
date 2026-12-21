@@ -63,11 +63,11 @@ private val ExBlue = Color(0xFF283593)
 fun SoldPieceDialog(app: App, s: Repo.SoldInfo, onReturn: () -> Unit, onExchange: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("यह पीस पहले बिक चुका है", color = BrandRed, fontWeight = FontWeight.Bold) },
+        title = { Text("This piece is already sold", color = BrandRed, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${s.article} · ${s.colour} · साइज़ ${s.size}", fontWeight = FontWeight.Bold)
-                Text("बिल ${s.bill} · ${money(app, s.price)}", fontSize = 13.sp)
+                Text("${s.article} · ${s.colour} · Size ${s.size}", fontWeight = FontWeight.Bold)
+                Text("Bill ${s.bill} · ${money(app, s.price)}", fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SmallAction(Icons.AutoMirrored.Filled.Undo, "Return", BrandRed, Modifier.weight(1f), onReturn)
                     SmallAction(Icons.Filled.SwapHoriz, "Exchange", ExBlue, Modifier.weight(1f), onExchange)
@@ -124,7 +124,7 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
                 h == null -> {
                     Beeps.fail(ctx)
                     val s2 = app.repo.soldInfo(c)
-                    toast(ctx, if (s2 != null) "यह पीस बिल ${s2.bill} में पहले ही बिक चुका है" else "यह बारकोड नहीं मिला")
+                    toast(ctx, if (s2 != null) "This piece is already sold on bill ${s2.bill}" else "Barcode not found")
                 }
                 lines.any { c in it.barcode.split(",") } -> { Beeps.again(ctx); toast(ctx, "This piece is already added") }
                 else -> {
@@ -151,7 +151,7 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
                 Icon(Icons.AutoMirrored.Filled.Undo, null, tint = BrandRed)
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text("${sold.article} · ${sold.colour} · ${sold.size}", fontWeight = FontWeight.Bold)
-                    Text("Returned · बिल ${sold.bill}", fontSize = 12.sp)
+                    Text("Returned · Bill ${sold.bill}", fontSize = 12.sp)
                 }
                 Text("− " + moneyG(app, back), fontWeight = FontWeight.Bold, color = BrandRed)
             }
@@ -167,7 +167,7 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
                     if (isScannedCode(t)) scanJob.value = scope.launch { delay(500); addCode(t) }
                 },
                 singleLine = true,
-                placeholder = { Text("नया पीस स्कैन करें") },
+                placeholder = { Text("Scan the new piece") },
                 leadingIcon = { IconButton(onClick = { withCamera { scanning = true } }) { Icon(Icons.Filled.QrCodeScanner, "Scan", tint = GreenOk) } },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { scanJob.value?.cancel(); addCode(query) }),
@@ -203,7 +203,7 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
             }
         }
 
-        Text("कारण", fontWeight = FontWeight.SemiBold)
+        Text("Reason", fontWeight = FontWeight.SemiBold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             RETURN_REASONS.forEach { r -> FilterChip(selected = reason == r, onClick = { reason = r }, label = { Text(r) }) }
         }
@@ -214,11 +214,11 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
 
         Card(Modifier.fillMaxWidth().border(2.dp, BrandRed, RoundedCornerShape(10.dp)), colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row { Text("नया माल", Modifier.weight(1f)); Text(moneyG(app, newValue)) }
-                Row { Text("वापसी का क्रेडिट", Modifier.weight(1f)); Text("− " + moneyG(app, back), color = BrandRed) }
+                Row { Text("New stock", Modifier.weight(1f)); Text(moneyG(app, newValue)) }
+                Row { Text("Return credit", Modifier.weight(1f)); Text("− " + moneyG(app, back), color = BrandRed) }
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (diff >= 0) "ग्राहक देगा" else "ग्राहक को वापस", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(if (diff >= 0) "Customer pays" else "Back to customer", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text(moneyG(app, kotlin.math.abs(diff)), fontWeight = FontWeight.Bold, fontSize = 24.sp,
                         color = if (diff >= 0) BrandRed else GreenOk)
                 }
@@ -235,14 +235,14 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
                         Beeps.ok(ctx)
                         nav.replace(Route.ReturnReceipt(id))
                     } catch (e: Exception) {
-                        error = e.message ?: "Exchange नहीं हो पाया"
+                        error = e.message ?: "Exchange failed"
                     } finally { busy = false }
                 }
             },
             colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
             modifier = Modifier.fillMaxWidth().height(52.dp)
-        ) { Text(if (busy) "Please wait..." else "Exchange बिल बनाएँ", fontWeight = FontWeight.Bold, fontSize = 17.sp) }
-        Text("वापसी वाला पीस स्टॉक में +1, नया पीस स्टॉक से −1 — एक ही बार में।", fontSize = 12.sp,
+        ) { Text(if (busy) "Please wait..." else "Make exchange bill", fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+        Text("Returned piece +1 in stock, new piece −1 from stock, in one step.", fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
@@ -288,7 +288,7 @@ fun ReturnReceiptScreen(app: App, nav: Nav, returnId: String) {
                 val file = Receipt.savePdf(ctx, bmp, data.billNo)
                 if (mobile.length == 10) {
                     Receipt.saveToDownloads(ctx, file)
-                    if (!Receipt.whatsAppToCustomer(ctx, file, text, mobile)) toast(ctx, "WhatsApp नहीं खुला")
+                    if (!Receipt.whatsAppToCustomer(ctx, file, text, mobile)) toast(ctx, "WhatsApp did not open")
                 } else Receipt.shareWhatsApp(ctx, file, text, mobile)
             }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)), modifier = Modifier.weight(1f)) {
                 Icon(Icons.Filled.Chat, null); Spacer(Modifier.width(6.dp)); Text("WhatsApp")

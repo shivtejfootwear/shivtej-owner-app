@@ -162,10 +162,10 @@ fun SupplierOrderScreen(app: App) {
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Text("सिर्फ़ ज़ीरो स्टॉक वाले साइज़ यहाँ आते हैं (स्टॉक 1 या ज़्यादा वाले नहीं)। ब्रांड → कैटेगरी → आर्टिकल → साइज़। माल को लंबा दबाकर नीचे ऑर्डर पैड में खींचें, या \"पैड में\" दबाएँ। \"नहीं मंगवाना\" से वह साइज़ लिस्ट से हट जाएगा।",
+        Text("Only sizes at zero stock come here (not stock 1 or more). Brand → Category → Article → Size. Long-press an item and drag it into the order pad below, or press \"To pad\". \"Do not order\" removes that size from the list.",
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
-            if (byBrand.isEmpty()) item { EmptyState("कोई भी साइज़ ज़ीरो स्टॉक में नहीं है।") }
+            if (byBrand.isEmpty()) item { EmptyState("No size is at zero stock.") }
             byBrand.forEach { (brand, rows) ->
                 item(key = "brand_$brand") {
                     BrandOrderCard(brand, rows,
@@ -177,13 +177,13 @@ fun SupplierOrderScreen(app: App) {
             item {
                 Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("नहीं मंगवाने की लिस्ट (${skipped.size})", fontWeight = FontWeight.Bold)
-                        Text("यह ऑर्डर में नहीं जाएगी। वापस लाने पर फिर से लिस्ट में आएगी।", fontSize = 12.sp,
+                        Text("Do-not-order list (${skipped.size})", fontWeight = FontWeight.Bold)
+                        Text("It will not go in the order. Bring it back to put it in the list again.", fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         skipped.forEach { r ->
                             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${brandOf(r.brand)} · ${r.article} · ${r.colour} · size ${r.size}", fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { unskip(r) }) { Text("वापस मंगवाना", fontSize = 12.sp) }
+                                TextButton(onClick = { unskip(r) }) { Text("Order again", fontSize = 12.sp) }
                             }
                         }
                     }
@@ -209,7 +209,7 @@ private fun BrandOrderCard(brand: String, rows: List<OrderRow>, onPad: (OrderRow
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
                 Text(brand, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("${rows.map { it.article }.distinct().size} आर्टिकल · ${rows.size} साइज़", fontSize = 12.sp)
+                Text("${rows.map { it.article }.distinct().size} articles · ${rows.size} sizes", fontSize = 12.sp)
             }
             if (open) {
                 rows.groupBy { srLabel(it.category.ifBlank { "NO CATEGORY" }) }.toSortedMap().forEach { (cat, catRows) ->
@@ -221,8 +221,8 @@ private fun BrandOrderCard(brand: String, rows: List<OrderRow>, onPad: (OrderRow
                             DraggableRow(r.key, onDrop = { onDrop(r, it) }) {
                                 Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("size ${r.size} · stock ${r.qty}", fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                    TextButton(onClick = { onPad(r) }) { Text("पैड में", fontSize = 12.sp) }
-                                    TextButton(onClick = { onSkip(r) }) { Text("नहीं मंगवाना", fontSize = 12.sp) }
+                                    TextButton(onClick = { onPad(r) }) { Text("To pad", fontSize = 12.sp) }
+                                    TextButton(onClick = { onSkip(r) }) { Text("Do not order", fontSize = 12.sp) }
                                 }
                             }
                         }
@@ -269,8 +269,8 @@ private fun OrderPadCard(pad: List<PadRow>, onRect: (Rect) -> Unit, onChange: (L
         colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0))
     ) {
         Column(Modifier.padding(10.dp).heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-            Text("ऑर्डर पैड (${pad.size}) · माल यहाँ खींचकर छोड़ें", fontWeight = FontWeight.Bold)
-            if (pad.isEmpty()) Text("अभी खाली है। लिस्ट का माल खींचकर यहाँ छोड़ें।", fontSize = 12.sp,
+            Text("Order pad (${pad.size}) · drag items here", fontWeight = FontWeight.Bold)
+            if (pad.isEmpty()) Text("Empty. Drag items from the list and drop them here.", fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             pad.groupBy { it.brand }.toSortedMap().forEach { (brand, rows) ->
                 Text(brand, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
@@ -281,11 +281,11 @@ private fun OrderPadCard(pad: List<PadRow>, onRect: (Rect) -> Unit, onChange: (L
                         TextButton(onClick = { onChange(pad.map { if (it.key == p.key) it.copy(qty = (it.qty - 1).coerceAtLeast(1)) else it }) }) { Text("−") }
                         Text("${p.qty}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         TextButton(onClick = { onChange(pad.map { if (it.key == p.key) it.copy(qty = it.qty + 1) else it }) }) { Text("+") }
-                        TextButton(onClick = { onChange(pad.filter { it.key != p.key }) }) { Text("हटाओ", fontSize = 12.sp) }
+                        TextButton(onClick = { onChange(pad.filter { it.key != p.key }) }) { Text("Remove", fontSize = 12.sp) }
                     }
                 }
                 Button(onClick = { onSend(brand, rows) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    Text("$brand का ऑर्डर भेजो")
+                    Text("Send $brand order")
                 }
             }
         }
@@ -307,7 +307,7 @@ private fun sharePad(ctx: Context, mobile: String, title: String, rows: List<Pad
     }
 }
 
-// ------------------------------------------------------------------ 3. "मेरा साइज़ आया" list
+// ------------------------------------------------------------------ 3. "My size arrived" list
 @Composable
 fun SizeRequestsScreen(app: App) {
     val ctx = LocalContext.current

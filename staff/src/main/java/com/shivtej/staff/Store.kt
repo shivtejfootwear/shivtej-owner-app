@@ -57,9 +57,9 @@ class Store(ctx: Context) {
     }
 
     fun intervalText(): String = when {
-        intervalSec < 60 -> "$intervalSec सेकंड"
-        intervalSec < 3600 -> "${intervalSec / 60} मिनट"
-        else -> "${intervalSec / 3600} घंटे"
+        intervalSec < 60 -> "$intervalSec sec"
+        intervalSec < 3600 -> "${intervalSec / 60} min"
+        else -> "${intervalSec / 3600} hr"
     }
 
     /** True inside the shop hours (phone time). */

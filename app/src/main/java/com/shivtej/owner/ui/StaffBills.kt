@@ -48,11 +48,11 @@ private fun whenText(iso: String): String = try {
     when { mins < 1 -> "just now"; mins < 60 -> "$mins min ago"; mins < 24 * 60 -> "${mins / 60} h ago"; else -> t.format(tFmt) }
 } catch (e: Exception) { "" }
 
-/** "आज", "कल" or the date, from the bill's time (phone time zone). */
+/** "Today", "Yesterday" or the date, from the bill's time (phone time zone). */
 private fun dayOf(iso: String): String = try {
     val d = OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate()
     val today = LocalDate.now()
-    when (d) { today -> "आज"; today.minusDays(1) -> "कल"; else -> d.format(DateTimeFormatter.ofPattern("d MMM yyyy")) }
+    when (d) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> d.format(DateTimeFormatter.ofPattern("d MMM yyyy")) }
 } catch (e: Exception) { "" }
 
 /**
@@ -94,7 +94,7 @@ fun StaffBillsScreen(app: App, nav: Nav) {
                 val a = withContext(Dispatchers.IO) { Api.rpc("owner_staff_bills_list", JSONObject().put("p_code", code)) } as? JSONArray ?: JSONArray()
                 // a bill whose pieces were already billed at the counter is closed, not shown to be billed again
                 val closed = withContext(Dispatchers.IO) { runCatching { closeStaffBillsAlreadySold(app, a) }.getOrDefault(emptySet()) }
-                if (closed.isNotEmpty()) toast(ctx, "${closed.size} स्टाफ बिल के पीस पहले ही बिक चुके थे, वे अपने आप बंद हो गए")
+                if (closed.isNotEmpty()) toast(ctx, "${closed.size} staff bills had pieces already sold, so they were closed automatically")
                 bills = (0 until a.length()).mapNotNull { i ->
                     val o = a.optJSONObject(i) ?: return@mapNotNull null
                     if (o.optString("id") in closed) return@mapNotNull null
@@ -118,18 +118,18 @@ fun StaffBillsScreen(app: App, nav: Nav) {
         scope.launch {
             try {
                 val r = withContext(Dispatchers.IO) { app.repo.cartLinesFromPending(b.items) }
-                val soldText = r.alreadySold.joinToString("\n") { "• ${it.article} ${it.colour}/${it.size} (बारकोड ${it.code}) → बिल ${it.bill}" }
+                val soldText = r.alreadySold.joinToString("\n") { "• ${it.article} ${it.colour}/${it.size} (barcode ${it.code}) → bill ${it.bill}" }
                 if (r.lines.isEmpty()) {
                     if (r.alreadySold.isNotEmpty()) {
                         // already billed: this staff bill is closed so it does not stay in the list
                         withContext(Dispatchers.IO) { app.repo.markStaffBillDone(b.id, r.alreadySold.first().billId) }
-                        soldNote = "इस बिल के सारे पीस पहले ही बिक चुके हैं:\n$soldText\n\nयह बिल दोबारा नहीं बनेगा, इसे बंद कर दिया गया है।"
+                        soldNote = "All pieces of this bill are already sold:\n$soldText\n\nThis bill will not be made again; it has been closed."
                     }
                     else toast(ctx, "This bill has no items")
                     return@launch
                 }
                 if (r.alreadySold.isNotEmpty()) android.widget.Toast.makeText(ctx,
-                    "पहले से बिके पीस बिल में नहीं जोड़े गए:\n$soldText", android.widget.Toast.LENGTH_LONG).show()
+                    "Pieces already sold were not added to the bill:\n$soldText", android.widget.Toast.LENGTH_LONG).show()
                 app.cart.startFromPending(b.id, r.lines)
                 nav.go(Route.Pos)
             } catch (e: Exception) { toast(ctx, e.message ?: "Could not open") }
@@ -139,7 +139,7 @@ fun StaffBillsScreen(app: App, nav: Nav) {
     fun openReturn(b: SBill) {
         val found = (0 until b.items.length()).mapNotNull { b.items.optJSONObject(it) }
             .mapNotNull { app.repo.soldInfo(it.optString("barcode")) }
-        if (found.isEmpty()) toast(ctx, "इस बारकोड की POS बिक्री नहीं मिली। बिल नंबर से वापसी बनाएँ, फिर \"हो गया\" दबाएँ।")
+        if (found.isEmpty()) toast(ctx, "No POS sale found for this barcode. Make the return from the bill number, then press \"Done\".")
         else returnQueue = found
     }
 
@@ -152,7 +152,7 @@ fun StaffBillsScreen(app: App, nav: Nav) {
                     Api.rpc("owner_staff_bill_done", JSONObject().put("p_code", code).put("p_id", b.id).put("p_pos_bill_id", "return"))
                 }
                 load(quiet = true)
-            } catch (e: Exception) { toast(ctx, "फिर कोशिश करें"); load(quiet = true) }
+            } catch (e: Exception) { toast(ctx, "Try again"); load(quiet = true) }
         }
     }
 
@@ -162,11 +162,11 @@ fun StaffBillsScreen(app: App, nav: Nav) {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { Api.rpc("owner_staff_bill_delete", JSONObject().put("p_code", code).put("p_id", b.id)) }
-                toast(ctx, "बिल हटाया गया")
+                toast(ctx, "Bill removed")
                 load(quiet = true)
             } catch (e: Exception) {
                 val m = e.message.orEmpty()
-                toast(ctx, if (m.contains("PGRST202") || m.contains("Could not find the function")) "पहले owner_update_28 SQL चलाएँ" else "हटाने में दिक्कत, फिर कोशिश करें")
+                toast(ctx, if (m.contains("PGRST202") || m.contains("Could not find the function")) "Run owner_update_28 SQL first" else "Could not remove, try again")
                 load(quiet = true)
             }
         }
@@ -174,7 +174,7 @@ fun StaffBillsScreen(app: App, nav: Nav) {
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("मैनेजर के भेजे बिल। \"बिल बनाएँ\" से POS में खुलेंगे, \"एडिट\" से आइटम बदलें, ग्राहक न लें तो \"डिलीट\" करें।",
+            Text("Bills sent by managers. \"Make bill\" opens them in POS, \"Edit\" changes items, \"Delete\" if the customer did not buy.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             IconButton(onClick = { load() }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
@@ -194,7 +194,7 @@ fun StaffBillsScreen(app: App, nav: Nav) {
                             }
                             Column(Modifier.padding(start = 10.dp)) {
                                 Text(staff, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text("${items.size} बिल", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${items.size} bills", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -212,22 +212,22 @@ fun StaffBillsScreen(app: App, nav: Nav) {
                                                 Text("${idx + 1}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                             }
                                             val n = (0 until b.items.length()).sumOf { b.items.optJSONObject(it)?.optInt("qty", 0) ?: 0 }
-                                            Text("  $n पीस · ${whenText(b.at)}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                            Text("  $n pcs · ${whenText(b.at)}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                         }
                                         for (k in 0 until b.items.length()) {
                                             val it = b.items.optJSONObject(k) ?: continue
-                                            Text("${it.optString("article")} · ${it.optString("colour")} · साइज़ ${it.optString("size")} × ${it.optInt("qty", 1)}",
+                                            Text("${it.optString("article")} · ${it.optString("colour")} · Size ${it.optString("size")} × ${it.optInt("qty", 1)}",
                                                 fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = 2.dp))
                                         }
                                         if (b.kind == "return") Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text("वापसी", fontWeight = FontWeight.Bold, color = BrandRed, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                            Button(onClick = { openReturn(b) }, colors = ButtonDefaults.buttonColors(containerColor = BrandRed)) { Text("वापसी बनाएँ", fontSize = 12.sp) }
-                                            OutlinedButton(onClick = { markReturnDone(b) }) { Text("हो गया", fontSize = 12.sp) }
+                                            Text("Return", fontWeight = FontWeight.Bold, color = BrandRed, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                            Button(onClick = { openReturn(b) }, colors = ButtonDefaults.buttonColors(containerColor = BrandRed)) { Text("Make return", fontSize = 12.sp) }
+                                            OutlinedButton(onClick = { markReturnDone(b) }) { Text("Done", fontSize = 12.sp) }
                                         } else Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Button(onClick = { openInPos(b) }, colors = ButtonDefaults.buttonColors(containerColor = BrandRed), modifier = Modifier.weight(1f)) { Text("बिल बनाएँ", fontSize = 12.sp) }
-                                            OutlinedButton(onClick = { openInPos(b) }, modifier = Modifier.weight(1f)) { Text("एडिट", fontSize = 12.sp) }
+                                            Button(onClick = { openInPos(b) }, colors = ButtonDefaults.buttonColors(containerColor = BrandRed), modifier = Modifier.weight(1f)) { Text("Make bill", fontSize = 12.sp) }
+                                            OutlinedButton(onClick = { openInPos(b) }, modifier = Modifier.weight(1f)) { Text("Edit", fontSize = 12.sp) }
                                             OutlinedButton(onClick = { askDelete = b }, modifier = Modifier.weight(1f)) {
-                                                Text("डिलीट", fontSize = 12.sp, color = BrandRed)
+                                                Text("Delete", fontSize = 12.sp, color = BrandRed)
                                             }
                                         }
                                     }
@@ -249,17 +249,17 @@ fun StaffBillsScreen(app: App, nav: Nav) {
     soldNote?.let { t ->
         AlertDialog(
             onDismissRequest = { soldNote = null },
-            title = { Text("पीस पहले ही बिक चुके हैं") },
+            title = { Text("Pieces already sold") },
             text = { Text(t) },
-            confirmButton = { TextButton(onClick = { soldNote = null; load(quiet = true) }) { Text("ठीक है") } })
+            confirmButton = { TextButton(onClick = { soldNote = null; load(quiet = true) }) { Text("OK") } })
     }
 
     askDelete?.let { b ->
         AlertDialog(
             onDismissRequest = { askDelete = null },
-            title = { Text("यह बिल हटाएँ?") },
-            text = { Text("${b.staffName} का यह बिल यहाँ से और उनके फ़ोन की सूची से भी हट जाएगा। ग्राहक न लेने पर ही हटाएँ।") },
-            confirmButton = { TextButton(onClick = { askDelete = null; deleteBill(b) }) { Text("हाँ, हटाएँ", color = BrandRed) } },
-            dismissButton = { TextButton(onClick = { askDelete = null }) { Text("रद्द") } })
+            title = { Text("Delete this bill?") },
+            text = { Text("This bill from ${b.staffName} will be removed here and from their phone list too. Delete only if the customer did not buy.") },
+            confirmButton = { TextButton(onClick = { askDelete = null; deleteBill(b) }) { Text("Yes, remove", color = BrandRed) } },
+            dismissButton = { TextButton(onClick = { askDelete = null }) { Text("Cancel") } })
     }
 }

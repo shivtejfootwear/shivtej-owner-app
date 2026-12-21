@@ -87,6 +87,13 @@ class SyncManager(
         if (prefs.ownerCode.isNotBlank()) SyncWorker.enqueueNow(ctx)
     }
 
+    /** A quick refresh before a bill: skipped when a sync is running now or finished in the last [maxAgeMs]. */
+    suspend fun syncIfStale(maxAgeMs: Long) {
+        if (state.value.running || mutex.isLocked) return
+        if (System.currentTimeMillis() - prefs.lastSync < maxAgeMs) return
+        syncNow()
+    }
+
     suspend fun syncNow(): Boolean = mutex.withLock {
         if (prefs.ownerCode.isBlank()) return@withLock false
         state.update { it.copy(running = true, lastError = null) }
@@ -373,11 +380,11 @@ class SyncManager(
         // B2 first (while there is room). If that is not possible, the photo goes to Supabase Storage and gets a public URL.
         val saved = if (MediaStorage.b2Available(prefs)) {
             try {
-                Api.uploadProductPhoto(code, pid, bytes, "image/jpeg").also { UploadNotices.set("Backblaze B2", "फ़ोटो") }
+                Api.uploadProductPhoto(code, pid, bytes, "image/jpeg").also { UploadNotices.set("Backblaze B2", "Photo") }
             } catch (e: Exception) { null }
         } else null
         val result = saved ?: Api.uploadImage("products/$pid/${UUID.randomUUID()}.jpg", bytes, "image/jpeg")
-            .also { UploadNotices.set("Supabase Storage", "फ़ोटो") }
+            .also { UploadNotices.set("Supabase Storage", "Photo") }
         prefs.setUploaded(path, result)
         return result
     }
@@ -388,12 +395,12 @@ class SyncManager(
         if (MediaStorage.b2Available(prefs)) {
             try {
                 val name = Api.uploadProductPhoto(code, pid, f.readBytes(), mime, kind = "video")
-                UploadNotices.set("Backblaze B2", "वीडियो")
+                UploadNotices.set("Backblaze B2", "Video")
                 return name
             } catch (e: Exception) { }
         }
         val url = Api.uploadFile("product-videos", "$pid/${UUID.randomUUID()}.mp4", f.readBytes(), mime)
-        UploadNotices.set("Supabase Storage", "वीडियो")
+        UploadNotices.set("Supabase Storage", "Video")
         return url
     }
 

@@ -241,36 +241,36 @@ fun ReportsScreen(app: App, nav: Nav) {
     val d = detail
     if (d != null) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-            TextButton(onClick = { detail = null }) { Text("← रिपोर्ट पर वापस") }
+            TextButton(onClick = { detail = null }) { Text("← Back to report") }
             val (kind, value) = d
             when (kind) {
                 "pos", "avg" -> {
-                    SectionTitle("POS बिल (${b.size}) · कुल ${money(app, posTotal)}")
+                    SectionTitle("POS bills (${b.size}) · Total ${money(app, posTotal)}")
                     BillRowsList(app, b, nav, fmt)
                 }
                 "revenue" -> {
-                    SectionTitle("POS बिल (${b.size}) · ${money(app, posTotal)}")
+                    SectionTitle("POS bills (${b.size}) · ${money(app, posTotal)}")
                     BillRowsList(app, b, nav, fmt)
-                    SectionTitle("ऑनलाइन ऑर्डर (${o.size}) · ${money(app, onlineTotal)}")
+                    SectionTitle("Online orders (${o.size}) · ${money(app, onlineTotal)}")
                     OrderRowsList(app, o, nav, fmt)
                 }
                 "online" -> {
-                    SectionTitle("ऑनलाइन ऑर्डर (${o.size}) · ${money(app, onlineTotal)}")
+                    SectionTitle("Online orders (${o.size}) · ${money(app, onlineTotal)}")
                     OrderRowsList(app, o, nav, fmt)
                 }
                 "refund", "net" -> {
-                    SectionTitle("वापसी / एक्सचेंज (${rets.size}) · ${money(app, refunds)}")
+                    SectionTitle("Returns / exchanges (${rets.size}) · ${money(app, refunds)}")
                     ReturnRowsList(app, rets, fmt)
                     if (kind == "net") {
-                        SectionTitle("POS बिल (${b.size}) · ${money(app, posTotal)}")
+                        SectionTitle("POS bills (${b.size}) · ${money(app, posTotal)}")
                         BillRowsList(app, b, nav, fmt)
-                        SectionTitle("ऑनलाइन ऑर्डर (${o.size}) · ${money(app, onlineTotal)}")
+                        SectionTitle("Online orders (${o.size}) · ${money(app, onlineTotal)}")
                         OrderRowsList(app, o, nav, fmt)
                     }
                 }
                 "method" -> {
                     val list = b.filter { it.method == value }
-                    SectionTitle("$value · ${list.size} बिल · ${money(app, list.sumOf { it.total })}")
+                    SectionTitle("$value · ${list.size} bills · ${money(app, list.sumOf { it.total })}")
                     BillRowsList(app, list, nav, fmt)
                 }
                 "item" -> {
@@ -282,8 +282,12 @@ fun ReportsScreen(app: App, nav: Nav) {
                     lines.sortedByDescending { it.first.createdAt }.forEach { (bl, it) ->
                         Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Receipt(bl.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("${bl.billNo} · ${it.colour} · साइज़ ${it.size}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text("${bl.billNo} · ${it.colour} · Size ${it.size}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 Text(fmt.format(Date(bl.createdAt)) + " · " + bl.method, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                // the whole bill, so a 2-item bill (₹900) is not mistaken for a wrong bill when this line is ₹450
+                                val allLines = parseBillItems(bl.itemsJson)
+                                if (allLines.size > 1) Text("Bill total ${money(app, bl.total)} · ${allLines.sumOf { l -> l.qty }} pcs in this bill",
+                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("${it.qty} pcs", fontSize = 13.sp)
@@ -292,22 +296,22 @@ fun ReportsScreen(app: App, nav: Nav) {
                         }
                         HorizontalDivider()
                     }
-                    if (lines.isEmpty()) Text("इस अवधि में कोई बिक्री नहीं।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (lines.isEmpty()) Text("No sales in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 "stock" -> {
                     val p = products.firstOrNull { it.id == value }
-                    if (p == null) Text("यह आइटम नहीं मिला।") else {
+                    if (p == null) Text("Item not found.") else {
                         SectionTitle("${p.article} · ${p.name}".trim(' ', '·'))
                         p.variants.forEach { v ->
                             Text(v.colour, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                             v.sizes.forEach { s ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("साइज़ ${s.size}", Modifier.weight(1f))
+                                    Text("Size ${s.size}", Modifier.weight(1f))
                                     StockBadge(s.qty, low)
                                 }
                             }
                         }
-                        OutlinedButton(onClick = { nav.go(Route.ProductEdit(p.id)) }, modifier = Modifier.padding(top = 12.dp)) { Text("आइटम खोलें / बदलें") }
+                        OutlinedButton(onClick = { nav.go(Route.ProductEdit(p.id)) }, modifier = Modifier.padding(top = 12.dp)) { Text("Open / change items") }
                     }
                 }
             }
@@ -383,7 +387,7 @@ private fun BillRowsList(app: App, list: List<BillE>, nav: Nav, fmt: SimpleDateF
         }
         HorizontalDivider()
     }
-    if (list.isEmpty()) Text("कोई बिल नहीं।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (list.isEmpty()) Text("No bills.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -391,14 +395,14 @@ private fun OrderRowsList(app: App, list: List<OrderE>, nav: Nav, fmt: SimpleDat
     list.forEach { order ->
         Row(Modifier.fillMaxWidth().clickable { nav.go(Route.OrderDetail(order.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("ऑर्डर ${order.id.takeLast(6).uppercase()}", fontWeight = FontWeight.SemiBold)
+                Text("Order ${order.id.takeLast(6).uppercase()}", fontWeight = FontWeight.SemiBold)
                 Text("${fmt.format(Date(order.createdAt))} · ${order.orderStatus}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(money(app, order.total), fontWeight = FontWeight.Bold)
         }
         HorizontalDivider()
     }
-    if (list.isEmpty()) Text("कोई ऑर्डर नहीं।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (list.isEmpty()) Text("No orders.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -406,14 +410,14 @@ private fun ReturnRowsList(app: App, list: List<ReturnE>, fmt: SimpleDateFormat)
     list.forEach { r ->
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${if (r.kind == "EXCHANGE") "एक्सचेंज" else "वापसी"} · ${r.refType} ${r.refId.takeLast(6).uppercase()}", fontWeight = FontWeight.SemiBold)
+                Text("${if (r.kind == "EXCHANGE") "Exchange" else "Return"} · ${r.refType} ${r.refId.takeLast(6).uppercase()}", fontWeight = FontWeight.SemiBold)
                 Text("${fmt.format(Date(r.createdAt))} · ${r.reason}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(money(app, r.refund), fontWeight = FontWeight.Bold)
         }
         HorizontalDivider()
     }
-    if (list.isEmpty()) Text("कोई वापसी नहीं।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (list.isEmpty()) Text("No returns.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

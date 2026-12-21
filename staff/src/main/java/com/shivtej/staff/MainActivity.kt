@@ -201,7 +201,7 @@ private fun LoginScreen(store: Store, onLoggedIn: (String, String) -> Unit) {
         Box(Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).padding(10.dp),
             contentAlignment = Alignment.Center) { Logo() }
         Text("Shivtej Managers", fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = Color.White)
-        Text("दुकान का कैटलॉग और बिल बनाने के लिए", fontSize = 13.sp, color = Color(0xFFBFD0EA))
+        Text("Shop catalog and bill making", fontSize = 13.sp, color = Color(0xFFBFD0EA))
         Spacer(Modifier.height(8.dp))
         Card(
             Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
@@ -210,13 +210,13 @@ private fun LoginScreen(store: Store, onLoggedIn: (String, String) -> Unit) {
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Login", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
-                if (closed) Text("इस फ़ोन का access बंद है। दुकान मालिक से नया कोड लें।", color = BrandRed,
+                if (closed) Text("Access on this phone is closed. Get a new code from the shop owner.", color = BrandRed,
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                Text("अपना मोबाइल नंबर और दुकान मालिक से मिला 6 अंक का कोड डालें।",
+                Text("Enter your mobile number and the 6-digit code from the shop owner.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-        OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, label = { Text("मोबाइल नंबर") },
+        OutlinedTextField(mobile, { mobile = it.filter(Char::isDigit).take(10) }, label = { Text("Mobile number") },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("6 अंक का कोड") },
+        OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("6-digit code") },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
         Button(
@@ -230,8 +230,8 @@ private fun LoginScreen(store: Store, onLoggedIn: (String, String) -> Unit) {
                             Api.login(mobile, code, store.deviceId, "${Build.MANUFACTURER} ${Build.MODEL}".trim())
                         }
                         when (r.optString("error")) {
-                            "WRONG_CODE" -> error = "कोड गलत है। 5 बार गलत होने पर कोड बंद हो जाता है।"
-                            "NO_CODE" -> error = "इस नंबर के लिए कोई चालू कोड नहीं है। दुकान मालिक से नया कोड लें।"
+                            "WRONG_CODE" -> error = "Wrong code. The code closes after 5 wrong tries."
+                            "NO_CODE" -> error = "No active code for this number. Get a new code from the shop owner."
                             else -> {
                                 store.mobile = mobile
                                 store.saveHours(r.optJSONObject("hours"))
@@ -240,12 +240,12 @@ private fun LoginScreen(store: Store, onLoggedIn: (String, String) -> Unit) {
                             }
                         }
                     } catch (e: Exception) {
-                        error = "इंटरनेट चेक करें और फिर से कोशिश करें।"
+                        error = "Check the internet and try again."
                     } finally { busy = false }
                 }
             },
                     modifier = Modifier.fillMaxWidth().height(52.dp)
-                ) { Text(if (busy) "रुकिए..." else "Login", fontWeight = FontWeight.Bold) }
+                ) { Text(if (busy) "Please wait..." else "Login", fontWeight = FontWeight.Bold) }
             }
         }
         Spacer(Modifier.height(20.dp))
@@ -267,15 +267,15 @@ private fun PermissionScreen(onDone: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
     ) {
         Icon(Icons.Filled.LocationOn, null, tint = StaffBlue, modifier = Modifier.size(64.dp))
-        Text("लोकेशन की अनुमति दें", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-        Text("Catalog खोलने के लिए सही (Precise) लोकेशन की अनुमति ज़रूरी है। अगले पेज पर \"Precise\" चालू रखें और \"While using the app\" या \"Allow all the time\" चुनें। \"Approximate\" चुनने पर catalog नहीं खुलेगा।",
+        Text("Allow location", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+        Text("Precise location permission is needed to open the catalog. On the next page keep \"Precise\" on and choose \"While using the app\" or \"Allow all the time\". With \"Approximate\" the catalog will not open.",
             textAlign = TextAlign.Center)
         Button(onClick = {
             loc.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("अनुमति दें") }
+        }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Allow") }
         if (askedOnce) OutlinedButton(onClick = {
             ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
-        }, modifier = Modifier.fillMaxWidth()) { Text("Settings खोलें (Permissions → Location → Allow)") }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Open Settings (Permissions → Location → Allow)") }
     }
 }
 
@@ -287,9 +287,9 @@ private fun GpsOffScreen() {
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
     ) {
         Icon(Icons.Filled.LocationOff, null, tint = BrandRed, modifier = Modifier.size(64.dp))
-        Text("फ़ोन की Location बंद है", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-        Text("Catalog देखने के लिए फ़ोन की Location (GPS) चालू करें।", textAlign = TextAlign.Center)
+        Text("Phone location is off", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+        Text("Turn on phone location (GPS) to see the catalog.", textAlign = TextAlign.Center)
         Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
-            modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Location चालू करें") }
+            modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Turn on location") }
     }
 }

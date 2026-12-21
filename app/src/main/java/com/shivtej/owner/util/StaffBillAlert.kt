@@ -45,9 +45,9 @@ object StaffBillAlert {
         Reminders.ensureChannel(ctx)
         val first = fresh.first()
         val isReturn = fresh.any { it.optString("kind") == "return" }
-        val title = if (isReturn) "मैनेजर की वापसी" else "मैनेजर का नया बिल"
-        val text = if (fresh.size == 1) "${first.optString("staff_name", "Manager")} · ${pieces(first)} पीस"
-                   else "${fresh.size} नए बिल/वापसी · Staff Bills में देखें"
+        val title = if (isReturn) "Manager return" else "New bill from manager"
+        val text = if (fresh.size == 1) "${first.optString("staff_name", "Manager")} · ${pieces(first)} pcs"
+                   else "${fresh.size} new bills/returns · see Staff Bills"
         val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = PendingIntent.getActivity(ctx, NOTE_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, Reminders.CHANNEL_ID)

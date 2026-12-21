@@ -17,7 +17,7 @@ class SearchEntry(val label: String, val where: String, val route: Route, val ke
 
 /** Places that are not on the dashboard shortcuts. Keywords are in Hindi and English. */
 private val SEARCH_EXTRAS: List<SearchEntry> = listOf(
-    SearchEntry("वापसी (Returns)", "POS / Dashboard", Route.Returns, "return वापसी रिटर्न refund रिफंड exchange एक्सचेंज"),
+    SearchEntry("Returns", "POS / Dashboard", Route.Returns, "return वापसी रिटर्न refund रिफंड exchange एक्सचेंज"),
     SearchEntry("Shop & Bill Settings", "Settings", Route.ShopSettings, "दुकान पता address bill settings नोट्स notes पॉलिसी gst tax"),
     SearchEntry("Bill Design", "Settings", Route.BillDesign, "bill design बिल डिज़ाइन लोगो logo"),
     SearchEntry("Theme & Wallpaper", "Settings", Route.ThemeSettings, "theme थीम रंग wallpaper"),
@@ -61,12 +61,12 @@ fun HomeSearchBar(onOpen: (Route) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedTextField(
             value = q, onValueChange = { q = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("सेटिंग, फीचर, रिपोर्ट खोजें…") },
+            placeholder = { Text("Search settings, features, reports…") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Filled.Close, "Clear") } }
         )
         if (q.isNotBlank() && hits.isEmpty()) {
-            Text("कुछ नहीं मिला। दूसरा शब्द लिखें।", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Nothing found. Try another word.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (hits.isNotEmpty()) {
             Card(Modifier.fillMaxWidth()) {

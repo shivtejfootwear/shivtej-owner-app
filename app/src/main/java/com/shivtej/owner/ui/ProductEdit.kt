@@ -247,8 +247,8 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
         brandList = app.repo.knownBrands()
         typeList = (app.repo.knownProductTypes() + app.repo.categoryTree().map { it.name }).distinctBy { it.lowercase() }
         articleList = app.repo.knownArticles()
-        savedProducts = app.repo.products.first()
-        colourList = (COLOUR_START + app.repo.products.first().flatMap { p -> p.variants.map { it.colour.trim() } })
+        savedProducts = app.repo.productsNow()
+        colourList = (COLOUR_START + app.repo.productsNow().flatMap { p -> p.variants.map { it.colour.trim() } })
             .map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
     }
 

@@ -191,7 +191,7 @@ fun PinScreen(app: App, onOk: () -> Unit) {
         // forgotten PIN: the owner code (checked on the server) removes the PIN; a new one is set in Settings
         Spacer(Modifier.height(8.dp))
         if (!forgot) {
-            TextButton(onClick = { forgot = true }) { Text("PIN भूल गए?") }
+            TextButton(onClick = { forgot = true }) { Text("Forgot PIN?") }
         } else {
             Spacer(Modifier.height(8.dp))
             Text("Enter the owner code to remove the PIN. You can set a new PIN in Settings afterwards.", fontSize = 13.sp)
@@ -369,7 +369,7 @@ fun Shell(app: App) {
         Route.BotActivity -> "Bot activity"
         Route.ThemeSettings -> "Theme & Wallpaper"
         Route.Tasks -> "Tasks & Reminders"
-        Route.Returns -> "Returns (वापसी)"
+        Route.Returns -> "Returns"
         is Route.Exchange -> "Exchange"
         is Route.ReturnReceipt -> "Return / Exchange bill"
         Route.ItemHistory -> "Item History"

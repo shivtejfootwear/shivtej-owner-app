@@ -103,7 +103,7 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
         val list = if (returnMode) retCart else cart
         val i = list.indexOfFirst { c -> c.key() == it.key() }
         val have = if (i >= 0) list[i].qty else 0
-        if (!returnMode && it.stock >= 0 && have + it.qty > it.stock) { toast(ctx, "स्टॉक में सिर्फ ${it.stock} है"); return false }
+        if (!returnMode && it.stock >= 0 && have + it.qty > it.stock) { toast(ctx, "Only ${it.stock} in stock"); return false }
         if (i >= 0) list[i] = list[i].copy(qty = have + it.qty, stock = if (it.stock >= 0) it.stock else list[i].stock)
         else list.add(it)
         return true
@@ -119,7 +119,7 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
                 val r = withContext(Dispatchers.IO) { Api.lookup(tok, store.deviceId, t) }
                 if (r.optBoolean("found") && r.optBoolean("sold") && !returnMode) {
                     // one barcode = one piece: a piece already on a shop bill can not be billed again
-                    if (!quiet) { Beeps.fail(ctx); toast(ctx, "यह पीस बिल ${r.optString("bill")} में पहले ही बिक चुका है") }
+                    if (!quiet) { Beeps.fail(ctx); toast(ctx, "This piece is already sold on bill ${r.optString("bill")}") }
                 } else if (r.optBoolean("found")) {
                     val item = MBItem(r.optString("productId"), r.optString("article"), r.optString("name"),
                         r.optString("colour"), r.optString("size"), r.optString("barcode"), 1, r.optDouble("mrp", 0.0),
@@ -129,10 +129,10 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
                     val already = list.any { c -> c.key() == item.key() }
                     if (addItem(item)) {
                         if (!quiet) { if (already) Beeps.again(ctx) else Beeps.ok(ctx) }
-                        query = ""; toast(ctx, "जोड़ा: ${r.optString("article")} ${r.optString("size")}")
+                        query = ""; toast(ctx, "Added: ${r.optString("article")} ${r.optString("size")}")
                     } else if (!quiet) Beeps.fail(ctx)
-                } else if (!quiet) { Beeps.fail(ctx); toast(ctx, "यह बारकोड नहीं मिला") }
-            } catch (e: NotAllowed) { onClosed() } catch (_: Exception) { if (!quiet) toast(ctx, "फिर कोशिश करें") }
+                } else if (!quiet) { Beeps.fail(ctx); toast(ctx, "Barcode not found") }
+            } catch (e: NotAllowed) { onClosed() } catch (_: Exception) { if (!quiet) toast(ctx, "Try again") }
         }
     }
 
@@ -182,7 +182,7 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
     Column(Modifier.fillMaxSize().background(PanelBg)) {
         PremiumHeader(
             title = if (returnMode) "Customer Return" else if (editingId != null) "Edit Bill" else "Make Bill",
-            subtitle = "प्रोडक्ट जोड़ें और मालिक को भेजें",
+            subtitle = "Add products and send to the owner",
             onBack = onBack
         )
         Row(
@@ -244,7 +244,7 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(it.name.ifBlank { it.article }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${it.article} · ${it.colour} / ${it.size} · MRP ${money(it.mrp)}${if (it.stock >= 0) " · स्टॉक ${it.stock}" else ""}", fontSize = 12.sp,
+                            Text("${it.article} · ${it.colour} / ${it.size} · MRP ${money(it.mrp)}${if (it.stock >= 0) " · Stock ${it.stock}" else ""}", fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { if (i >= 0) shown[i] = it.copy(qty = (it.qty - 1).coerceAtLeast(1)) }) { Icon(Icons.Filled.Remove, "Less") }

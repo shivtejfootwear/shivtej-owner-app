@@ -357,9 +357,10 @@ fun PosScreen(app: App, nav: Nav) {
                                         cart.clear()
                                         nav.replace(Route.Receipt(bill.id))
                                     } else {
-                                        // new bill: refresh from the server first so we bill against the latest stock
-                                        if (app.net.online.value) withTimeoutOrNull(6000) { app.sync.syncNow() }
-                                        val fresh = app.repo.products.first()
+                                        // new bill: a refresh from the server only when the last one is old (5 min), and never more
+                                        // than 2.5 s; before, a full download ran first every time and the bill took 5-6 s
+                                        if (app.net.online.value) withTimeoutOrNull(2500) { app.sync.syncIfStale(5 * 60_000L) }
+                                        val fresh = app.repo.productsNow()
                                         // several lines can hold pieces of one size: their total must fit in the stock
                                         val problems = cart.lines.groupBy { Triple(it.productId, it.colour, it.size) }.mapNotNull { (k, ls) ->
                                             val q = fresh.firstOrNull { it.id == k.first }?.variants?.firstOrNull { it.colour == k.second }
@@ -703,9 +704,9 @@ private fun BillInfoCard(app: App, staff: List<StaffE>) {
                         cart.updateDraft { it.copy(billDateMillis = c.timeInMillis) }
                         showTimePick = true
                     }
-                }) { Text("आगे") }
+                }) { Text("Next") }
             },
-            dismissButton = { TextButton(onClick = { showDatePick = false }) { Text("रद्द") } }
+            dismissButton = { TextButton(onClick = { showDatePick = false }) { Text("Cancel") } }
         ) { DatePicker(state = dpState) }
     }
     if (showTimePick) {
@@ -713,7 +714,7 @@ private fun BillInfoCard(app: App, staff: List<StaffE>) {
         val tState = rememberTimePickerState(initialHour = base.get(java.util.Calendar.HOUR_OF_DAY), initialMinute = base.get(java.util.Calendar.MINUTE), is24Hour = false)
         AlertDialog(
             onDismissRequest = { showTimePick = false },
-            title = { Text("समय चुनें") },
+            title = { Text("Choose period") },
             text = { TimePicker(state = tState) },
             confirmButton = {
                 TextButton(onClick = {
@@ -724,9 +725,9 @@ private fun BillInfoCard(app: App, staff: List<StaffE>) {
                     }
                     cart.updateDraft { it.copy(billDateMillis = c.timeInMillis) }
                     showTimePick = false
-                }) { Text("ठीक है") }
+                }) { Text("OK") }
             },
-            dismissButton = { TextButton(onClick = { showTimePick = false }) { Text("रद्द") } }
+            dismissButton = { TextButton(onClick = { showTimePick = false }) { Text("Cancel") } }
         )
     }
     Card(Modifier.fillMaxWidth()) {
@@ -850,9 +851,9 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String) {
     if (askRestore) {
         AlertDialog(
             onDismissRequest = { askRestore = false },
-            title = { Text("बिल ${b.billNo} रिस्टोर करें?") },
+            title = { Text("Restore bill ${b.billNo}?") },
             text = {
-                Text("सामान फिर से स्टॉक से घटेगा और ग्राहक के पैसे फिर हिसाब में जुड़ेंगे। अगर किसी आइटम का स्टॉक कम है, तो रिस्टोर नहीं होगा।",
+                Text("Items will leave stock again and the customer's money comes back into the accounts. If an item has too little stock, it will not restore.",
                     fontSize = 13.sp)
             },
             confirmButton = {
@@ -862,16 +863,16 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String) {
                     scope.launch {
                         try {
                             app.repo.restoreBill(b.id)
-                            toast(ctx, "बिल रिस्टोर हुआ")
+                            toast(ctx, "Bill restored")
                             nav.back()
                         } catch (e: Exception) {
                             restoring = false
-                            toast(ctx, e.message ?: "बिल रिस्टोर नहीं हो सका")
+                            toast(ctx, e.message ?: "Bill could not be restored")
                         }
                     }
-                }) { Text("रिस्टोर", color = GreenOk, fontWeight = FontWeight.Bold) }
+                }) { Text("Restore", color = GreenOk, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { askRestore = false }) { Text("रद्द") } }
+            dismissButton = { TextButton(onClick = { askRestore = false }) { Text("Cancel") } }
         )
     }
 
@@ -880,12 +881,12 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String) {
         val received = b.paid + pays.filter { it.billId == b.id }.sumOf { it.amount }
         AlertDialog(
             onDismissRequest = { askDelete = false },
-            title = { Text("बिल ${b.billNo} डिलीट करें?") },
+            title = { Text("Delete bill ${b.billNo}?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("सामान स्टॉक में वापस जुड़ जाएगा (वही प्रोडक्ट, कलर और साइज़, बारकोड के साथ)।", fontSize = 13.sp)
-                    if (received > 0.0) Text("ग्राहक से इस बिल पर मिले पैसे (${money(app, received)}) हिसाब से हट जाएँगे। अगर वो पैसे ग्राहक को लौटाने हैं तो आप खुद लौटाएँ।", fontSize = 13.sp)
-                    Text("यह सर्वर पर भी डिलीट होगा। यह वापस नहीं हो सकता।", fontSize = 13.sp, color = RedOut)
+                    Text("Items go back into stock (same product, colour and size, with barcode).", fontSize = 13.sp)
+                    if (received > 0.0) Text("The money received on this bill (${money(app, received)}) will be removed from the accounts. If it must go back to the customer, return it yourself.", fontSize = 13.sp)
+                    Text("It will be deleted on the server too. This cannot be undone.", fontSize = 13.sp, color = RedOut)
                 }
             },
             confirmButton = {
@@ -895,30 +896,30 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String) {
                     scope.launch {
                         try {
                             val notBack = app.repo.deleteBill(b.id)
-                            toast(ctx, if (notBack == 0) "बिल डिलीट हुआ, सामान स्टॉक में वापस जुड़ गया"
-                                else "बिल डिलीट हुआ। $notBack आइटम का स्टॉक वापस नहीं जुड़ सका (प्रोडक्ट अब मौजूद नहीं है)")
+                            toast(ctx, if (notBack == 0) "Bill deleted, items added back to stock"
+                                else "Bill deleted. $notBack items could not go back to stock (the product no longer exists)")
                             nav.back()
                         } catch (e: Exception) {
                             deleting = false
-                            toast(ctx, e.message ?: "बिल डिलीट नहीं हो सका")
+                            toast(ctx, e.message ?: "Bill could not be deleted")
                         }
                     }
-                }) { Text("डिलीट", color = RedOut, fontWeight = FontWeight.Bold) }
+                }) { Text("Delete", color = RedOut, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { askDelete = false }) { Text("रद्द") } }
+            dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancel") } }
         )
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
         if (b.deleted) {
-            Text("यह बिल डिलीट है", color = RedOut, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+            Text("This bill is deleted", color = RedOut, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
             Button(
                 onClick = { askRestore = true }, enabled = !restoring,
                 colors = ButtonDefaults.buttonColors(containerColor = GreenOk),
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
                 Icon(Icons.Filled.Restore, null); Spacer(Modifier.width(6.dp))
-                Text("रिस्टोर", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Restore", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         } else {
             OutlinedButton(
@@ -928,7 +929,7 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String) {
                 modifier = Modifier.fillMaxWidth().height(ActBtnH)
             ) {
                 Icon(Icons.Filled.Delete, null, Modifier.size(ActIcon)); Spacer(Modifier.width(6.dp))
-                Text("डिलीट", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Delete", fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
         Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -991,9 +992,9 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String) {
                     val saved = Receipt.saveToDownloads(ctx, file)
                     val opened = Receipt.whatsAppToCustomer(ctx, file, billText, mobile)
                     when {
-                        !opened -> toast(ctx, "WhatsApp नहीं खुला। WhatsApp इंस्टॉल है?")
-                        saved -> toast(ctx, "चैट खुल गई। 📎 दबाकर Downloads से Receipt-${b.billNo}.pdf चुनें।")
-                        else -> toast(ctx, "चैट खुल गई, PDF Downloads में सेव नहीं हुआ।")
+                        !opened -> toast(ctx, "WhatsApp did not open. Is WhatsApp installed?")
+                        saved -> toast(ctx, "Chat opened. Press 📎 and pick Receipt-${b.billNo}.pdf from Downloads.")
+                        else -> toast(ctx, "Chat opened, but the PDF was not saved in Downloads.")
                     }
                 } else {
                     // no number on the bill: the normal share list (owner picks the chat)

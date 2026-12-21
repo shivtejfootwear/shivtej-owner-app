@@ -50,20 +50,20 @@ fun ReturnsScreen(app: App, nav: Nav) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("today" to "आज", "month" to "इस महीने", "all" to "सब").forEach { (k, label) ->
+            listOf("today" to "Today", "month" to "This month", "all" to "All").forEach { (k, label) ->
                 FilterChip(selected = period == k, onClick = { period = k }, label = { Text(label) })
             }
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
-                Text("सार", fontWeight = FontWeight.Bold)
-                Text("वापसी बिल: ${list.size}")
-                Text("वापस की गई रकम: ${money(app, list.sumOf { maxOf(0.0, it.refund) })}")
-                Text("स्टॉक में जुड़े पीस: $restockedPieces")
+                Text("Summary", fontWeight = FontWeight.Bold)
+                Text("Return bills: ${list.size}")
+                Text("Amount refunded: ${money(app, list.sumOf { maxOf(0.0, it.refund) })}")
+                Text("Pcs added to stock: $restockedPieces")
             }
         }
         if (list.isEmpty()) {
-            Text("इस समय में कोई वापसी नहीं।", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("No returns in this period.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         list.forEach { r ->
             val lines = shopReturnLines(r.itemsInJson)
@@ -71,16 +71,16 @@ fun ReturnsScreen(app: App, nav: Nav) {
             Card(Modifier.fillMaxWidth().clickable(enabled = r.refType == "BILL") { nav.go(Route.ReturnReceipt(r.id)) }) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (r.kind == "EXCHANGE") "एक्सचेंज" else "वापसी", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(if (r.refund < 0.0) "+ " + money(app, -r.refund) + " मिले" else money(app, r.refund), fontWeight = FontWeight.Bold)
+                        Text(if (r.kind == "EXCHANGE") "Exchange" else "Return", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(if (r.refund < 0.0) "+ " + money(app, -r.refund) + " received" else money(app, r.refund), fontWeight = FontWeight.Bold)
                     }
                     Text(fmt.format(Date(r.createdAt)), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(r.reason, fontSize = 13.sp)
-                    lines.forEach { Text("${it.article} · ${it.colour} · साइज़ ${it.size} × ${it.qty}", fontSize = 13.sp) }
-                    Text(if (r.restock) "✓ स्टॉक में जुड़ा" else "स्टॉक में नहीं जुड़ा (खराब माल)",
+                    lines.forEach { Text("${it.article} · ${it.colour} · Size ${it.size} × ${it.qty}", fontSize = 13.sp) }
+                    Text(if (r.restock) "✓ Added to stock" else "Not added to stock (damaged)",
                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         color = if (r.restock) GreenOk else Color(0xFFE65100))
-                    if (r.status == "REJECTED") Text("सर्वर ने यह वापसी नहीं मानी", fontSize = 12.sp, color = Color(0xFFC62828))
+                    if (r.status == "REJECTED") Text("Server did not accept this return", fontSize = 12.sp, color = Color(0xFFC62828))
                 }
             }
         }

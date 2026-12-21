@@ -42,11 +42,11 @@ private fun friendly(e: Throwable): String {
     val m = e.message.orEmpty()
     return when {
         m.contains("Could not find the function") || m.contains("schema cache") ->
-            "Supabase में SQL update 12 अभी नहीं चला (owner_update_12_storage_usage.sql)"
-        m.contains("INVALID_OWNER_CODE") -> "Owner code गलत है"
+            "SQL update 12 has not been run in Supabase yet (owner_update_12_storage_usage.sql)"
+        m.contains("INVALID_OWNER_CODE") -> "Owner code is wrong"
         m.contains("HTTP 404") || m.contains("USAGE_FAILED") || m.contains("NOT_FOUND") ->
-            "b2-usage फ़ंक्शन Supabase पर अभी नहीं है, या Backblaze की चाबी में listFiles नहीं है"
-        else -> "पढ़ नहीं पाया: ${m.ifBlank { "unknown error" }}"
+            "The b2-usage function is not on Supabase yet, or the Backblaze key has no listFiles"
+        else -> "Could not read: ${m.ifBlank { "unknown error" }}"
     }
 }
 
@@ -119,7 +119,7 @@ fun StorageCard(app: App, modifier: Modifier = Modifier) {
             StorageRow("Database (Supabase)", dbBytes, StorageLimits.DB_BYTES, supaError)
             StorageRow("Files (Supabase)", filesBytes, StorageLimits.FILES_BYTES, supaError)
             shownNotice?.let { n ->
-                Text("अभी ${n.fileKind} ${n.where} में चली गई", fontSize = 12.sp,
+                Text("${n.fileKind} moved to ${n.where}", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }
