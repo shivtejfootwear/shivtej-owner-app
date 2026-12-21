@@ -354,6 +354,7 @@ fun Shell(app: App) {
         Route.ShopSettings -> "Shop & Bill Settings"
         Route.BillDesign -> "Bill Design"
         Route.Reports -> "Reports"
+        Route.TodayBills -> "Today's bills"
         Route.Website -> "Shivtej Website"
         Route.WebsiteMrp -> "Website MRP switch"
         Route.Discount -> "Discount"
@@ -501,6 +502,7 @@ fun Shell(app: App) {
                     Route.ShopSettings -> ShopSettingsScreen(app, nav)
                     Route.BillDesign -> BillDesignScreen(app, nav)
                     Route.Reports -> ReportsScreen(app, nav)
+                    Route.TodayBills -> TodayBillsScreen(app, nav)
                     Route.Website -> WebsiteScreen(nav)
                     Route.WebsiteMrp -> WebsiteMrpScreen(app)
                     Route.Discount -> DiscountScreen(app)

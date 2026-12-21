@@ -49,6 +49,7 @@ sealed interface Route {
     object SupplierOrders : Route
     object SizeRequests : Route
     object Reports : Route
+    object TodayBills : Route       // today's POS bills, each bill on its own with its own total
     object Website : Route          // the shop website opened inside the app, same login
     object WebsiteMrp : Route       // Website MRP switch: brands whose website MRP = selling price
     object Discount : Route         // Discount shortcut: company discount % and the Website MRP switch

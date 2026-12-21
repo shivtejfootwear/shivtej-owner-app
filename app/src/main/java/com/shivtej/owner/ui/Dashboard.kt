@@ -289,7 +289,7 @@ fun DashboardScreen(app: App, nav: Nav) {
                     Column(Modifier.padding(12.dp)) {
                         Text("Top selling (today)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         if (topToday.isEmpty()) Text("Nothing sold today yet.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-                        topToday.forEachIndexed { i, (key, qty, rev) ->
+                        topToday.forEachIndexed { i, (key, qty, _) ->
                             val p = productById[key]
                             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = BrandRed, modifier = Modifier.width(16.dp))
@@ -298,7 +298,6 @@ fun DashboardScreen(app: App, nav: Nav) {
                                     Text(p?.article ?: "Item", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     Text("$qty pcs", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text(moneyG(app, rev), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -466,8 +465,8 @@ private fun kpiRows(
             Kpi("Out of Stock", out.toString(), "sizes at 0", RedOut, Route.Stock(0, "out"))
         ),
         listOf(
-            Kpi("Today's POS Sales", moneyG(app, todaySales), "shop sales today", BrandRed, Route.Reports),
-            Kpi("Today's Bills", todayBills.toString(), "bills today", Color(0xFF1565C0), Route.Reports)
+            Kpi("Today's POS Sales", moneyG(app, todaySales), "shop sales today", BrandRed, Route.TodayBills),
+            Kpi("Today's Bills", todayBills.toString(), "bills today", Color(0xFF1565C0), Route.TodayBills)
         ),
         listOf(
             Kpi("Website Orders", orders.toString(), "orders in " + SimpleDateFormat("MMM yyyy", Locale.ENGLISH).format(Date()), Color(0xFF283593), Route.Orders("all")),

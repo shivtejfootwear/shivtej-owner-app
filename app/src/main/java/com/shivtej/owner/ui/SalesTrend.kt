@@ -360,7 +360,7 @@ fun SalesTrendScreen(app: App, nav: Nav) {
             val mx = sold.maxOf { it.pcs }.toDouble()
             sold.forEach { s ->
                 Column(Modifier.fillMaxWidth().clickable { openArticle = if (openArticle == s.name) null else s.name }) {
-                    HBar(s.name, s.pcs / mx, Color(0xFF7B4A2A), "${s.pcs} pcs · ${moneyG(app, s.amount)}")
+                    HBar(s.name, s.pcs / mx, Color(0xFF7B4A2A), "${s.pcs} pcs")
                     if (openArticle == s.name) {
                         val left = products.firstOrNull { it.id == s.pid }?.totalStock
                         Text("Sizes sold: " + s.sizes.entries.joinToString(", ") { "${it.key}: ${it.value}" } +

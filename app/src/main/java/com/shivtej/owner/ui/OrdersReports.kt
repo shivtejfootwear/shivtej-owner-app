@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -232,7 +233,8 @@ fun ReportsScreen(app: App, nav: Nav) {
     // best sellers: key = "article|name"
     val soldGroups = b.flatMap { bl -> parseBillItems(bl.itemsJson).map { bl to it } }
         .groupBy { it.second.article + "|" + it.second.name }
-    val sold = soldGroups.map { (k, v) -> Triple(k, v.sumOf { it.second.qty }, v.sumOf { it.second.qty * it.second.price }) }
+    // pieces and number of bills only: money is shown per bill, never added up across bills
+    val sold = soldGroups.map { (k, v) -> Triple(k, v.sumOf { it.second.qty }, v.map { it.first }.distinctBy { it.id }.sortedByDescending { it.createdAt }) }
         .sortedByDescending { it.second }.take(10)
     val low = app.prefs.lowThreshold
     val lowList = products.flatMap { p -> p.variants.flatMap { v -> v.sizes.filter { it.qty <= low }.map { Triple(p, v, it) } } }
@@ -274,27 +276,17 @@ fun ReportsScreen(app: App, nav: Nav) {
                     BillRowsList(app, list, nav, fmt)
                 }
                 "item" -> {
-                    // every POS bill that sold this article+name, with the pieces in it
+                    // every POS bill that sold this article+name: one card per bill, with that bill's own total
                     val lines = soldGroups[value].orEmpty()
                     val qty = lines.sumOf { it.second.qty }
-                    val amt = lines.sumOf { it.second.qty * it.second.price }
-                    SectionTitle(value.substringAfter("|") + " (" + value.substringBefore("|") + ") · $qty pcs · ${money(app, amt)}")
-                    lines.sortedByDescending { it.first.createdAt }.forEach { (bl, it) ->
-                        Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Receipt(bl.id, "${it.article}|${it.colour}|${it.size}")) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("${bl.billNo} · ${it.colour} · Size ${it.size}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(fmt.format(Date(bl.createdAt)) + " · " + bl.method, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                // the whole bill, so a 2-item bill (₹900) is not mistaken for a wrong bill when this line is ₹450
-                                val allLines = parseBillItems(bl.itemsJson)
-                                if (allLines.size > 1) Text("Bill total ${money(app, bl.total)} · ${allLines.sumOf { l -> l.qty }} pcs in this bill",
-                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("${it.qty} pcs", fontSize = 13.sp)
-                                Text(money(app, it.qty * it.price), fontWeight = FontWeight.Bold)
-                            }
+                    val billsOf = lines.map { it.first }.distinctBy { it.id }.sortedByDescending { it.createdAt }
+                    SectionTitle(value.substringAfter("|") + " (" + value.substringBefore("|") + ") · $qty ${if (qty == 1) "pair" else "pairs"}")
+                    billsOf.forEach { bl ->
+                        val mine = lines.filter { it.first.id == bl.id }.map { it.second }
+                        val first = mine.firstOrNull()
+                        BillCard(app, bl, fmt, highlight = { l -> l.article + "|" + l.name == value }) {
+                            nav.go(Route.Receipt(bl.id, if (first != null) "${first.article}|${first.colour}|${first.size}" else ""))
                         }
-                        HorizontalDivider()
                     }
                     if (lines.isEmpty()) Text("No sales in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -347,14 +339,9 @@ fun ReportsScreen(app: App, nav: Nav) {
             LinearProgressIndicator(progress = { if (posTotal > 0) (v / posTotal).toFloat() else 0f }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
         }
 
-        SectionTitle("Best sellers (POS)")
-        if (sold.isEmpty()) Text("No sales in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        sold.forEach { (key, qty, rev) ->
-            Row(Modifier.fillMaxWidth().clickable { detail = "item" to key }.padding(vertical = 6.dp)) {
-                Text(key.substringAfter("|") + " (" + key.substringBefore("|") + ")", Modifier.weight(1f), maxLines = 1)
-                Text("$qty pcs · ${money(app, rev)}", fontSize = 13.sp)
-            }
-        }
+        SectionTitle("Bills (${b.size}) · each bill separate")
+        if (b.isEmpty()) Text("No bills in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BillRowsList(app, b.take(50), nav, fmt)
 
         SectionTitle("Needs restocking (stock $low or less)")
         if (lowList.isEmpty()) Text("All good - nothing low.", color = GreenOk)
@@ -365,29 +352,71 @@ fun ReportsScreen(app: App, nav: Nav) {
             }
         }
 
-        SectionTitle("Bills")
-        if (b.isEmpty()) Text("No bills in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        BillRowsList(app, b.take(50), nav, fmt)
         Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
 private fun BillRowsList(app: App, list: List<BillE>, nav: Nav, fmt: SimpleDateFormat) {
-    list.forEach { bill ->
-        Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Receipt(bill.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(bill.billNo, fontWeight = FontWeight.SemiBold)
-                Text("${fmt.format(Date(bill.createdAt))} · ${bill.method}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    list.forEach { bill -> BillCard(app, bill, fmt) { nav.go(Route.Receipt(bill.id)) } }
+    if (list.isEmpty()) Text("No bills.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** One bill on its own: number, time, its own total and pieces, and the items in it. Tap = this bill only. */
+@Composable
+private fun BillCard(app: App, bill: BillE, fmt: SimpleDateFormat, highlight: ((BillItem) -> Boolean)? = null, onClick: () -> Unit) {
+    val items = remember(bill.itemsJson) { parseBillItems(bill.itemsJson) }
+    val pcs = items.sumOf { it.qty }
+    val marked = highlight != null
+    OutlinedCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        border = androidx.compose.foundation.BorderStroke(if (marked) 2.dp else 1.dp,
+            if (marked) Color(0xFF1565C0) else MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(bill.billNo, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("${fmt.format(Date(bill.createdAt))} · ${bill.method}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(money(app, bill.total), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                    Text("$pcs ${if (pcs == 1) "pc" else "pcs"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!bill.synced) Text("waiting to sync", fontSize = 10.sp, color = AmberLow)
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(money(app, bill.total), fontWeight = FontWeight.Bold)
-                if (!bill.synced) Text("waiting to sync", fontSize = 10.sp, color = AmberLow)
+            items.forEach { l ->
+                val hit = highlight?.invoke(l) == true
+                Text(
+                    listOf(l.article.ifBlank { l.name }, l.colour, l.size).filter { it.isNotBlank() }.joinToString(" · ") +
+                        (if (l.qty > 1) " × ${l.qty}" else "") + "   " + money(app, l.price * l.qty),
+                    fontSize = 13.sp, maxLines = 1,
+                    fontWeight = if (hit) FontWeight.Bold else FontWeight.Normal,
+                    color = if (hit) Color(0xFF1565C0) else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
             }
         }
-        HorizontalDivider()
     }
-    if (list.isEmpty()) Text("No bills.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Dashboard "Today's Bills" / "Today's POS Sales": today's bills straight away, each bill separate. */
+@Composable
+fun TodayBillsScreen(app: App, nav: Nav) {
+    val bills by app.repo.bills.collectAsStateWithLifecycle(emptyList())
+    val fmt = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
+    val today = bills.filter { it.createdAt >= startOfToday() }.sortedByDescending { it.createdAt }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+            Text("${today.size} ${if (today.size == 1) "bill" else "bills"}", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(money(app, today.sumOf { it.total }), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
+        if (today.isEmpty()) Text("No bills today.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BillRowsList(app, today, nav, fmt)
+        TextButton(onClick = { nav.go(Route.Reports) }, modifier = Modifier.padding(top = 8.dp)) { Text("Full reports →") }
+        Spacer(Modifier.height(24.dp))
+    }
 }
 
 @Composable
