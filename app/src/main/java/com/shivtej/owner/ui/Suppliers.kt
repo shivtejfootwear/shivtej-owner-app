@@ -399,6 +399,7 @@ fun SupplierAboutScreen(app: App, nav: Nav, supplierId: String) {
     // (brand, article) being added (article = null) or changed
     var articleFor by remember { mutableStateOf<Pair<String, ArticleMargin?>?>(null) }
     var askDeleteArticle by remember { mutableStateOf<Pair<String, ArticleMargin>?>(null) }
+    var askDeleteSupplier by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     if (s == null) { EmptyState("This supplier is not on this phone yet."); return }
     val brands = parseSupplierBrands(s.brandsJson)
@@ -453,7 +454,27 @@ fun SupplierAboutScreen(app: App, nav: Nav, supplierId: String) {
         }
         if (brands.isNotEmpty()) Text("Edit (✎) changes the margin, delete (🗑) removes the article.", fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // delete only when nothing is owed either way; purchase bills and payments stay in the history
+        val purchasesAll by app.repo.purchases.collectAsStateWithLifecycle(emptyList())
+        val paymentsAll by app.repo.supplierPayments.collectAsStateWithLifecycle(emptyList())
+        val owed = SupplierMath.totals(supplierId, buyAmts(purchasesAll.filter { it.supplierId == supplierId }),
+            payAmts(paymentsAll.filter { it.supplierId == supplierId })).outstanding
+        val clear = kotlin.math.abs(owed) < 0.005
+        OutlinedButton(onClick = { askDeleteSupplier = true }, enabled = clear, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = RedOut)) {
+            Icon(Icons.Filled.Delete, null); Spacer(Modifier.width(6.dp)); Text("Delete supplier")
+        }
+        if (!clear) Text("Delete is possible when the balance is ₹0 (now ${moneyG(app, owed)}).", fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    if (askDeleteSupplier) AlertDialog(
+        onDismissRequest = { askDeleteSupplier = false },
+        title = { Text("Delete ${s.name}?") },
+        text = { Text("The supplier is removed from the supplier list. Purchase bills and payments stay in the history. You can restore it from the Recycle Bin.") },
+        confirmButton = { TextButton(onClick = {
+            scope.launch { app.repo.deleteSupplier(s); askDeleteSupplier = false; nav.back() }
+        }) { Text("Delete", color = RedOut) } },
+        dismissButton = { TextButton(onClick = { askDeleteSupplier = false }) { Text("Cancel") } })
     if (editing) SupplierDialog(app, s) { editing = false }
     marginFor?.let { b -> MarginDialog(app, supplierId, brands, b) { marginFor = null } }
     articleFor?.let { (brand, a) ->

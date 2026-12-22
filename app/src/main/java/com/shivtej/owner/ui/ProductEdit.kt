@@ -474,7 +474,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     }
 
     if (confirmDelete) ConfirmDialog(
-        "Delete product?", "\"${draft.name}\" and all its colours, sizes and stock will be removed.", "Delete",
+        "Delete product?", "\"${draft.name}\" goes to the Recycle Bin and is taken off the website. Restore there brings it back with its colours, sizes, stock and photos.", "Delete",
         { scope.launch { app.repo.deleteProduct(draft.id); nav.back() } }, { confirmDelete = false }
     )
     pendingRemove?.let { (msg, action) ->

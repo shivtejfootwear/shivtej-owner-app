@@ -311,6 +311,10 @@ class Prefs(ctx: Context) {
 
     // local image path -> uploaded public URL
     /** Where NEW product photos go: "BOTH" (Supabase shown + B2 backup, until Supabase is 900 MB) or "B2" (B2 only). */
+    /** Recycle Bin entries (update 44), last copy from the server plus changes made on this phone. */
+    var binJson: String
+        get() = sp.getString("bin_json", "[]") ?: "[]"
+        set(v) = sp.edit().putString("bin_json", v).apply()
     var mediaTarget: String
         get() = (sp.getString("media_target", "BOTH") ?: "BOTH").let { if (it == "B2") "B2" else "BOTH" }
         set(v) = sp.edit().putString("media_target", v).apply()

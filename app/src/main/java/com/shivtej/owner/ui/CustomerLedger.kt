@@ -158,7 +158,8 @@ fun RecordPaymentDialog(app: App, mobile: String, presetBill: String, onDone: ()
 fun LazyListScope.ledgerItems(
     app: App, mobile: String, bills: List<BillE>, pays: List<CustomerPaymentE>,
     orders: List<Ledger.WebOrder>, returns: List<Ledger.LedgerReturn>, nav: Nav,
-    openings: Map<String, Double> = emptyMap()
+    openings: Map<String, Double> = emptyMap(),
+    onPayment: ((Ledger.Entry) -> Unit)? = null     // tap on a payment row (delete a wrong payment)
 ) {
     val fmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH)
     val rows = Ledger.entries(mobile, bills, pays, orders, returns, openings)
@@ -166,7 +167,9 @@ fun LazyListScope.ledgerItems(
     if (rows.isEmpty()) item { EmptyState("No bills, orders or payments for this customer yet.") }
     items(rows.reversed()) { e ->
         // only shop bills open the receipt; the other rows are records that are not printed
-        Row(Modifier.fillMaxWidth().clickable(enabled = e.kind == "BILL") { nav.go(Route.Receipt(e.refId)) }.padding(vertical = 8.dp),
+        Row(Modifier.fillMaxWidth().clickable(enabled = e.kind == "BILL" || (e.kind == "PAYMENT" && onPayment != null)) {
+                if (e.kind == "BILL") nav.go(Route.Receipt(e.refId)) else onPayment?.invoke(e)
+            }.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(e.title, fontWeight = FontWeight.SemiBold)

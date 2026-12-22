@@ -56,10 +56,12 @@ private fun StaffList(app: App) {
     val staff by app.repo.staff.collectAsStateWithLifecycle(emptyList())
     var editing by remember { mutableStateOf<StaffE?>(null) }
     var adding by remember { mutableStateOf(false) }
+    val bin by app.repo.bin.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             Text(
-                "People who make sales. Someone who leaves is switched off (Active off), never deleted, so their past sales stay in the reports.",
+                "People who make sales. Someone who leaves can be switched off (Active off) or deleted. Their past sales always stay in the reports.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp)
             )
             if (staff.isEmpty()) EmptyState("No staff yet. Tap + to add the first sales person.")
@@ -77,6 +79,22 @@ private fun StaffList(app: App) {
                             color = if (s.active) GreenOk else RedOut)
                     }
                     HorizontalDivider()
+                }
+                // staff in the Recycle Bin: Restore brings them back to the list and the bill screen
+                val gone = bin.filter { it.kind == "STAFF" }
+                if (gone.isNotEmpty()) {
+                    item { Text("Deleted (${gone.size})", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) }
+                    items(gone, key = { "bin-" + it.refId }) { g ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(g.label, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("deleted " + binDate(g.deletedAt), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { scope.launch { app.repo.binRestore("STAFF", g.refId) } }) { Text("Restore") }
+                        }
+                        HorizontalDivider()
+                    }
                 }
             }
         }
@@ -97,6 +115,23 @@ private fun StaffDialog(app: App, s: StaffE?, onDone: () -> Unit) {
     var active by remember { mutableStateOf(s?.active ?: true) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var askDelete by remember { mutableStateOf(false) }
+    if (askDelete && s != null) {
+        val bills by app.repo.bills.collectAsStateWithLifecycle(emptyList())
+        val n = bills.count { it.salesPersonId == s.id }
+        AlertDialog(
+            onDismissRequest = { askDelete = false },
+            title = { Text("Delete ${s.name}?") },
+            text = { Text("${s.name} is removed from the staff list and from the bill screen. " +
+                (if (n > 0) "The $n old bills and sales stay in the reports with this name. " else "") +
+                "You can bring them back from Deleted or the Recycle Bin any time.") },
+            confirmButton = { TextButton(onClick = {
+                scope.launch { app.repo.deleteStaff(s); askDelete = false; onDone() }
+            }) { Text("Delete", color = RedOut) } },
+            dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancel") } }
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(if (s == null) "Add staff" else "Edit staff") },
@@ -113,6 +148,10 @@ private fun StaffDialog(app: App, s: StaffE?, onDone: () -> Unit) {
                     Switch(checked = active, onCheckedChange = { active = it })
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                if (s != null) OutlinedButton(onClick = { askDelete = true }, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = RedOut)) {
+                    Icon(Icons.Filled.Delete, null); Spacer(Modifier.width(6.dp)); Text("Delete staff")
+                }
             }
         },
         confirmButton = {
@@ -281,3 +320,7 @@ fun StaffDetailScreen(app: App, nav: Nav, staffId: String) {
         }
     }
 }
+
+
+/** "22 Dec" style date for the Recycle Bin rows. */
+fun binDate(at: Long): String = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH).format(java.util.Date(at))

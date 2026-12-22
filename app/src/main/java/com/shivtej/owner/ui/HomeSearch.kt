@@ -41,7 +41,32 @@ private val SEARCH_EXTRAS: List<SearchEntry> = listOf(
     SearchEntry("Staff & Sales", "Staff", Route.Staff, "staff स्टाफ"),
     SearchEntry("Staff Bills", "Staff", Route.StaffBills, "staff bills स्टाफ बिल"),
     SearchEntry("Bluetooth Printer", "App", Route.Printer, "printer प्रिंटर bluetooth"),
-    SearchEntry("AI Assistant", "App", Route.Assistant, "ai assistant सहायक")
+    SearchEntry("AI Assistant", "App", Route.Assistant, "ai assistant सहायक sale कितना बिका"),
+    SearchEntry("Recycle Bin", "Settings", Route.RecycleBin, "recycle bin restore रिस्टोर deleted हटाया वापस undo delete कचरा trash"),
+    SearchEntry("Bulk price change", "Stock", Route.BulkPrice, "bulk price mrp बदलो कीमत दाम rate increase discount selling price"),
+    SearchEntry("Excel export", "Reports", Route.ExportData, "excel export csv download एक्सेल डाउनलोड bills stock customers purchases"),
+    SearchEntry("Storage & move photos", "Side menu", Route.MoveMedia, "storage photos फोटो supabase backblaze b2 move transfer backup"),
+    SearchEntry("Today's bills", "Sales", Route.TodayBills, "today bills आज के बिल sale"),
+    SearchEntry("Day activity", "Reports", Route.DayActivity, "day activity दिन stock added removed"),
+    SearchEntry("Day close", "Sales", Route.DayClose, "day close cash expense खर्च हिसाब"),
+    SearchEntry("Sales trend", "Reports", Route.SalesTrend, "sales trend graph top selling"),
+    SearchEntry("Website MRP", "Website", Route.WebsiteMrp, "website mrp price"),
+    SearchEntry("Company discount", "Website", Route.Discount, "discount डिस्काउंट company brand offer"),
+    SearchEntry("Website brands", "Website", Route.WebsiteBrands, "brands कंपनी website"),
+    SearchEntry("Staff Talk", "Staff", Route.StaffTalk, "staff talk voice बात"),
+    SearchEntry("Chatbot", "Website", Route.ChatbotMenu, "chatbot bot instagram whatsapp auto reply"),
+    SearchEntry("Instagram bot", "Chatbot", Route.BotInstagram, "instagram insta bot"),
+    SearchEntry("WhatsApp bot", "Chatbot", Route.BotWhatsApp, "whatsapp bot"),
+    SearchEntry("Bot activity", "Chatbot", Route.BotActivity, "bot activity messages"),
+    SearchEntry("Add customer", "Customers", Route.CustomerNew, "new customer नया ग्राहक add"),
+    SearchEntry("Online customers", "Customers", Route.CustomersOnline, "online customers website ग्राहक"),
+    SearchEntry("Offline customers", "Customers", Route.Customers, "customers ग्राहक delete customer statement पीडीएफ pdf हिसाब ledger payment delete"),
+    SearchEntry("Google Contacts", "Customers", Route.CustomerNumbers, "google contacts gmail email save contact auto"),
+    SearchEntry("Delete staff", "Staff", Route.Staff, "delete staff हटाओ remove staff"),
+    SearchEntry("Delete supplier", "Stock", Route.Suppliers, "delete supplier हटाओ"),
+    SearchEntry("Bill number & UPI", "Settings", Route.ShopSettings, "bill number prefix upi qr payment नंबर"),
+    SearchEntry("Barcode check", "Stock", Route.BarcodeCheck, "barcode check duplicate बारकोड"),
+    SearchEntry("Crash log", "Settings", Route.CrashLog, "crash error log problem")
 )
 
 /** Everything the owner can search: the dashboard shortcuts plus the extra places. */
@@ -56,7 +81,11 @@ fun HomeSearchBar(onOpen: (Route) -> Unit) {
     val hits = remember(q) {
         val t = q.trim().lowercase()
         if (t.isEmpty()) emptyList()
-        else SEARCH_INDEX.filter { (it.label + " " + it.where + " " + it.keys).lowercase().contains(t) }.take(8)
+        else {
+            // every typed word must be found (so "delete staff" or "bill upi" find the right place)
+            val words = t.split(' ').filter { it.isNotBlank() }
+            SEARCH_INDEX.filter { e -> val hay = (e.label + " " + e.where + " " + e.keys).lowercase(); words.all { hay.contains(it) } }.take(12)
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedTextField(

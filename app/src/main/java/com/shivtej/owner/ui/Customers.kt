@@ -145,7 +145,12 @@ fun CustomersScreen(app: App, nav: Nav, openAdd: Boolean = false, initialStatus:
     val kind = fixedKind                                          // all | shop (offline) | online (website): set by the menu item, no chips
     var sort by remember { mutableStateOf(if (initialStatus == "owes") "due" else "spent") }  // spent | due | oldest
     var adding by remember { mutableStateOf(openAdd) }
-    val rows = remember(posC, webC, bills, orders, pays, returns) { buildCustRows(posC, webC, bills, orders, pays, returns) }
+    val binList by app.repo.bin.collectAsStateWithLifecycle()
+    // customers in the Recycle Bin are not listed (their bills stay)
+    val rows = remember(posC, webC, bills, orders, pays, returns, binList) {
+        val gone = binList.filter { it.kind == "CUSTOMER" }.map { it.refId }.toSet()
+        buildCustRows(posC, webC, bills, orders, pays, returns).filter { it.mobile !in gone }
+    }
 
     val q = query.trim()
     val digits = q.filter { it.isDigit() }
@@ -375,6 +380,10 @@ fun CustomerDetailScreen(app: App, nav: Nav, mobile: String) {
     var editing by remember { mutableStateOf(false) }
     // null = closed; "" = payment on account; otherwise the id of the bill being paid
     var paying by remember { mutableStateOf<String?>(null) }
+    var delPayment by remember { mutableStateOf<Ledger.Entry?>(null) }
+    var askDelete by remember { mutableStateOf(false) }
+    val detailScope = rememberCoroutineScope()
+    val detailCtx = androidx.compose.ui.platform.LocalContext.current
     val row = remember(posC, webC, bills, orders, pays, returns, mobile) {
         buildCustRows(posC, webC, bills, orders, pays, returns).firstOrNull { it.mobile == mobile }
     }
@@ -458,7 +467,17 @@ fun CustomerDetailScreen(app: App, nav: Nav, mobile: String) {
                 }
             }
         }
-        ledgerItems(app, mobile, bills, pays, ledgerOrders(orders), ledgerReturns(returns), nav, openings)
+        item {
+            // statement of this customer's account (all bills, payments, returns) as a PDF, to send on WhatsApp
+            OutlinedButton(onClick = {
+                val name = row?.name?.takeIf { it.isNotBlank() } ?: "Customer"
+                val rowsL = Ledger.entries(mobile, bills, pays, ledgerOrders(orders), ledgerReturns(returns), openings)
+                runCatching { com.shivtej.owner.util.Statement.share(detailCtx, app, name, mobile, rowsL, sum.outstanding, sum.advance) }
+                    .onFailure { toast(detailCtx, "Could not make the statement: ${it.message}") }
+            }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Share statement (PDF)") }
+        }
+        ledgerItems(app, mobile, bills, pays, ledgerOrders(orders), ledgerReturns(returns), nav, openings,
+            onPayment = { e -> delPayment = e })
         item { SectionTitle("Purchase history (tap a shop bill to view or print it)") }
         if (history.isEmpty()) item { EmptyState("No purchases yet for this customer.") }
         items(history, key = { it.id }) { p ->
@@ -483,11 +502,44 @@ fun CustomerDetailScreen(app: App, nav: Nav, mobile: String) {
             }
             HorizontalDivider()
         }
+        item {
+            val clear = sum.outstanding < 0.005 && sum.advance < 0.005
+            OutlinedButton(onClick = { askDelete = true }, enabled = clear, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = RedOut)) {
+                Icon(Icons.Filled.Delete, null); Spacer(Modifier.width(6.dp)); Text("Delete customer")
+            }
+            if (!clear) Text("Delete is possible when the udhaar and advance are ₹0.", fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 
     paying?.let { preset -> RecordPaymentDialog(app, mobile, preset) { paying = null } }
     if (editing && row != null) CustomerDialog(app, existing = row, takenMobiles = emptySet(), onOpen = {}) { editing = false }
     else if (editing) { editing = false }
+    delPayment?.let { e ->
+        AlertDialog(
+            onDismissRequest = { delPayment = null },
+            title = { Text("Delete this payment?") },
+            text = { Text("${moneyG(app, e.credit)} received on ${java.text.SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(Date(e.at))}. " +
+                "The udhaar goes back up by this amount. It goes to the Recycle Bin, so you can restore it.") },
+            confirmButton = { TextButton(onClick = {
+                detailScope.launch { app.repo.deleteCustomerPayment(e.refId, row?.name.orEmpty()); delPayment = null }
+            }) { Text("Delete", color = RedOut) } },
+            dismissButton = { TextButton(onClick = { delPayment = null }) { Text("Cancel") } }
+        )
+    }
+    if (askDelete) {
+        AlertDialog(
+            onDismissRequest = { askDelete = false },
+            title = { Text("Delete ${row?.name?.takeIf { it.isNotBlank() } ?: "this customer"}?") },
+            text = { Text("The customer is removed from the customer lists. Old bills keep the name and number. " +
+                "If they buy again with this number, they come back by themselves. You can also restore them from the Recycle Bin.") },
+            confirmButton = { TextButton(onClick = {
+                detailScope.launch { app.repo.deleteCustomer(mobile, row?.name.orEmpty()); askDelete = false; nav.back() }
+            }) { Text("Delete", color = RedOut) } },
+            dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancel") } }
+        )
+    }
 }
 
 @Composable

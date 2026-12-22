@@ -396,6 +396,8 @@ interface AppDao {
     @Query("SELECT * FROM customer_payments WHERE deleted = 0 ORDER BY paidAt DESC") fun observeCustomerPayments(): Flow<List<CustomerPaymentE>>
     @Query("SELECT * FROM customer_payments WHERE deleted = 0") suspend fun allCustomerPayments(): List<CustomerPaymentE>
     // reverses the payments made against a deleted bill (they stop counting; the rows stay for history)
+    @Query("UPDATE customer_payments SET deleted = :deleted WHERE id = :id") suspend fun setPaymentDeleted(id: String, deleted: Boolean)
+    @Query("SELECT * FROM customer_payments WHERE id = :id") suspend fun customerPaymentById(id: String): CustomerPaymentE?
     @Query("UPDATE customer_payments SET deleted = 1 WHERE billId = :billId") suspend fun markPaymentsDeletedOfBill(billId: String)
     @Query("UPDATE customer_payments SET deleted = 0 WHERE billId = :billId") suspend fun markPaymentsRestoredOfBill(billId: String)
     @Query("SELECT id FROM customer_payments WHERE pendingSync = 1") suspend fun pendingCustomerPaymentIds(): List<String>

@@ -295,6 +295,7 @@ fun Shell(app: App) {
             DrawerItem("Size folder", Icons.Filled.Folder, Route.SizeFolder, DrawerOrange),
             DrawerItem("Barcode check", Icons.Filled.QrCode, Route.BarcodeCheck, DrawerOrange),
             DrawerItem("Website brands", Icons.Filled.Star, Route.WebsiteBrands, DrawerOrange),
+            DrawerItem("Bulk price change", Icons.Filled.PriceChange, Route.BulkPrice, DrawerOrange),
             DrawerItem("Suppliers & Purchases", Icons.Filled.Storefront, Route.Suppliers, DrawerOrange),
             DrawerItem("Transport", Icons.Filled.LocalShipping, Route.TransportList(), DrawerOrange),
             DrawerItem("Supplier order list", Icons.Filled.Storefront, Route.SupplierOrders, DrawerOrange)
@@ -317,6 +318,8 @@ fun Shell(app: App) {
             DrawerItem("Tasks & Reminders", Icons.Filled.Checklist, Route.Tasks, DrawerSlate),
             DrawerItem("Change log", Icons.Filled.Info, Route.ChangeLog, DrawerSlate),
             DrawerItem("Day activity", Icons.Filled.History, Route.DayActivity, DrawerOrange),
+            DrawerItem("Recycle Bin", Icons.Filled.RestoreFromTrash, Route.RecycleBin, DrawerRed),
+            DrawerItem("Excel export", Icons.Filled.FileDownload, Route.ExportData, DrawerTeal),
             DrawerItem("Chatbot", Icons.Filled.Forum, Route.ChatbotMenu, DrawerBlue),
             DrawerItem("Settings", Icons.Filled.Settings, Route.Settings, DrawerSlate)
         ))
@@ -356,6 +359,9 @@ fun Shell(app: App) {
         Route.Reports -> "Reports"
         Route.TodayBills -> "Today's bills"
         Route.MoveMedia -> "Move photos"
+        Route.RecycleBin -> "Recycle Bin"
+        Route.BulkPrice -> "Bulk price change"
+        Route.ExportData -> "Excel export"
         Route.Website -> "Shivtej Website"
         Route.WebsiteMrp -> "Website MRP switch"
         Route.Discount -> "Discount"
@@ -505,6 +511,9 @@ fun Shell(app: App) {
                     Route.Reports -> ReportsScreen(app, nav)
                     Route.TodayBills -> TodayBillsScreen(app, nav)
                     Route.MoveMedia -> MoveMediaScreen(app)
+                    Route.RecycleBin -> RecycleBinScreen(app, nav)
+                    Route.BulkPrice -> BulkPriceScreen(app)
+                    Route.ExportData -> ExportDataScreen(app)
                     Route.Website -> WebsiteScreen(nav)
                     Route.WebsiteMrp -> WebsiteMrpScreen(app)
                     Route.Discount -> DiscountScreen(app)

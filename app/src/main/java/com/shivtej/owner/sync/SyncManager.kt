@@ -239,6 +239,10 @@ class SyncManager(
                 syncVideos(code, op.refId, p)
             }
             "DELETE_PRODUCT" -> Api.rpc("owner_delete_product", a(code).put("p_id", op.refId))
+            "BIN_PUT" -> JSONObject(op.payload).let { o -> Api.rpc("owner_bin_put", a(code).put("p_kind", o.optString("kind"))
+                .put("p_ref", o.optString("ref")).put("p_label", o.optString("label")).put("p_detail", o.optString("detail"))) }
+            "BIN_RESTORE" -> JSONObject(op.payload).let { o -> Api.rpc("owner_bin_restore", a(code).put("p_kind", o.optString("kind"))
+                .put("p_ref", o.optString("ref"))) }
             "UPDATE_STOCK" -> {
                 val p = JSONObject(op.payload)
                 Api.rpc("owner_apply_stock", a(code)
@@ -492,6 +496,9 @@ class SyncManager(
         pullUpdate2("owner_list_purchases") { repo.applyServerPurchases(it) }
         pullUpdate2("owner_list_supplier_payments") { repo.applyServerSupplierPayments(it) }
         pullUpdate4("owner_list_customer_payments") { repo.applyServerCustomerPayments(it) }
+        // Recycle Bin (update 44): skipped until that SQL is installed
+        try { (Api.rpc("owner_bin_list", a(prefs.ownerCode)) as? JSONArray)?.let { repo.applyServerBin(it) } }
+        catch (e: ApiError) { if (e.code != "PGRST202") throw e }
     }
 
     private suspend fun pullUpdate2(fn: String, apply: suspend (JSONArray) -> Unit) {

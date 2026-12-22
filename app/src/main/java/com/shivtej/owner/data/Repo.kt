@@ -3,6 +3,8 @@ package com.shivtej.owner.data
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -238,9 +240,29 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     val orders = dao.observeOrders().ready()
     val customers = dao.observeCustomers().ready()
     val returns = dao.observeReturns().ready()
-    val staff = dao.observeStaff().ready()
-    val posCustomers = dao.observePosCustomers().ready()
-    val suppliers = dao.observeSuppliers().ready()
+    // ---------------------------------------------------------- Recycle Bin (update 44)
+    /** One thing in the Recycle Bin. kind = STAFF, CUSTOMER, SUPPLIER, PAYMENT or PRODUCT. */
+    data class BinEntry(val kind: String, val refId: String, val label: String, val detail: String, val deletedAt: Long)
+    private val _bin = MutableStateFlow(readBin(prefs.binJson))
+    val bin: StateFlow<List<BinEntry>> = _bin
+    private fun readBin(json: String): List<BinEntry> = runCatching {
+        val a = JSONArray(json)
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+            BinEntry(o.str("kind"), o.str("ref_id"), o.str("label"), o.str("detail"),
+                o.optLong("at").takeIf { it > 0 } ?: parseTime(o.str("deleted_at"))) } }
+    }.getOrDefault(emptyList())
+    private fun saveBin(l: List<BinEntry>) {
+        _bin.value = l
+        prefs.binJson = JSONArray(l.map { JSONObject().put("kind", it.kind).put("ref_id", it.refId).put("label", it.label)
+            .put("detail", it.detail).put("at", it.deletedAt) }).toString()
+    }
+    fun inBin(kind: String, ref: String): Boolean = _bin.value.any { it.kind == kind && it.refId == ref }
+    private fun hidden(b: List<BinEntry>, kind: String): Set<String> = b.filter { it.kind == kind }.map { it.refId }.toSet()
+
+    // staff, customers and suppliers in the Recycle Bin are hidden everywhere in the app (their old bills stay)
+    val staff = combine(dao.observeStaff(), _bin) { l, b -> hidden(b, "STAFF").let { h -> l.filter { it.id !in h } } }.ready()
+    val posCustomers = combine(dao.observePosCustomers(), _bin) { l, b -> hidden(b, "CUSTOMER").let { h -> l.filter { it.mobile !in h } } }.ready()
+    val suppliers = combine(dao.observeSuppliers(), _bin) { l, b -> hidden(b, "SUPPLIER").let { h -> l.filter { it.id !in h } } }.ready()
     val purchases = dao.observePurchases().ready()
     val changeLog = dao.observeChanges()
     val sizeRequests = dao.observeSizeRequests()
@@ -540,6 +562,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             .put("delta", delta).put("opId", opId).put("reason", reason)
 
     suspend fun deleteProduct(id: String) {
+        var binLabel = ""
+        var binDetail = ""
         db.withTransaction {
             // the stock of this product is written to the stock history first, so it is never lost without a trace
             val now = System.currentTimeMillis()
@@ -547,9 +571,15 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             dao.product(id)?.let { dao.putChange(ChangeE(UUID.randomUUID().toString(), now, "PRODUCT", "DELETED ${it.article} · ${it.brand}")) }
             for (s in dao.sizesOf(id)) if (s.qty != 0) dao.putLog(StockLogE(UUID.randomUUID().toString(), id, art,
                 s.colour, s.size, -s.qty, 0, "PRODUCT_DELETED", now, true))
+            val pr = dao.product(id)
+            val stock = dao.sizesOf(id).sumOf { it.qty }
+            binLabel = listOf(pr?.brand.orEmpty(), art.ifBlank { pr?.name.orEmpty() }).filter { it.isNotBlank() }.joinToString(" ")
+            binDetail = "stock $stock"
             dao.delProduct(id); dao.delVariants(id); dao.delSizes(id); dao.delPieces(id)
-            enqueue("DELETE_PRODUCT", id, JSONObject().put("id", id))
+            // Recycle Bin (update 44): the server saves the whole item before taking it off, so Restore brings it back
+            enqueue("BIN_PUT", id, JSONObject().put("kind", "PRODUCT").put("ref", id).put("label", binLabel).put("detail", binDetail))
         }
+        saveBin(listOf(BinEntry("PRODUCT", id, binLabel, binDetail, System.currentTimeMillis())) + _bin.value.filterNot { it.kind == "PRODUCT" && it.refId == id })
         onChanged()
     }
 
@@ -1017,6 +1047,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             }
         }
         if (extra.salesPersonId.isNotBlank()) prefs.lastSalesPersonId = extra.salesPersonId
+        // a customer in the Recycle Bin who buys again comes back
+        if (bill.customerMobile.length == 10 && inBin("CUSTOMER", bill.customerMobile)) binRestore("CUSTOMER", bill.customerMobile)
         onChanged()
         return bill
     }
@@ -1297,6 +1329,41 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         return saved!!
     }
 
+    /** Puts one thing in the Recycle Bin (here at once, on the server with the next sync). */
+    suspend fun binPut(kind: String, ref: String, label: String, detail: String) {
+        db.withTransaction {
+            if (kind == "PAYMENT") dao.setPaymentDeleted(ref, true)
+            enqueue("BIN_PUT", ref, JSONObject().put("kind", kind).put("ref", ref).put("label", label).put("detail", detail))
+        }
+        saveBin(listOf(BinEntry(kind, ref, label, detail, System.currentTimeMillis())) + _bin.value.filterNot { it.kind == kind && it.refId == ref })
+        onChanged()
+    }
+
+    /** Takes one thing back out of the Recycle Bin, as it was. An item comes back with the next sync. */
+    suspend fun binRestore(kind: String, ref: String) {
+        db.withTransaction {
+            if (kind == "PAYMENT") dao.setPaymentDeleted(ref, false)
+            enqueue("BIN_RESTORE", ref, JSONObject().put("kind", kind).put("ref", ref))
+        }
+        saveBin(_bin.value.filterNot { it.kind == kind && it.refId == ref })
+        onChanged()
+    }
+
+    /** The server's Recycle Bin list. While a delete / restore is still on its way, this phone's list is kept. */
+    suspend fun applyServerBin(arr: JSONArray) {
+        if (dao.openOps().any { it.type == "BIN_PUT" || it.type == "BIN_RESTORE" }) return
+        saveBin(readBin(arr.toString()))
+    }
+
+    suspend fun deleteStaff(s: StaffE) = binPut("STAFF", s.id, s.name, s.mobile)
+    suspend fun deleteCustomer(mobile: String, name: String) = binPut("CUSTOMER", BillMath.normMobile(mobile), name.ifBlank { "Customer" }, BillMath.normMobile(mobile))
+    suspend fun deleteSupplier(s: SupplierE) = binPut("SUPPLIER", s.id, s.name, s.mobile)
+    suspend fun deleteCustomerPayment(id: String, customerName: String) {
+        val p = dao.customerPaymentById(id) ?: return
+        binPut("PAYMENT", id, "₹${BillMath.round2(p.amount).let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }} · ${customerName.ifBlank { p.mobile }}",
+            "${p.method.ifBlank { "Payment" }} · ${p.mobile}")
+    }
+
     // ---------------------------------------------------------- shop customers (one row per mobile number)
     /** Adds or edits a customer from the Customers screen. The values typed here replace the saved ones. */
     suspend fun saveCustomer(
@@ -1307,6 +1374,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         val m = BillMath.normMobile(mobile)
         require(m.length == 10) { "Mobile number must be 10 digits" }
         require(name.trim().isNotEmpty()) { "Customer name is required" }
+        // a customer saved again comes back out of the Recycle Bin
+        if (inBin("CUSTOMER", m)) binRestore("CUSTOMER", m)
         require(openingBalance == null || (openingBalance.isFinite() && kotlin.math.abs(openingBalance) < 100_000_000.0)) {
             "Opening balance is not a valid amount"
         }
@@ -1418,11 +1487,12 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         val protectedIds = (dao.pendingCustomerPaymentIds() + dao.rejectedCustomerPaymentIds()).toSet()
         // payments of a bill whose delete / restore is still on its way to the server keep this phone's state
         val billsInFlight = dao.billOpsInFlight().toSet()
+        val binInFlight = dao.openOps().filter { it.type == "BIN_PUT" || it.type == "BIN_RESTORE" }.map { it.refId }.toSet()
         val list = ArrayList<CustomerPaymentE>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             val id = o.str("id")
-            if (id.isBlank() || id in protectedIds || o.str("bill_id") in billsInFlight) continue
+            if (id.isBlank() || id in protectedIds || id in binInFlight || o.str("bill_id") in billsInFlight) continue
             list.add(CustomerPaymentE(id, BillMath.normMobile(o.str("mobile")), o.str("bill_id"), o.optDouble("amount", 0.0),
                 o.str("method"), o.str("note"), parseTime(o.str("paid_at")), false,
                 deleted = o.optBoolean("deleted", false)))

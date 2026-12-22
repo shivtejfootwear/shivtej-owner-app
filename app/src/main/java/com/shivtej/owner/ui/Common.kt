@@ -49,6 +49,9 @@ sealed interface Route {
     object SupplierOrders : Route
     object SizeRequests : Route
     object Reports : Route
+    object RecycleBin : Route       // everything deleted, with Restore
+    object BulkPrice : Route        // change the price of many items at once
+    object ExportData : Route       // Excel (CSV) export
     object MoveMedia : Route        // move product photos between Backblaze B2 and Supabase
     object TodayBills : Route       // today's POS bills, each bill on its own with its own total
     object Website : Route          // the shop website opened inside the app, same login
