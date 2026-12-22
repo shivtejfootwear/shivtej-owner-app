@@ -74,18 +74,19 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                SearchField(query, { query = it }, "Search name, article, brand, colour, barcode", Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
+                SlimSearch(query, { query = it }, "Search article, brand, colour, barcode", Modifier.weight(1f))
+                Spacer(Modifier.width(6.dp))
                 // product type > category: the category box (ProductTypes / CATEGORY)
-                FilledTonalButton(onClick = { showCategories = true }, shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Filled.Checklist, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("CATEGORY", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                FilledTonalButton(onClick = { showCategories = true }, shape = RoundedCornerShape(20.dp), modifier = Modifier.height(40.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    Icon(Icons.Filled.Checklist, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("CATEGORY", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("all" to "All", "active" to "Active", "inactive" to "Inactive", "low" to "Low stock", "out" to "Out of stock")
-                    .forEach { (k, l) -> Chip(l, filter == k) { filter = k } }
+                    .forEach { (k, l) -> SmallChip(l, filter == k) { filter = k } }
             }
             SizeFilterRow(allSizes, sizeFilter) { sizeFilter = it }
             val hidden = products.size - shown.size
@@ -95,18 +96,17 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
             LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
                 items(shown, key = { it.id }) { p ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { nav.go(Route.ProductEdit(p.id)) }.padding(vertical = 8.dp),
+                        Modifier.fillMaxWidth().clickable { nav.go(Route.ProductEdit(p.id)) }.padding(vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Thumb(p.allImages.firstOrNull(), 64.dp)
-                        Spacer(Modifier.width(12.dp))
+                        Thumb(p.allImages.firstOrNull(), 42.dp)
+                        Spacer(Modifier.width(10.dp))
+                        // two short lines: name, then category · type · price · colours
                         Column(Modifier.weight(1f)) {
-                            Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text("${p.article} · ${p.brand.ifBlank { "-" }} · ${p.category.ifBlank { "-" }}", fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                            Text("${money(app, p.price)}  (MRP ${money(app, p.mrp)})", fontSize = 13.sp)
-                            Text("${p.variants.size} colour(s)" + if (!p.active) " · INACTIVE" else "", fontSize = 12.sp,
-                                color = if (p.active) MaterialTheme.colorScheme.onSurfaceVariant else RedOut)
+                            Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                            Text(listOf(p.category, p.productType, money(app, p.price), "${p.variants.size} col" + if (!p.active) " · INACTIVE" else "")
+                                .filter { it.isNotBlank() }.joinToString(" · "), fontSize = 11.sp,
+                                color = if (p.active) MaterialTheme.colorScheme.onSurfaceVariant else RedOut, maxLines = 1)
                             if (sizeFilter != "all") Text("Size $sizeFilter: ${sizeQtyOf(p, sizeFilter) ?: 0} pcs", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         StockBadge(p.totalStock, 1)

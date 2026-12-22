@@ -98,12 +98,7 @@ fun HomeSearchBar(app: com.shivtej.owner.App, onOpen: (Route) -> Unit) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(
-            value = q, onValueChange = { q = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search settings, features, reports…") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Filled.Close, "Clear") } }
-        )
+        SlimSearch(q, { q = it }, "Search settings, customers, reports…")
         if (q.isNotBlank() && hits.isEmpty()) {
             Text("Nothing found. Try another word.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -112,9 +107,9 @@ fun HomeSearchBar(app: com.shivtej.owner.App, onOpen: (Route) -> Unit) {
                 Column {
                     hits.forEach { e ->
                         Column(Modifier.fillMaxWidth().clickable { q = ""; onOpen(e.route) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text(e.label, fontWeight = FontWeight.SemiBold)
-                            Text(e.where, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text(e.label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(e.where, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

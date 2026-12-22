@@ -238,6 +238,12 @@ class Prefs(ctx: Context) {
             val v = sp.getString("quick_actions", DEFAULT_QUICK_ACTIONS) ?: DEFAULT_QUICK_ACTIONS
             // Catalog is new: put it once on a dashboard that was arranged before (it can be removed after that).
             var v2 = v
+            // Recycle Bin and Excel shortcuts: added once (they can be removed after that)
+            if (!sp.getBoolean("qa_bin_excel_added", false)) {
+                for (id in listOf("recycle_bin", "excel_export"))
+                    if (v2.split(",").none { it.trim() == id }) v2 = if (v2.isBlank()) id else "$v2,$id"
+                sp.edit().putString("quick_actions", v2).putBoolean("qa_bin_excel_added", true).apply()
+            }
             // Customers shortcut: put it once on a dashboard where it is missing (it can be removed after that)
             if (!sp.getBoolean("qa_customers_added2", false)) {
                 v2 = if (v2.split(",").any { it.trim() == "customers" }) v2 else if (v2.isBlank()) "customers" else "customers,$v2"

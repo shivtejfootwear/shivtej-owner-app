@@ -409,16 +409,16 @@ fun Shell(app: App) {
         drawerContent = {
             ModalDrawerSheet {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Shivtej Footwear", fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(20.dp))
+                    Text("Shivtej Footwear", fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp))
                     StorageCard(app, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { nav.go(Route.MoveMedia); scope.launch { drawer.close() } }
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                         HomeSearchBar(app) { r -> nav.top(r); scope.launch { drawer.close() } }
                     }
                     sections.forEach { section ->
                         Text(section.title.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                             letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 28.dp, top = 14.dp, bottom = 2.dp))
+                            modifier = Modifier.padding(start = 28.dp, top = 10.dp, bottom = 0.dp))
                         section.items.forEach { item ->
                             NavigationDrawerItem(
                                 label = {
@@ -431,14 +431,14 @@ fun Shell(app: App) {
                                     }
                                 },
                                 icon = {
-                                    Box(Modifier.size(36.dp).background(item.color, RoundedCornerShape(10.dp)),
+                                    Box(Modifier.size(28.dp).background(item.color, RoundedCornerShape(8.dp)),
                                         contentAlignment = Alignment.Center) {
-                                        Icon(item.icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                        Icon(item.icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
                                     }
                                 },
                                 selected = false,
                                 onClick = { nav.top(item.route); scope.launch { drawer.close() } },
-                                modifier = Modifier.padding(horizontal = 12.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp).height(42.dp),
                                 colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent)
                             )
                         }

@@ -156,10 +156,10 @@ fun DashboardScreen(app: App, nav: Nav) {
             }
             if (actions.isEmpty()) EmptyState("No shortcuts yet. Tap the pencil to add some.")
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                actions.chunked(4).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                actions.chunked(5).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { a -> QuickTile(a, nav, Modifier.weight(1f)) }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -415,9 +415,9 @@ private fun QuickTile(a: QuickAction, nav: Nav, modifier: Modifier) {
                     Text(it, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32), maxLines = 1, softWrap = false)
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(38.dp).background(a.color.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(22.dp))
+            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(32.dp).background(a.color.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(19.dp))
                     // red number on the icon: how many are waiting (hidden when 0)
                     if (a.badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp)
                         .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
@@ -426,8 +426,8 @@ private fun QuickTile(a: QuickAction, nav: Nav, modifier: Modifier) {
                         Text("${a.badge}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(a.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+                Spacer(Modifier.height(4.dp))
+                Text(a.label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 12.sp)
                 a.sub?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF6C00)) }
             }
         }
@@ -442,10 +442,10 @@ private fun KpiCard(k: Kpi, nav: Nav, modifier: Modifier) {
         onClick = { nav.go(k.route) }, modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = cardBorder()
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(k.title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(k.value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = readableTone(k.color), maxLines = 1)
-            Text(k.sub, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+            Text(k.title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(k.value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = readableTone(k.color), maxLines = 1)
+            Text(k.sub, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }

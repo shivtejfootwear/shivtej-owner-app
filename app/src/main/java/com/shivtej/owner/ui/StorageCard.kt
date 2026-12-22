@@ -1,8 +1,11 @@
 package com.shivtej.owner.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -106,15 +109,26 @@ fun StorageCard(app: App, modifier: Modifier = Modifier, onMove: () -> Unit = {}
     }
     val shownNotice = notice?.takeIf { System.currentTimeMillis() - it.at < NOTICE_MS }
 
+    // one line when closed (B2 · DB · Files); tap it to see the bars, the new-photo choice and Move photos
+    var open by remember { mutableStateOf(false) }
     Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Storage, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Storage", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                IconButton(onClick = { refresh() }) { Icon(Icons.Filled.Refresh, "Refresh storage") }
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Storage, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(buildString {
+                    append("Storage")
+                    if (!open) {
+                        b2Bytes?.let { append(" · B2 ${sizeText(it)}") }
+                        dbBytes?.let { append(" · DB ${sizeText(it)}") }
+                        filesBytes?.let { append(" · Files ${sizeText(it)}") }
+                    }
+                }, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Close" else "Open", Modifier.size(20.dp))
+                IconButton(onClick = { refresh() }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Refresh, "Refresh storage", Modifier.size(18.dp)) }
             }
-            if (busy) Text("Reading storage...", fontSize = 13.sp)
+            if (busy) Text("Reading storage...", fontSize = 12.sp)
+            if (open) {
             StorageRow("Photos & videos (Backblaze B2)", b2Bytes, StorageLimits.B2_BYTES, b2Error)
             StorageRow("Database (Supabase)", dbBytes, StorageLimits.DB_BYTES, supaError)
             StorageRow("Files (Supabase)", filesBytes, StorageLimits.FILES_BYTES, supaError)
@@ -131,6 +145,7 @@ fun StorageCard(app: App, modifier: Modifier = Modifier, onMove: () -> Unit = {}
                  else "New photos go to B2 only.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = onMove, modifier = Modifier.fillMaxWidth().height(36.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("⇄ Move photos", fontSize = 13.sp) }
+            }
             shownNotice?.let { n ->
                 Text("${n.fileKind} moved to ${n.where}", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
