@@ -16,15 +16,12 @@ object MediaStorage {
     /** True while B2 is below the switch limit (the size is the one the storage card read last). */
     fun b2Available(prefs: Prefs): Boolean = prefs.b2UsedBytes < B2_SWITCH_BYTES
 
-    /** Supabase free file storage is 1 GB. Auto sends new photos there only below 80% of it. */
-    const val SUPA_AUTO_BYTES = 800L * 1024 * 1024
+    /** Supabase free file storage is 1 GB. New photos go there (with a B2 backup) only below 900 MB. */
+    const val SUPA_FULL_BYTES = 900L * 1024 * 1024
 
-    /** True when a new PHOTO should go to Supabase Storage first (videos always try B2 first). */
-    fun photosToSupabase(prefs: Prefs): Boolean = when (prefs.mediaTarget) {
-        "SUPA" -> true
-        "AUTO" -> prefs.supaFilesBytes in 0 until SUPA_AUTO_BYTES
-        else -> false
-    }
+    /** True when a new PHOTO should also go to Supabase (shown from there). Videos always go to B2 only. */
+    fun photosToSupabase(prefs: Prefs): Boolean =
+        prefs.mediaTarget == "BOTH" && prefs.supaFilesBytes < SUPA_FULL_BYTES
 }
 
 /** One file that was just sent to a storage. The storage card shows it for one minute. */

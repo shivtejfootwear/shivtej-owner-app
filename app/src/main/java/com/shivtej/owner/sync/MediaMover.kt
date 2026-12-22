@@ -68,6 +68,7 @@ object MediaMover {
     }
 
     private class StopAll(msg: String) : Exception(msg)
+    private class NoInternet : Exception("no internet")
 
     private suspend fun run(app: App, toSupabase: Boolean, videos: Boolean) {
         val code = app.prefs.ownerCode
@@ -92,9 +93,25 @@ object MediaMover {
                 return
             }
             try {
-                val b = moveOne(app, code, item, toSupabase, supaUsed)
+                // internet dropped: wait and try the SAME photo again (5 s, 10 s, 20 s, 40 s, 60 s, 60 s)
+                // instead of skipping it; still no internet after that -> pause, nothing is skipped
+                var b = -1L
+                var waitMs = 5_000L
+                for (attempt in 0..6) {
+                    try { b = moveOne(app, code, item, toSupabase, supaUsed); break }
+                    catch (e: java.io.IOException) {
+                        if (attempt == 6 || pauseAsked) throw NoInternet()
+                        _state.value = st.copy(skipped = skipped.toList(), message = "Internet is off. Waiting to try again…")
+                        kotlinx.coroutines.delay(waitMs); waitMs = (waitMs * 2).coerceAtMost(60_000L)
+                    }
+                }
                 if (toSupabase) supaUsed += b
-                st = st.copy(done = st.done + 1, bytes = st.bytes + b)
+                st = st.copy(done = st.done + 1, bytes = st.bytes + b, message = "")
+            } catch (e: NoInternet) {
+                if (toSupabase) app.prefs.supaFilesBytes = supaUsed
+                _state.value = st.copy(running = false, paused = true, skipped = skipped.toList(),
+                    message = "No internet. Paused; tap Continue when the internet is back. Nothing was skipped.")
+                return
             } catch (e: StopAll) {
                 st = st.copy(message = e.message.orEmpty())
                 break
@@ -150,6 +167,7 @@ object MediaMover {
             val url = try {
                 Api.uploadFile(bucket, path, bytes, mime)
             } catch (e: Exception) {
+                if (e is java.io.IOException) throw e   // internet dropped: the caller waits and tries again
                 // a copy saved on an earlier try (then paused) is used if it is complete
                 val earlier = Api.publicUrl(bucket, path)
                 if (sameSize(earlier, bytes.size)) earlier else throw Exception("copy not accepted by Supabase (${e.message?.take(60)})")
@@ -163,6 +181,7 @@ object MediaMover {
             (Api.rpc("owner_replace_media", JSONObject().put("p_code", code).put("p_id", item.pid)
                 .put("p_old", item.ref).put("p_new", newRef)) as? Number)?.toInt() ?: 0
         } catch (e: Exception) {
+            if (e is java.io.IOException) throw e
             val m = e.message.orEmpty()
             if (m.contains("Could not find the function") || m.contains("schema cache"))
                 throw StopAll("SQL update 43 is not run in Supabase yet (owner_update_43_move_media.sql). Nothing was changed.")

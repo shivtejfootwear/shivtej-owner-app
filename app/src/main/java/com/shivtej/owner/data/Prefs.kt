@@ -310,9 +310,9 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putLong("category_tree_edited_at", v).apply()
 
     // local image path -> uploaded public URL
-    /** Where NEW product photos go: "B2" (Backblaze), "SUPA" (Supabase Storage) or "AUTO" (Supabase until 80% full, then B2). */
+    /** Where NEW product photos go: "BOTH" (Supabase shown + B2 backup, until Supabase is 900 MB) or "B2" (B2 only). */
     var mediaTarget: String
-        get() = sp.getString("media_target", "B2") ?: "B2"
+        get() = (sp.getString("media_target", "BOTH") ?: "BOTH").let { if (it == "B2") "B2" else "BOTH" }
         set(v) = sp.edit().putString("media_target", v).apply()
     /** Last known size of Supabase file storage (bytes), read by the storage card. -1 = not read yet. */
     var supaFilesBytes: Long

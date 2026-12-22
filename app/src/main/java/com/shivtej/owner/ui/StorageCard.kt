@@ -122,13 +122,13 @@ fun StorageCard(app: App, modifier: Modifier = Modifier, onMove: () -> Unit = {}
             var target by remember { mutableStateOf(app.prefs.mediaTarget) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("New photos:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                listOf("SUPA" to "Supabase", "B2" to "B2", "AUTO" to "Auto").forEach { (k, label) ->
+                listOf("BOTH" to "Supabase + B2 backup", "B2" to "B2 only").forEach { (k, label) ->
                     FilterChip(selected = target == k, onClick = { target = k; app.prefs.mediaTarget = k },
                         label = { Text(label, fontSize = 11.sp) }, modifier = Modifier.height(30.dp))
                 }
             }
-            if (target == "AUTO") Text("Auto: Supabase until 800 MB, then B2. Videos always go to B2.", fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (target == "BOTH") "Website shows Supabase. At 900 MB, new photos go to B2 only by itself. Videos always B2."
+                 else "New photos go to B2 only.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = onMove, modifier = Modifier.fillMaxWidth().height(36.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("⇄ Move photos", fontSize = 13.sp) }
             shownNotice?.let { n ->

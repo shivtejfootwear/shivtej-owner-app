@@ -377,21 +377,23 @@ class SyncManager(
         val f = File(path)
         if (!f.exists()) return null
         val bytes = f.readBytes()
-        // Where new photos go is set on the storage card: Backblaze B2, Supabase, or Auto (Supabase until 80% full).
-        // If the chosen storage does not take it, the photo goes to the other one, so a photo is never lost.
-        if (MediaStorage.photosToSupabase(prefs)) {
-            val url = try {
-                Api.uploadImage("products/$pid/${UUID.randomUUID()}.jpg", bytes, "image/jpeg").also { UploadNotices.set("Supabase Storage", "Photo") }
-            } catch (e: Exception) { null }
-            if (url != null) { prefs.setUploaded(path, url); return url }
-        }
-        val saved = if (MediaStorage.b2Available(prefs)) {
+        // "Supabase + B2 backup" (storage card): the photo goes to B2 first (backup), then the SAME file name
+        // to Supabase, and the Supabase link is saved (website and apps show it from there, fast).
+        // The B2 backup name is the part after ".../product-images/", so it is never lost.
+        // Supabase at 900 MB, or not reachable: B2 only. B2 not reachable: Supabase only. A photo is never lost.
+        val b2Name = if (MediaStorage.b2Available(prefs)) {
             try {
                 Api.uploadProductPhoto(code, pid, bytes, "image/jpeg").also { UploadNotices.set("Backblaze B2", "Photo") }
             } catch (e: Exception) { null }
         } else null
-        val result = saved ?: Api.uploadImage("products/$pid/${UUID.randomUUID()}.jpg", bytes, "image/jpeg")
-            .also { UploadNotices.set("Supabase Storage", "Photo") }
+        val result = if (MediaStorage.photosToSupabase(prefs) || b2Name == null) {
+            val sPath = b2Name ?: "products/$pid/${UUID.randomUUID()}.jpg"
+            val url = try {
+                Api.uploadImage(sPath, bytes, "image/jpeg").also { UploadNotices.set("Supabase Storage", "Photo") }
+            } catch (e: Exception) { if (b2Name == null) throw e else null }
+            if (url != null && prefs.supaFilesBytes >= 0) prefs.supaFilesBytes = prefs.supaFilesBytes + bytes.size
+            url ?: b2Name!!
+        } else b2Name!!
         prefs.setUploaded(path, result)
         return result
     }
