@@ -2008,6 +2008,21 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         }
     }
 
+    /** One photo or video moved to another storage: the old link becomes the new one on this product (photos, colours, videos). */
+    suspend fun replaceMediaRef(pid: String, old: String, new: String) {
+        db.withTransaction {
+            dao.product(pid)?.let { p ->
+                dao.putProduct(p.copy(
+                    images = p.images.toStrList().map { if (it == old) new else it }.toJsonText(),
+                    videos = p.videos.toStrList().map { if (it == old) new else it }.toJsonText()))
+            }
+            for (v in dao.variantsOf(pid)) {
+                if (v.images.contains(old)) dao.putVariants(listOf(v.copy(images = v.images.toStrList().map { if (it == old) new else it }.toJsonText())))
+            }
+        }
+        synchronized(productRowHash) { productRowHash.remove(pid) }
+    }
+
     suspend fun replaceImageRefs(pid: String, map: Map<String, String>) {
         if (map.isEmpty()) return
         db.withTransaction {

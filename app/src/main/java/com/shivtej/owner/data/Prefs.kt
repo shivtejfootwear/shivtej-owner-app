@@ -310,6 +310,23 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putLong("category_tree_edited_at", v).apply()
 
     // local image path -> uploaded public URL
+    /** Where NEW product photos go: "B2" (Backblaze), "SUPA" (Supabase Storage) or "AUTO" (Supabase until 80% full, then B2). */
+    var mediaTarget: String
+        get() = sp.getString("media_target", "B2") ?: "B2"
+        set(v) = sp.edit().putString("media_target", v).apply()
+    /** Last known size of Supabase file storage (bytes), read by the storage card. -1 = not read yet. */
+    var supaFilesBytes: Long
+        get() = sp.getLong("supa_files_bytes", -1L)
+        set(v) = sp.edit().putLong("supa_files_bytes", v).apply()
+
+    /** A photo moved to another storage: uploads on this phone that pointed to the old link now point to the new one. */
+    fun replaceUploaded(old: String, new: String) {
+        val o = try { JSONObject(sp.getString("uploaded", "{}") ?: "{}") } catch (e: Exception) { return }
+        var changed = false
+        o.keys().asSequence().toList().forEach { k -> if (o.optString(k) == old) { o.put(k, new); changed = true } }
+        if (changed) sp.edit().putString("uploaded", o.toString()).apply()
+    }
+
     fun uploadedUrl(path: String): String? =
         try { JSONObject(sp.getString("uploaded", "{}") ?: "{}").optString(path).ifBlank { null } }
         catch (e: Exception) { null }

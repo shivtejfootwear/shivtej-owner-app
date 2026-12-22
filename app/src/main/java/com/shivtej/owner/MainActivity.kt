@@ -355,6 +355,7 @@ fun Shell(app: App) {
         Route.BillDesign -> "Bill Design"
         Route.Reports -> "Reports"
         Route.TodayBills -> "Today's bills"
+        Route.MoveMedia -> "Move photos"
         Route.Website -> "Shivtej Website"
         Route.WebsiteMrp -> "Website MRP switch"
         Route.Discount -> "Discount"
@@ -397,7 +398,7 @@ fun Shell(app: App) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("Shivtej Footwear", fontSize = 22.sp, fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(20.dp))
-                    StorageCard(app, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    StorageCard(app, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { nav.go(Route.MoveMedia); scope.launch { drawer.close() } }
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         HomeSearchBar { r -> nav.top(r); scope.launch { drawer.close() } }
                     }
@@ -503,6 +504,7 @@ fun Shell(app: App) {
                     Route.BillDesign -> BillDesignScreen(app, nav)
                     Route.Reports -> ReportsScreen(app, nav)
                     Route.TodayBills -> TodayBillsScreen(app, nav)
+                    Route.MoveMedia -> MoveMediaScreen(app)
                     Route.Website -> WebsiteScreen(nav)
                     Route.WebsiteMrp -> WebsiteMrpScreen(app)
                     Route.Discount -> DiscountScreen(app)

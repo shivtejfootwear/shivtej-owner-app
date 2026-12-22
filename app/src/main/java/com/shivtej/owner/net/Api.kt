@@ -51,6 +51,9 @@ object Api {
         }
     }
 
+    /** Public link of a file in a public Supabase bucket. */
+    fun publicUrl(bucket: String, path: String): String = "$base/storage/v1/object/public/$bucket/$path"
+
     /** Uploads one image to the public "product-images" bucket and returns its public URL. */
     fun uploadImage(path: String, bytes: ByteArray, mime: String): String = uploadFile("product-images", path, bytes, mime)
 

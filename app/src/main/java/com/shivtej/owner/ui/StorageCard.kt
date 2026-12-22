@@ -72,7 +72,7 @@ private fun StorageRow(label: String, bytes: Long?, limit: Long, error: String?)
 
 /** Storage card for the side panel: how full each storage is. The refresh icon reads them again. */
 @Composable
-fun StorageCard(app: App, modifier: Modifier = Modifier) {
+fun StorageCard(app: App, modifier: Modifier = Modifier, onMove: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var dbBytes by remember { mutableStateOf<Long?>(null) }
@@ -89,7 +89,7 @@ fun StorageCard(app: App, modifier: Modifier = Modifier) {
             // the two reads are separate: if one is not set up yet, the other still shows
             val sb = withContext(Dispatchers.IO) { runCatching { readSupabase(code) } }
             val b2 = withContext(Dispatchers.IO) { runCatching { Api.b2Usage(code) } }
-            sb.fold({ dbBytes = it.first; filesBytes = it.second; supaError = null },
+            sb.fold({ dbBytes = it.first; filesBytes = it.second; supaError = null; app.prefs.supaFilesBytes = it.second },
                 { dbBytes = null; filesBytes = null; supaError = friendly(it) })
             b2.fold({ b2Bytes = it; b2Error = null; app.prefs.b2UsedBytes = it }, { b2Bytes = null; b2Error = friendly(it) })
             busy = false
@@ -118,6 +118,19 @@ fun StorageCard(app: App, modifier: Modifier = Modifier) {
             StorageRow("Photos & videos (Backblaze B2)", b2Bytes, StorageLimits.B2_BYTES, b2Error)
             StorageRow("Database (Supabase)", dbBytes, StorageLimits.DB_BYTES, supaError)
             StorageRow("Files (Supabase)", filesBytes, StorageLimits.FILES_BYTES, supaError)
+            // where NEW photos go, and the button to move existing photos (small, under the sizes)
+            var target by remember { mutableStateOf(app.prefs.mediaTarget) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("New photos:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                listOf("SUPA" to "Supabase", "B2" to "B2", "AUTO" to "Auto").forEach { (k, label) ->
+                    FilterChip(selected = target == k, onClick = { target = k; app.prefs.mediaTarget = k },
+                        label = { Text(label, fontSize = 11.sp) }, modifier = Modifier.height(30.dp))
+                }
+            }
+            if (target == "AUTO") Text("Auto: Supabase until 800 MB, then B2. Videos always go to B2.", fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = onMove, modifier = Modifier.fillMaxWidth().height(36.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("⇄ Move photos", fontSize = 13.sp) }
             shownNotice?.let { n ->
                 Text("${n.fileKind} moved to ${n.where}", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)

@@ -377,7 +377,14 @@ class SyncManager(
         val f = File(path)
         if (!f.exists()) return null
         val bytes = f.readBytes()
-        // B2 first (while there is room). If that is not possible, the photo goes to Supabase Storage and gets a public URL.
+        // Where new photos go is set on the storage card: Backblaze B2, Supabase, or Auto (Supabase until 80% full).
+        // If the chosen storage does not take it, the photo goes to the other one, so a photo is never lost.
+        if (MediaStorage.photosToSupabase(prefs)) {
+            val url = try {
+                Api.uploadImage("products/$pid/${UUID.randomUUID()}.jpg", bytes, "image/jpeg").also { UploadNotices.set("Supabase Storage", "Photo") }
+            } catch (e: Exception) { null }
+            if (url != null) { prefs.setUploaded(path, url); return url }
+        }
         val saved = if (MediaStorage.b2Available(prefs)) {
             try {
                 Api.uploadProductPhoto(code, pid, bytes, "image/jpeg").also { UploadNotices.set("Backblaze B2", "Photo") }

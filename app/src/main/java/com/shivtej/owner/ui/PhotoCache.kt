@@ -45,7 +45,20 @@ object PhotoCache {
     private val IMAGE_NAME = Regex("\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE)
 
     private fun dir(ctx: Context) = File(ctx.applicationContext.filesDir, "photos").apply { mkdirs() }
-    private fun fileOf(ctx: Context, name: String) = File(dir(ctx), name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+    private fun fileOf(ctx: Context, name: String) = File(dir(ctx), keyOf(name).replace(Regex("[^A-Za-z0-9._-]"), "_"))
+
+    // A photo moved to Supabase is a public link ".../product-images/products/<id>/<file>". It keeps its
+    // "products/<id>/<file>" name here, so the copy already on the phone (and the website copy) is still used.
+    private val SUPA_PHOTO = Regex("^https?://[^/]+/storage/v1/object/public/product-images/(products/[A-Za-z0-9_-]+/[^/?#]+)$")
+    private val direct = java.util.concurrent.ConcurrentHashMap<String, String>()   // "products/..." name -> public link
+    /** The "products/..." name of a photo moved to Supabase; any other value is returned as it is. */
+    fun keyOf(src: String): String = SUPA_PHOTO.find(src)?.groupValues?.get(1)?.also { direct[it] = src } ?: src
+    /** A product photo kept by this cache: a B2 name or a photo moved to Supabase. */
+    fun isProductPhoto(src: String?): Boolean = src != null && (src.startsWith("products/") || SUPA_PHOTO.containsMatchIn(src))
+    /** Saves bytes that are already in hand (a moved photo) under a name, so it is not downloaded again. */
+    fun put(ctx: Context, name: String, bytes: ByteArray) {
+        runCatching { val f = fileOf(ctx, name); if (!f.isFile) f.writeBytes(bytes) }
+    }
 
     /** The saved photo for a "products/..." name, or null when it is not on the phone yet. */
     fun local(ctx: Context, name: String): File? = fileOf(ctx, name).takeIf { it.isFile && it.length() > 0 }
@@ -55,7 +68,8 @@ object PhotoCache {
      * Screens use this instead of a second, separate download of the same photo (each download counts on the
      * free Backblaze daily cap). Returns null for a video name or a photo that failed in the last 6 hours.
      */
-    suspend fun localOrFetch(ctx: Context, name: String): File? {
+    suspend fun localOrFetch(ctx: Context, src: String): File? {
+        val name = keyOf(src)
         local(ctx, name)?.let { return it }
         if (!IMAGE_NAME.containsMatchIn(name)) return null
         val last = failedAt[name]
@@ -117,7 +131,7 @@ object PhotoCache {
         if (fromWebsite(ctx, name)) return@withContext Try(null, false)
         val pid = name.split("/").getOrNull(1) ?: return@withContext Try("File name is wrong", false)
         try {
-            val url = try {
+            val url = direct[name] ?: try {
                 Api.productPhotoUrl(pid, name)
             } catch (e: Exception) {
                 val st = (e as? ApiError)?.status ?: 0
@@ -178,7 +192,7 @@ object PhotoCache {
         val item = LinkedHashMap<String, String>()
         products.forEach { p ->
             val t = titleOf(p.brand, p.article, p.name)
-            p.allImages.forEach { if (it.startsWith("products/")) item.putIfAbsent(it, t) }
+            p.allImages.forEach { if (isProductPhoto(it)) item.putIfAbsent(keyOf(it), t) }
         }
         val names = item.keys.toList()
         val total = names.size

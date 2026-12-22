@@ -795,7 +795,7 @@ private fun ImageRow(list: SnapshotStateList<String>, onGallery: () -> Unit, onC
                 // Rotate: turns this photo 90 degrees each tap. The new photo replaces the old one in this list.
                 Box(Modifier.size(28.dp).align(Alignment.BottomEnd).clip(CircleShape).background(Color(0xFF1F6FEB))
                     .clickable {
-                        val local = if (src.startsWith("products/")) PhotoCache.local(ctx, src)?.absolutePath else src
+                        val local = if (PhotoCache.isProductPhoto(src)) PhotoCache.local(ctx, src)?.absolutePath else src
                         val turned = local?.let { Images.rotate90(ctx, it) }
                         if (turned != null) {
                             val i = list.indexOf(src)
@@ -939,7 +939,7 @@ private fun PhotoViewer(src: String, list: SnapshotStateList<String>, colours: L
 /** Copies a product photo (on the phone or from the server) into the phone's Gallery, Pictures/Shivtej. */
 private suspend fun savePhotoToGallery(ctx: android.content.Context, src: String): Boolean {
   return runCatching {
-    val file = if (src.startsWith("products/")) PhotoCache.localOrFetch(ctx, src) else java.io.File(src).takeIf { it.isFile }
+    val file = if (PhotoCache.isProductPhoto(src)) PhotoCache.localOrFetch(ctx, src) else java.io.File(src).takeIf { it.isFile }
     val f = file as? java.io.File ?: return false
     val name = "Shivtej_" + System.currentTimeMillis() + ".jpg"
     if (android.os.Build.VERSION.SDK_INT >= 29) {

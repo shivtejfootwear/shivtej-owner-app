@@ -71,8 +71,16 @@ object Offline {
         list
     }
 
+    // A photo moved to Supabase is a public link ".../product-images/products/<id>/<file>". It keeps its
+    // "products/<id>/<file>" name on the phone, so the copy already saved here is still used.
+    private val SUPA_PHOTO = Regex("^https?://[^/]+/storage/v1/object/public/product-images/(products/[A-Za-z0-9_-]+/[^/?#]+)$")
+    private val direct = java.util.concurrent.ConcurrentHashMap<String, String>()   // name -> public link
+    /** The "products/..." name of a photo moved to Supabase; any other value is returned as it is. */
+    fun keyOf(src: String): String = SUPA_PHOTO.find(src)?.groupValues?.get(1)?.also { direct[it] = src } ?: src
+    fun isMovedPhoto(src: String): Boolean = SUPA_PHOTO.containsMatchIn(src)
+
     private fun photoNames(products: List<SProduct>): List<Pair<String, String>> =
-        products.flatMap { p -> (p.images + p.colours.flatMap { it.images }).map { p.id to it } }
+        products.flatMap { p -> (p.images + p.colours.flatMap { it.images }).map { p.id to keyOf(it) } }
             .filter { it.second.startsWith("products/") }
             .distinctBy { it.second }
 
@@ -104,6 +112,7 @@ object Offline {
     /** Saves a photo from the website copy; Backblaze is used only when the website does not have it. */
     private fun download(ctx: Context, pid: String, name: String): Boolean {
         if (save(ctx, name, WEBSITE_PHOTOS + android.net.Uri.encode(name.substringAfterLast('/')))) return true
+        direct[name]?.let { return save(ctx, name, it) }   // moved to Supabase: a public link, no signed link needed
         val url = Api.photoUrl(pid, name) ?: return false
         return save(ctx, name, url)
     }

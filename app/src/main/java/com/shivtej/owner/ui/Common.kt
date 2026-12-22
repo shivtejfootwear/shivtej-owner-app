@@ -49,6 +49,7 @@ sealed interface Route {
     object SupplierOrders : Route
     object SizeRequests : Route
     object Reports : Route
+    object MoveMedia : Route        // move product photos between Backblaze B2 and Supabase
     object TodayBills : Route       // today's POS bills, each bill on its own with its own total
     object Website : Route          // the shop website opened inside the app, same login
     object WebsiteMrp : Route       // Website MRP switch: brands whose website MRP = selling price
@@ -173,11 +174,11 @@ suspend fun privatePhotoUrl(name: String): String? = withContext(Dispatchers.IO)
 @Composable
 fun Thumb(src: String?, size: Dp = 56.dp, crop: Boolean = true) {
     val ctx = LocalContext.current
-    val isPrivate = src != null && src.startsWith("products/")
+    val isPrivate = PhotoCache.isProductPhoto(src)
     val remoteUrl by produceState<Any?>(null, src) {
         // the photo saved on the phone shows at once; the server is used only if it is not saved yet
         // a photo is downloaded once to the phone and shown from there (no second download through a signed link)
-        value = if (src != null && isPrivate) (PhotoCache.localOrFetch(ctx, src) ?: (if (isVideoName(src)) privatePhotoUrl(src) else null)) else null
+        value = if (src != null && isPrivate) (PhotoCache.localOrFetch(ctx, src) ?: (if (isVideoName(src)) privatePhotoUrl(src) else if (src.startsWith("http")) src else null)) else null
     }
     val model: Any? = when {
         src == null -> null

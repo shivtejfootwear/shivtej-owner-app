@@ -390,6 +390,8 @@ private fun Photo(productId: String, src: String?, modifier: Modifier) {
                 // (no second download through a signed link: each download counts on the free Backblaze daily cap)
                 Offline.photoFile(ctx, src) ?: (value as? java.io.File)
             }
+            // moved to Supabase: the copy saved on the phone first, otherwise the public link
+            Offline.isMovedPhoto(src) -> withContext(Dispatchers.IO) { Offline.photoFile(ctx, Offline.keyOf(src)) } ?: src
             src.startsWith("http") -> src
             else -> null
         }

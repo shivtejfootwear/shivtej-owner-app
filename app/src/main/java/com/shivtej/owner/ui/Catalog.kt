@@ -295,11 +295,11 @@ private fun ColourDot(name: String, sizeDp: Int) {
 /** A product photo that fills the width (square). Private B2 photos get a signed link first. */
 @Composable
 internal fun CatalogPhoto(src: String?, modifier: Modifier) {
-    val isPrivate = src != null && src.startsWith("products/")
+    val isPrivate = PhotoCache.isProductPhoto(src)
     val ctx = LocalContext.current
     val remoteUrl by produceState<Any?>(null, src) {
         // a photo is downloaded once to the phone and shown from there (no second download through a signed link)
-        value = if (src != null && isPrivate) (PhotoCache.localOrFetch(ctx, src) ?: (if (isVideoName(src)) privatePhotoUrl(src) else null)) else null
+        value = if (src != null && isPrivate) (PhotoCache.localOrFetch(ctx, src) ?: (if (isVideoName(src)) privatePhotoUrl(src) else if (src.startsWith("http")) src else null)) else null
     }
     val model: Any? = when {
         src == null -> null
