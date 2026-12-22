@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,17 +75,26 @@ private val SEARCH_INDEX: List<SearchEntry> by lazy {
     QUICK_CATALOG.map { SearchEntry(it.label, "Dashboard", it.route, it.label) } + SEARCH_EXTRAS
 }
 
-/** Search bar on the home screen. Typing shows matching screens and settings; tapping opens it. */
+/** Search bar on the home screen. Typing shows matching screens and settings, and customers / staff by name or number. */
 @Composable
-fun HomeSearchBar(onOpen: (Route) -> Unit) {
+fun HomeSearchBar(app: com.shivtej.owner.App, onOpen: (Route) -> Unit) {
     var q by remember { mutableStateOf("") }
-    val hits = remember(q) {
+    val posC by app.repo.posCustomers.collectAsStateWithLifecycle(emptyList())
+    val staff by app.repo.staff.collectAsStateWithLifecycle(emptyList())
+    val hits = remember(q, posC, staff) {
         val t = q.trim().lowercase()
         if (t.isEmpty()) emptyList()
         else {
             // every typed word must be found (so "delete staff" or "bill upi" find the right place)
             val words = t.split(' ').filter { it.isNotBlank() }
-            SEARCH_INDEX.filter { e -> val hay = (e.label + " " + e.where + " " + e.keys).lowercase(); words.all { hay.contains(it) } }.take(12)
+            val digits = t.filter { it.isDigit() }
+            // customers and staff first when the name or the number matches (3 letters or 4 digits at least)
+            val people = if (t.length < 3 && digits.length < 4) emptyList() else
+                posC.filter { c -> words.all { w -> c.name.lowercase().contains(w) } || (digits.length >= 4 && c.mobile.contains(digits)) }
+                    .take(6).map { c -> SearchEntry(c.name.ifBlank { "Customer" }, "Customer · " + c.mobile, Route.CustomerDetail(c.mobile)) } +
+                staff.filter { s -> words.all { w -> s.name.lowercase().contains(w) } || (digits.length >= 4 && s.mobile.contains(digits)) }
+                    .take(3).map { s -> SearchEntry(s.name, "Staff" + (if (s.mobile.isNotBlank()) " · " + s.mobile else ""), Route.Staff) }
+            people + SEARCH_INDEX.filter { e -> val hay = (e.label + " " + e.where + " " + e.keys).lowercase(); words.all { hay.contains(it) } }.take(12)
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

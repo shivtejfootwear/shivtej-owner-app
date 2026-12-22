@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -185,34 +186,31 @@ fun CustomersScreen(app: App, nav: Nav, openAdd: Boolean = false, initialStatus:
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                placeholder = { Text("Search by mobile number, name or address") },
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
-            )
-            Card(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { status = "owes" },
-                colors = CardDefaults.cardColors(containerColor = if (totalDue > 0.0) SoftRed else SoftGrey)) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Total outstanding (udhaar)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(moneyG(app, totalDue), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = if (totalDue > 0.0) RedOut else GreenOk)
+            SlimSearch(query, { query = it }, "Search name, mobile, address", Modifier.padding(top = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)
+                .background(if (totalDue > 0.0) SoftRed else SoftGrey, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                .clickable { status = "owes" }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Total udhaar · ${owing.size} customer${if (owing.size == 1) "" else "s"} owe${if (owing.size == 1) "s" else ""}",
+                    fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text(moneyG(app, totalDue), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = if (totalDue > 0.0) RedOut else GreenOk)
+            }
+            var sortOpen by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                SmallChip("All", status == "all") { status = "all" }
+                SmallChip("Owes money", status == "owes") { status = "owes" }
+                SmallChip("No dues", status == "clear") { status = "clear" }
+                Box {
+                    SmallChip("Sort: " + when (sort) { "due" -> "Highest due"; "oldest" -> "Oldest due"; else -> "Most spent" } + " ▾", true) { sortOpen = true }
+                    DropdownMenu(sortOpen, { sortOpen = false }) {
+                        listOf("spent" to "Most spent", "due" to "Highest due", "oldest" to "Oldest due").forEach { (k, l) ->
+                            DropdownMenuItem(text = { Text(l) }, onClick = { sort = k; sortOpen = false })
+                        }
                     }
-                    Text("${owing.size} customer(s) owe money", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-                Chip("All", status == "all") { status = "all" }
-                Chip("Owes money", status == "owes") { status = "owes" }
-                Chip("No dues", status == "clear") { status = "clear" }
-            }
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-                Chip("Most spent", sort == "spent") { sort = "spent" }
-                Chip("Highest due", sort == "due") { sort = "due" }
-                Chip("Oldest due", sort == "oldest") { sort = "oldest" }
-            }
-            Text("${shown.size} customer(s) · ${scoped.size} saved in total", fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
+            Text("${shown.size} customer${if (shown.size == 1) "" else "s"}" + (if (shown.size != scoped.size) " · ${scoped.size} saved" else ""),
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
             if (exact != null) {
                 Card(Modifier.fillMaxWidth().clickable { nav.go(Route.CustomerDetail(exact.mobile)) }.padding(bottom = 6.dp),
                     colors = CardDefaults.cardColors(containerColor = SoftRed)) {
@@ -232,28 +230,24 @@ fun CustomersScreen(app: App, nav: Nav, openAdd: Boolean = false, initialStatus:
             )
             LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
                 items(shown, key = { it.mobile }) { c ->
-                    Row(Modifier.fillMaxWidth().clickable { nav.go(Route.CustomerDetail(c.mobile)) }.padding(vertical = 10.dp),
+                    // two short lines per customer: name, then number · place (an online customer is marked "Online")
+                    Row(Modifier.fillMaxWidth().clickable { nav.go(Route.CustomerDetail(c.mobile)) }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        PersonAvatar(c.name, c.photoPath, c.photoUrl, 40.dp)
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(c.name.ifBlank { "Customer" }, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(when {
-                                c.shop && c.online -> "Shop + Online customer"
-                                c.online -> "Online (website) customer"
-                                else -> "Shop (offline) customer"
-                            }, fontSize = 11.sp, color = if (c.online) BrandRed else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Offline: " + c.offlineContact.ifBlank { "-" } +
-                                (if (c.onlineContact.isNotBlank()) "  ·  Online: " + c.onlineContact else "") +
-                                (if (c.address.isNotBlank()) "  ·  " + c.address else ""), fontSize = 12.sp,
+                        PersonAvatar(c.name, c.photoPath, c.photoUrl, 32.dp)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(c.name.ifBlank { "Customer" }, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                            Text(listOf(c.offlineContact.ifBlank { c.onlineContact }, c.address,
+                                    if (c.online) (if (c.shop) "Shop + Online" else "Online") else "")
+                                .filter { it.isNotBlank() }.joinToString(" · "), fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(moneyG(app, c.spent), fontWeight = FontWeight.Bold)
-                            if (c.outstanding > 0.0) Text("Due " + moneyG(app, c.outstanding), fontSize = 12.sp,
-                                color = RedOut, fontWeight = FontWeight.Bold)
-                            else Text("${c.bills} purchase(s)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (c.outstanding > 0.0 && c.oldestDueAt > 0L) Text("since " + sinceLabel(c.oldestDueAt), fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(moneyG(app, c.spent), fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                color = if (c.outstanding > 0.0) RedOut else MaterialTheme.colorScheme.onSurface)
+                            Text(if (c.outstanding > 0.0) "Due " + moneyG(app, c.outstanding) +
+                                    (if (c.oldestDueAt > 0L) " · " + sinceLabel(c.oldestDueAt) else "")
+                                else "${c.bills} bill${if (c.bills == 1) "" else "s"}",
+                                fontSize = 10.sp, color = if (c.outstanding > 0.0) RedOut else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     HorizontalDivider()

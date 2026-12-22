@@ -8,10 +8,14 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -229,6 +233,36 @@ fun SearchField(value: String, onChange: (String) -> Unit, hint: String, modifie
         placeholder = { Text(hint) },
         modifier = modifier.fillMaxWidth()
     )
+}
+
+/** Slim one-line search box (40 dp high) for lists, so more rows fit on the screen. */
+@Composable
+fun SlimSearch(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+    val border = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+    androidx.compose.foundation.text.BasicTextField(
+        value = value, onValueChange = onChange, singleLine = true,
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+        modifier = modifier.fillMaxWidth().height(40.dp)
+            .border(1.dp, border, androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
+        decorationBox = { inner ->
+            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.weight(1f).padding(start = 8.dp)) {
+                    if (value.isEmpty()) Text(hint, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    inner()
+                }
+                if (value.isNotEmpty()) Icon(Icons.Filled.Close, "Clear", Modifier.size(18.dp).clickable { onChange("") },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    )
+}
+
+/** Small chip for filters (28 dp high). */
+@Composable
+fun SmallChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected = selected, onClick = onClick, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.height(30.dp))
 }
 
 @Composable

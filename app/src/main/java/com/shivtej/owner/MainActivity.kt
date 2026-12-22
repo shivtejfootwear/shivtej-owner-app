@@ -92,8 +92,15 @@ class MainActivity : ComponentActivity() {
             val themeVersion by ThemeBus.version.collectAsState()
             // the scheme follows the theme chosen in Settings (system / light / dark / red & white) and its accent colour
             val scheme = remember(themeVersion, systemDark) { buildScheme(app.prefs, systemDark) }
+            // compact layout: everything a little smaller so more fits on the screen (Theme settings > Screen size)
+            val base = androidx.compose.ui.platform.LocalDensity.current
+            val scale = remember(themeVersion) { app.prefs.uiScale.coerceIn(0.75f, 1.1f) }
             MaterialTheme(colorScheme = scheme) {
-                Surface(Modifier.fillMaxSize()) { Root(app) }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * scale, base.fontScale)
+                ) {
+                    Surface(Modifier.fillMaxSize()) { Root(app) }
+                }
             }
         }
     }
@@ -406,7 +413,7 @@ fun Shell(app: App) {
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(20.dp))
                     StorageCard(app, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { nav.go(Route.MoveMedia); scope.launch { drawer.close() } }
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        HomeSearchBar { r -> nav.top(r); scope.launch { drawer.close() } }
+                        HomeSearchBar(app) { r -> nav.top(r); scope.launch { drawer.close() } }
                     }
                     sections.forEach { section ->
                         Text(section.title.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,

@@ -238,6 +238,11 @@ class Prefs(ctx: Context) {
             val v = sp.getString("quick_actions", DEFAULT_QUICK_ACTIONS) ?: DEFAULT_QUICK_ACTIONS
             // Catalog is new: put it once on a dashboard that was arranged before (it can be removed after that).
             var v2 = v
+            // Customers shortcut: put it once on a dashboard where it is missing (it can be removed after that)
+            if (!sp.getBoolean("qa_customers_added2", false)) {
+                v2 = if (v2.split(",").any { it.trim() == "customers" }) v2 else if (v2.isBlank()) "customers" else "customers,$v2"
+                sp.edit().putString("quick_actions", v2).putBoolean("qa_customers_added2", true).apply()
+            }
             if (!sp.getBoolean("qa_catalog_added", false)) {
                 v2 = if (v2.split(",").any { it.trim() == "catalog" }) v2 else if (v2.isBlank()) "catalog" else "$v2,catalog"
                 sp.edit().putString("quick_actions", v2).putBoolean("qa_catalog_added", true).apply()
@@ -315,6 +320,10 @@ class Prefs(ctx: Context) {
     var binJson: String
         get() = sp.getString("bin_json", "[]") ?: "[]"
         set(v) = sp.edit().putString("bin_json", v).apply()
+    /** Size of everything on screen: 1.0 = normal, 0.9 = compact (default), 0.82 = small. */
+    var uiScale: Float
+        get() = sp.getFloat("ui_scale", 0.9f)
+        set(v) = sp.edit().putFloat("ui_scale", v).apply()
     var mediaTarget: String
         get() = (sp.getString("media_target", "BOTH") ?: "BOTH").let { if (it == "B2") "B2" else "BOTH" }
         set(v) = sp.edit().putString("media_target", v).apply()
