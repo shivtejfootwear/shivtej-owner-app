@@ -350,9 +350,10 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
             confirmButton = { TextButton(onClick = {
                 soldHit = null
                 scopeSold.launch {
-                    val ok = runCatching { app.repo.restockSold(s.code) }.getOrDefault(false)
-                    lastText = if (ok) "Return: added to stock ${s.article} · ${s.colour} · ${s.size}" else "Could not add to stock"
-                    lastRed = !ok
+                    val res = runCatching { app.repo.restockSold(s.code) }
+                    lastText = res.fold({ "Return: ${s.article} · ${s.colour} · ${s.size} · " + stockMove(it) },
+                        { it.message ?: "Could not add to stock" })
+                    lastRed = res.isFailure
                     tick++
                 }
             }) { Text("Yes, it is a return: add to stock") } },

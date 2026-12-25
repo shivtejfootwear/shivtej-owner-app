@@ -24,9 +24,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shivtej.owner.App
+import com.shivtej.owner.data.BillItem
 import com.shivtej.owner.data.Repo
+import com.shivtej.owner.data.codeList
+import com.shivtej.owner.data.parseTime
 import com.shivtej.owner.net.Api
+import com.shivtej.owner.util.StaffRequests
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,24 +64,19 @@ private fun dayOf(iso: String): String = try {
     when (d) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> d.format(DateTimeFormatter.ofPattern("d MMM yyyy")) }
 } catch (e: Exception) { "" }
 
-/**
- * Closes the managers' bills whose every piece is already sold on a bill here (the owner billed them at the
- * counter), so the same pieces are never billed twice. Returns the ids that were closed. Returns are not touched.
- */
-suspend fun closeStaffBillsAlreadySold(app: App, list: JSONArray? = null): Set<String> {
-    val a = list ?: (Api.rpc("owner_staff_bills_list", JSONObject().put("p_code", app.prefs.ownerCode)) as? JSONArray ?: JSONArray())
-    val closed = HashSet<String>()
-    for (i in 0 until a.length()) {
-        val o = a.optJSONObject(i) ?: continue
-        if (o.optString("kind", "bill") == "return") continue
-        val id = o.optString("id")
-        if (id.isBlank()) continue
-        val sold = app.repo.pendingAlreadyBilled(o.optJSONArray("items") ?: continue) ?: continue
-        app.repo.markStaffBillDone(id, sold.billId)
-        closed.add(id)
+/** Every piece of a manager's return, one by one, each with its own barcode ("" = not known). */
+private fun piecesOf(items: JSONArray): List<BillItem> = (0 until items.length()).mapNotNull { items.optJSONObject(it) }.flatMap { o ->
+    val codes = codeList(o.optString("barcode"))
+    List(o.optInt("qty", 1).coerceAtLeast(1)) { n ->
+        BillItem(o.optString("productId"), o.optString("article"), o.optString("name"), o.optString("colour"), o.optString("size"),
+            codes.getOrNull(n) ?: "", 1, 0.0)
     }
-    return closed
 }
+
+/** The piece of a manager's return that is open now ([index] of [total]) and the bill it comes back from. */
+private class ReturnJob(val b: SBill, val index: Int, val total: Int, val sales: List<Repo.SaleMatch>)
+/** What was really saved, shown after a return. */
+private class ReturnDone(val sale: Repo.SoldInfo, val r: Repo.Returned, val closed: Boolean, val b: SBill)
 
 @Composable
 fun StaffBillsScreen(app: App, nav: Nav) {
@@ -86,23 +87,23 @@ fun StaffBillsScreen(app: App, nav: Nav) {
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf<SBill?>(null) }
+    var askRemove by remember { mutableStateOf<SBill?>(null) }
     var soldNote by remember { mutableStateOf<String?>(null) }
-    // a manager's customer return: the POS return bill is opened for each piece in turn
-    var returnQueue by remember { mutableStateOf<List<Repo.SoldInfo>>(emptyList()) }
-    // more than one bill sold this item: the owner picks the bill of this customer
-    var pickSale by remember { mutableStateOf<List<Repo.SoldInfo>?>(null) }
+    // a manager's customer return: each piece opens on its own one bill; after the last piece the request closes by itself
+    var job by remember { mutableStateOf<ReturnJob?>(null) }
+    var done by remember { mutableStateOf<ReturnDone?>(null) }
+    var noBill by remember { mutableStateOf<Pair<SBill, BillItem>?>(null) }
 
     fun load(quiet: Boolean = false) {
         if (!quiet) { loading = true; error = null }
         scope.launch {
             try {
-                val a = withContext(Dispatchers.IO) { Api.rpc("owner_staff_bills_list", JSONObject().put("p_code", code)) } as? JSONArray ?: JSONArray()
-                // a bill whose pieces were already billed at the counter is closed, not shown to be billed again
-                val closed = withContext(Dispatchers.IO) { runCatching { closeStaffBillsAlreadySold(app, a) }.getOrDefault(emptySet()) }
-                if (closed.isNotEmpty()) toast(ctx, "${closed.size} staff bills had pieces already sold, so they were closed automatically")
+                // a request whose pieces were already billed or returned (e.g. scanned in POS) is closed, not shown again
+                val got = StaffRequests.load(app)
+                if (got.closedNow > 0) toast(ctx, "${got.closedNow} finished request(s) closed automatically")
+                val a = got.list
                 bills = (0 until a.length()).mapNotNull { i ->
                     val o = a.optJSONObject(i) ?: return@mapNotNull null
-                    if (o.optString("id") in closed) return@mapNotNull null
                     SBill(o.optString("id"), o.optString("staff_name", "Manager"), o.optJSONArray("items") ?: JSONArray(), o.optString("at"), o.optString("kind", "bill"))
                 }
             } catch (e: Exception) {
@@ -127,7 +128,7 @@ fun StaffBillsScreen(app: App, nav: Nav) {
                 if (r.lines.isEmpty()) {
                     if (r.alreadySold.isNotEmpty()) {
                         // already billed: this staff bill is closed so it does not stay in the list
-                        withContext(Dispatchers.IO) { app.repo.markStaffBillDone(b.id, r.alreadySold.first().billId) }
+                        StaffRequests.close(app, b.id, r.alreadySold.first().billId)
                         soldNote = "All pieces of this bill are already sold:\n$soldText\n\nThis bill will not be made again; it has been closed."
                     }
                     else toast(ctx, "This bill has no items")
@@ -141,34 +142,27 @@ fun StaffBillsScreen(app: App, nav: Nav) {
         }
     }
 
-    fun openReturn(b: SBill) {
-        val items = (0 until b.items.length()).mapNotNull { b.items.optJSONObject(it) }
-        val found = items.mapNotNull { app.repo.soldInfo(it.optString("barcode")) }
-        if (found.isNotEmpty()) { returnQueue = found; return }
-        // the scanned barcode is not on a bill: find the bills that sold the same item (article, colour, size)
-        scope.launch {
-            val it0 = items.firstOrNull() ?: return@launch
-            val code = it0.optString("barcode").split(",").firstOrNull { c -> c.isNotBlank() }.orEmpty()
-            val sales = app.repo.salesOfItem(it0.optString("productId"), it0.optString("colour"), it0.optString("size"), code)
-            when {
-                sales.isEmpty() -> toast(ctx, "No bill found with ${it0.optString("article")} ${it0.optString("colour")} size ${it0.optString("size")}. Make the return from the bill number, then press \"Done\".")
-                sales.size == 1 -> returnQueue = sales
-                else -> pickSale = sales
-            }
-        }
+    /** The request leaves the list and the red number at once; the server and the manager's phone follow. */
+    fun closeRequest(b: SBill, ref: String) {
+        bills = bills?.filterNot { it.id == b.id }
+        app.scope.launch { runCatching { StaffRequests.close(app, b.id, ref) } }
     }
 
-    // the return is made (or not needed): the request leaves the list, and the manager's phone is not affected
-    fun markReturnDone(b: SBill) {
-        bills = bills?.filterNot { it.id == b.id }
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    Api.rpc("owner_staff_bill_done", JSONObject().put("p_code", code).put("p_id", b.id).put("p_pos_bill_id", "return"))
-                }
-                load(quiet = true)
-            } catch (e: Exception) { toast(ctx, "Try again"); load(quiet = true) }
-        }
+    /** Opens the next piece of this return on its bill (the pieces already returned are skipped). */
+    fun openReturn(b: SBill) {
+        scope.launch { try {
+            val pcs = piecesOf(b.items)
+            // a piece that already came back another way (scanned in POS) is not returned twice
+            val codes = app.repo.returnedSince(parseTime(b.at)).keys
+            val back = app.prefs.returnedPieces(b.id) + pcs.indices.filter { pcs[it].barcode in codes }
+            app.prefs.setReturnedPieces(b.id, back)
+            val i = pcs.indices.firstOrNull { it !in back }
+            if (i == null) { job = null; closeRequest(b, "return"); return@launch }
+            val p = pcs[i]
+            val sales = withContext(Dispatchers.Default) { app.repo.billsForReturn(p.productId, p.colour, p.size, p.barcode, pcs) }
+            if (sales.isEmpty()) { job = null; noBill = b to p } else job = ReturnJob(b, i, pcs.size, sales)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { toast(ctx, e.message ?: "Could not open the return") } }
     }
 
     fun deleteBill(b: SBill) {
@@ -189,7 +183,7 @@ fun StaffBillsScreen(app: App, nav: Nav) {
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Bills sent by managers. \"Make bill\" opens them in POS, \"Edit\" changes items, \"Delete\" if the customer did not buy.",
+            Text("Bills and returns sent by managers. A finished one goes away by itself.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             IconButton(onClick = { load() }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
@@ -209,7 +203,9 @@ fun StaffBillsScreen(app: App, nav: Nav) {
                             }
                             Column(Modifier.padding(start = 10.dp)) {
                                 Text(staff, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text("${items.size} bills", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val rets = items.count { it.kind == "return" }; val made = items.size - rets
+                                Text(listOfNotNull(if (made > 0) "$made bill(s)" else null, if (rets > 0) "$rets return(s)" else null).joinToString(" · "),
+                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -237,7 +233,7 @@ fun StaffBillsScreen(app: App, nav: Nav) {
                                         if (b.kind == "return") Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text("Return", fontWeight = FontWeight.Bold, color = BrandRed, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                             Button(onClick = { openReturn(b) }, colors = ButtonDefaults.buttonColors(containerColor = BrandRed)) { Text("Make return", fontSize = 12.sp) }
-                                            OutlinedButton(onClick = { markReturnDone(b) }) { Text("Done", fontSize = 12.sp) }
+                                            OutlinedButton(onClick = { askRemove = b }) { Text("Remove", fontSize = 12.sp) }
                                         } else Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Button(onClick = { openInPos(b) }, colors = ButtonDefaults.buttonColors(containerColor = BrandRed), modifier = Modifier.weight(1f)) { Text("Make bill", fontSize = 12.sp) }
                                             OutlinedButton(onClick = { openInPos(b) }, modifier = Modifier.weight(1f)) { Text("Edit", fontSize = 12.sp) }
@@ -257,34 +253,60 @@ fun StaffBillsScreen(app: App, nav: Nav) {
         }
     }
 
-    pickSale?.let { list ->
-        val f = java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.ENGLISH)
+    job?.let { j ->
+        ReturnBillDialog(app, j.sales, step = if (j.total > 1) "Piece ${j.index + 1} of ${j.total}" else "",
+            onClose = { job = null },
+            onExchange = { sold ->
+                job = null
+                val key = app.repo.rememberSale(sold)
+                StaffRequests.exchangeFor(key, j.b.id, j.index, j.total)      // the request closes when the exchange is saved
+                nav.go(Route.Exchange(key))
+            },
+            onReturned = { r, sold ->
+                scope.launch {
+                    val closed = withContext(NonCancellable) { runCatching { StaffRequests.pieceDone(app, j.b.id, j.index, j.total, r.id) }.getOrDefault(false) }
+                    if (closed) bills = bills?.filterNot { it.id == j.b.id }
+                    job = null
+                    done = ReturnDone(sold, r, closed, j.b)
+                }
+            })
+    }
+
+    done?.let { d ->
         AlertDialog(
-            onDismissRequest = { pickSale = null },
-            title = { Text("Which bill is this return from?") },
+            onDismissRequest = { done = null },
+            title = { Text("Return saved", color = GreenOk, fontWeight = FontWeight.Bold) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("${list.first().article} · ${list.first().colour} · Size ${list.first().size} is on ${list.size} bills. Pick the customer's bill:",
-                        fontSize = 13.sp)
-                    list.forEach { s ->
-                        Row(Modifier.fillMaxWidth().clickable { pickSale = null; returnQueue = listOf(s) }.padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(s.bill, fontWeight = FontWeight.Bold)
-                                Text(f.format(java.util.Date(s.at)), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text(money(app, s.price), fontWeight = FontWeight.Bold)
-                        }
-                        HorizontalDivider()
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${d.sale.article} · ${d.sale.colour} · Size ${d.sale.size}", fontWeight = FontWeight.Bold)
+                    Text("Bill ${d.sale.bill}", fontSize = 13.sp)
+                    Text(stockMove(d.r), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = GreenOk)
+                    Text(if (d.closed) "The request is closed." else "More pieces of this request are waiting.", fontSize = 13.sp)
                 }
             },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { pickSale = null }) { Text("Cancel") } }
-        )
+            confirmButton = {
+                if (d.closed) TextButton(onClick = { done = null }) { Text("OK") }
+                else TextButton(onClick = { done = null; openReturn(d.b) }) { Text("Next piece") }
+            },
+            dismissButton = { TextButton(onClick = { done = null; nav.go(Route.ReturnReceipt(d.r.id)) }) { Text("Return bill") } })
     }
-    returnQueue.firstOrNull()?.let { sold ->
-        ReturnBillDialog(app, sold, onClose = { returnQueue = returnQueue.drop(1); load(quiet = true) })
+
+    noBill?.let { (b, p) ->
+        AlertDialog(
+            onDismissRequest = { noBill = null },
+            title = { Text("No bill for this piece") },
+            text = { Text("${p.article} · ${p.colour} · Size ${p.size}\nIt is on no bill, or it was already returned. Nothing was changed. If the box is back in the shop, add it from Size folder.") },
+            confirmButton = { TextButton(onClick = { noBill = null }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { noBill = null; closeRequest(b, "return") }) { Text("Remove request", color = BrandRed) } })
+    }
+
+    askRemove?.let { b ->
+        AlertDialog(
+            onDismissRequest = { askRemove = null },
+            title = { Text("Remove this return?") },
+            text = { Text("No return is made and the stock does not change.") },
+            confirmButton = { TextButton(onClick = { askRemove = null; closeRequest(b, "return") }) { Text("Remove", color = BrandRed) } },
+            dismissButton = { TextButton(onClick = { askRemove = null }) { Text("Cancel") } })
     }
 
     soldNote?.let { t ->

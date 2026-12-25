@@ -45,6 +45,10 @@ private data class MBItem(
 )
 
 private fun MBItem.key() = "$productId|$colour|$size"
+/** The barcodes of the scanned boxes of this line: every box keeps its own barcode, so the owner app knows exactly which piece it is. */
+private fun MBItem.codes(): List<String> = barcode.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+/** One piece less: when every piece has a barcode, the last scanned one goes. */
+private fun MBItem.less(): MBItem { val q = (qty - 1).coerceAtLeast(1); return copy(qty = q, barcode = codes().take(q).joinToString(",")) }
 private fun MBItem.json() = JSONObject().put("productId", productId).put("article", article).put("name", name)
     .put("colour", colour).put("size", size).put("barcode", barcode).put("qty", qty).put("mrp", mrp)
 
@@ -104,7 +108,8 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
         val i = list.indexOfFirst { c -> c.key() == it.key() }
         val have = if (i >= 0) list[i].qty else 0
         if (!returnMode && it.stock >= 0 && have + it.qty > it.stock) { toast(ctx, "Only ${it.stock} in stock"); return false }
-        if (i >= 0) list[i] = list[i].copy(qty = have + it.qty, stock = if (it.stock >= 0) it.stock else list[i].stock)
+        if (i >= 0) list[i] = list[i].copy(qty = have + it.qty, stock = if (it.stock >= 0) it.stock else list[i].stock,
+            barcode = (list[i].codes() + it.codes()).distinct().joinToString(","))
         else list.add(it)
         return true
     }
@@ -127,7 +132,11 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
                     // same sounds as the owner app: already in the bill = "again", new = "ok", over the stock = "fail"
                     val list = if (returnMode) retCart else cart
                     val already = list.any { c -> c.key() == item.key() }
-                    if (addItem(item)) {
+                    // the same box scanned again is not a second piece (use + for a piece without its own barcode)
+                    if (item.barcode.isNotBlank() && list.any { c -> item.barcode.trim() in c.codes() }) {
+                        if (!quiet) Beeps.again(ctx)
+                        query = ""; toast(ctx, "This box is already added")
+                    } else if (addItem(item)) {
                         if (!quiet) { if (already) Beeps.again(ctx) else Beeps.ok(ctx) }
                         query = ""; toast(ctx, "Added: ${r.optString("article")} ${r.optString("size")}")
                     } else if (!quiet) Beeps.fail(ctx)
@@ -247,7 +256,7 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
                             Text("${it.article} · ${it.colour} / ${it.size} · MRP ${money(it.mrp)}${if (it.stock >= 0) " · Stock ${it.stock}" else ""}", fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { if (i >= 0) shown[i] = it.copy(qty = (it.qty - 1).coerceAtLeast(1)) }) { Icon(Icons.Filled.Remove, "Less") }
+                        IconButton(onClick = { if (i >= 0) shown[i] = it.less() }) { Icon(Icons.Filled.Remove, "Less") }
                         Text("${it.qty}", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         IconButton(onClick = { if (i >= 0) shown[i] = it.copy(qty = it.qty + 1) },
                             enabled = returnMode || it.stock < 0 || it.qty < it.stock) { Icon(Icons.Filled.Add, "More") }

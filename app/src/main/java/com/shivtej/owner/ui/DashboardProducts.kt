@@ -99,13 +99,13 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
                         Modifier.fillMaxWidth().clickable { nav.go(Route.ProductEdit(p.id)) }.padding(vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Thumb(p.allImages.firstOrNull(), 42.dp)
+                        Thumb(p.allImages.firstOrNull(), 48.dp)
                         Spacer(Modifier.width(10.dp))
                         // two short lines: name, then category · type · price · colours
                         Column(Modifier.weight(1f)) {
-                            Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                            Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
                             Text(listOf(p.category, p.productType, money(app, p.price), "${p.variants.size} col" + if (!p.active) " · INACTIVE" else "")
-                                .filter { it.isNotBlank() }.joinToString(" · "), fontSize = 11.sp,
+                                .filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.sp,
                                 color = if (p.active) MaterialTheme.colorScheme.onSurfaceVariant else RedOut, maxLines = 1)
                             if (sizeFilter != "all") Text("Size $sizeFilter: ${sizeQtyOf(p, sizeFilter) ?: 0} pcs", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }

@@ -431,14 +431,14 @@ fun Shell(app: App) {
                                     }
                                 },
                                 icon = {
-                                    Box(Modifier.size(28.dp).background(item.color, RoundedCornerShape(8.dp)),
+                                    Box(Modifier.size(31.dp).background(item.color, RoundedCornerShape(9.dp)),
                                         contentAlignment = Alignment.Center) {
-                                        Icon(item.icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                        Icon(item.icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
                                     }
                                 },
                                 selected = false,
                                 onClick = { nav.top(item.route); scope.launch { drawer.close() } },
-                                modifier = Modifier.padding(horizontal = 12.dp).height(42.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp).height(46.dp),
                                 colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent)
                             )
                         }

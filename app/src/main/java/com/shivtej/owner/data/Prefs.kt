@@ -320,15 +320,41 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("category_tree_edited_at", 0L)
         set(v) = sp.edit().putLong("category_tree_edited_at", v).apply()
 
+    /** Managers' requests finished on this phone that the server may still list for a moment. */
+    var closedStaffRequests: Set<String>
+        get() = sp.getStringSet("closed_staff_requests", null)?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("closed_staff_requests", v.toSet()).apply()
+
+    /** Pieces (by position) of a manager's return request that are already returned, while other pieces are still waiting. */
+    fun returnedPieces(request: String): Set<Int> = sp.getString("ret_done_$request", "").orEmpty()
+        .split(",").mapNotNull { it.toIntOrNull() }.toSet()
+    fun setReturnedPieces(request: String, done: Set<Int>) {
+        if (done.isEmpty()) sp.edit().remove("ret_done_$request").apply()
+        else sp.edit().putString("ret_done_$request", done.joinToString(",")).apply()
+    }
+
+    /** The one-time link of the ALEXA 16 box to bill B261221-0166 is done on this phone. */
+    var boxTied0166: Boolean
+        get() = sp.getBoolean("box_tied_0166", false)
+        set(v) = sp.edit().putBoolean("box_tied_0166", v).apply()
+
     // local image path -> uploaded public URL
     /** Where NEW product photos go: "BOTH" (Supabase shown + B2 backup, until Supabase is 900 MB) or "B2" (B2 only). */
     /** Recycle Bin entries (update 44), last copy from the server plus changes made on this phone. */
     var binJson: String
         get() = sp.getString("bin_json", "[]") ?: "[]"
         set(v) = sp.edit().putString("bin_json", v).apply()
-    /** Size of everything on screen: 1.0 = normal, 0.9 = compact (default), 0.82 = small. */
+    /** Size of everything on screen: 1.0 = big, 0.95 = medium (default), 0.9 = compact, 0.82 = small. */
     var uiScale: Float
-        get() = sp.getFloat("ui_scale", 0.9f)
+        get() {
+            // the first compact size was too small: a phone still on it moves to medium once (it can be changed in Theme)
+            if (!sp.getBoolean("ui_scale_medium", false)) {
+                val e = sp.edit().putBoolean("ui_scale_medium", true)
+                if (sp.getFloat("ui_scale", 0.9f) in 0.89f..0.91f) e.remove("ui_scale")
+                e.apply()
+            }
+            return sp.getFloat("ui_scale", 0.95f)
+        }
         set(v) = sp.edit().putFloat("ui_scale", v).apply()
     var mediaTarget: String
         get() = (sp.getString("media_target", "BOTH") ?: "BOTH").let { if (it == "B2") "B2" else "BOTH" }

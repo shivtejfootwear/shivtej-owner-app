@@ -88,16 +88,10 @@ fun DashboardScreen(app: App, nav: Nav) {
     val totalDue = BillMath.round2(dues.sumOf { it.outstanding })
     var quickCsv by remember { mutableStateOf(app.prefs.quickActions) }
     // staff bills waiting to be made: the number on the Staff Bills shortcut (checked every minute while the dashboard is open)
-    var staffBillCount by remember { mutableStateOf(0) }
+    val staffBillCount by com.shivtej.owner.util.StaffRequests.waiting.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         while (true) {
-            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    (com.shivtej.owner.net.Api.rpc("owner_staff_bills_list", org.json.JSONObject().put("p_code", app.prefs.ownerCode))
-                        as? org.json.JSONArray)?.length()
-                }.getOrNull()
-            }
-            if (n != null) staffBillCount = n
+            runCatching { com.shivtej.owner.util.StaffRequests.load(app) }
             kotlinx.coroutines.delay(60_000)
         }
     }
@@ -126,13 +120,14 @@ fun DashboardScreen(app: App, nav: Nav) {
         // lock the app now (the PIN is asked again before anyone can use it)
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = {
+                Text("Lock app", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable {
                     if (app.prefs.appPin.isBlank()) toast(ctx, "First set an App PIN in Settings")
                     else AppLock.lockNow(app.prefs)
-                }) { Text("Lock app") }
+                }.padding(horizontal = 12.dp, vertical = 6.dp))
             }
         }
-        item {
+        // only when there is something to say (an empty row left a gap)
+        if (!online || st.lastError != null || st.notice != null || failed > 0) item {
             if (!online) Banner("You are offline. Everything keeps working and will sync when internet returns.", Color(0xFFFFE0B2))
             st.lastError?.let { if (online) Banner(it, Color(0xFFFFCDD2)) }
             if (st.notice != null) Banner(st.notice!!, Color(0xFFFFF3E0))
@@ -156,10 +151,11 @@ fun DashboardScreen(app: App, nav: Nav) {
             }
             if (actions.isEmpty()) EmptyState("No shortcuts yet. Tap the pencil to add some.")
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                actions.chunked(5).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { a -> QuickTile(a, nav, Modifier.weight(1f)) }
-                        repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                actions.chunked(4).forEach { row ->
+                    // every tile of one row has the same height
+                    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { a -> QuickTile(a, nav, Modifier.weight(1f).fillMaxHeight()) }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -415,9 +411,10 @@ private fun QuickTile(a: QuickAction, nav: Nav, modifier: Modifier) {
                     Text(it, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32), maxLines = 1, softWrap = false)
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(32.dp).background(a.color.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(19.dp))
+            // medium size: between the first big layout (38 / 22 / 11) and the compact one (32 / 19 / 10)
+            Column(Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(35.dp).background(a.color.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(a.icon, null, tint = readableTone(a.color), modifier = Modifier.size(21.dp))
                     // red number on the icon: how many are waiting (hidden when 0)
                     if (a.badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp)
                         .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
@@ -426,9 +423,9 @@ private fun QuickTile(a: QuickAction, nav: Nav, modifier: Modifier) {
                         Text("${a.badge}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(a.label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 12.sp)
-                a.sub?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF6C00)) }
+                Spacer(Modifier.height(5.dp))
+                Text(a.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 14.sp)
+                a.sub?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEF6C00), lineHeight = 15.sp) }
             }
         }
     }
@@ -442,10 +439,10 @@ private fun KpiCard(k: Kpi, nav: Nav, modifier: Modifier) {
         onClick = { nav.go(k.route) }, modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = cardBorder()
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-            Text(k.title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(k.value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = readableTone(k.color), maxLines = 1)
-            Text(k.sub, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Column(Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
+            Text(k.title, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(k.value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = readableTone(k.color), maxLines = 1)
+            Text(k.sub, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }

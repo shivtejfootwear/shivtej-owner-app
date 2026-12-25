@@ -131,6 +131,9 @@ object Ledger {
         openings: Map<String, Double> = emptyMap()
     ): Double {
         val sale = salesOf(bills, orders).firstOrNull { it.refType == refType && it.id == refId } ?: return 0.0
+        // A customer without a mobile number has only this bill: other walk-in customers' dues are not his.
+        if (sale.mobile.length != 10)
+            return BillMath.round2(maxOf(0.0, backValue - outValue - dueOf(sale, payments, returns)))
         // The customer's whole account decides: payments on account are also money the customer has with the shop.
         val before = summaryOf(sale.mobile, bills, payments, orders, returns, openings)
         val netBefore = before.outstanding - before.advance      // > 0 owes the shop, < 0 the shop owes the customer

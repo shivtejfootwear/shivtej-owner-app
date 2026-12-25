@@ -49,6 +49,7 @@ import com.shivtej.owner.util.Receipt
 import com.shivtej.owner.util.ThermalText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,21 +57,23 @@ import kotlinx.coroutines.withContext
 private val ExBlue = Color(0xFF283593)
 
 /**
- * A piece that is already on a shop bill was scanned in POS: three small icons.
+ * A piece that is already sold was scanned in POS: its one bill and three small icons.
  * Return = the piece comes back (return bill). Exchange = the piece comes back and new pieces go out (one exchange bill).
  */
 @Composable
-fun SoldPieceDialog(app: App, s: Repo.SoldInfo, onReturn: () -> Unit, onExchange: () -> Unit, onCancel: () -> Unit) {
+fun SoldPieceDialog(app: App, sales: List<Repo.SaleMatch>, onReturn: (Repo.SaleMatch) -> Unit, onExchange: (Repo.SoldInfo) -> Unit, onCancel: () -> Unit) {
+    var index by remember(sales) { mutableStateOf(0) }
+    val s = sales[index].sale
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text("This piece is already sold", color = BrandRed, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${s.article} · ${s.colour} · Size ${s.size}", fontWeight = FontWeight.Bold)
-                Text("Bill ${s.bill} · ${money(app, s.price)}", fontSize = 13.sp)
+                SaleBillCard(app, sales, index) { index = (index + 1) % sales.size }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallAction(Icons.AutoMirrored.Filled.Undo, "Return", BrandRed, Modifier.weight(1f), onReturn)
-                    SmallAction(Icons.Filled.SwapHoriz, "Exchange", ExBlue, Modifier.weight(1f), onExchange)
+                    SmallAction(Icons.AutoMirrored.Filled.Undo, "Return", BrandRed, Modifier.weight(1f)) { onReturn(sales[index]) }
+                    SmallAction(Icons.Filled.SwapHoriz, "Exchange", ExBlue, Modifier.weight(1f)) { onExchange(s) }
                     SmallAction(Icons.Filled.Close, "Cancel", Color(0xFF757575), Modifier.weight(1f), onCancel)
                 }
             }
@@ -231,7 +234,11 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
                 busy = true; error = null
                 scope.launch {
                     try {
-                        val id = app.repo.exchangeSold(code, reason, method, lines.toList())
+                        val id = withContext(NonCancellable) {
+                            app.repo.exchangeSold(code, reason, method, lines.toList()).also { rid ->
+                                runCatching { com.shivtej.owner.util.StaffRequests.exchangeDone(app, code, rid) }   // a manager's request closes by itself
+                            }
+                        }
                         Beeps.ok(ctx)
                         nav.replace(Route.ReturnReceipt(id))
                     } catch (e: Exception) {

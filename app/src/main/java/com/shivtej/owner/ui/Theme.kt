@@ -187,13 +187,12 @@ fun ThemeSettingsScreen(app: App) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Screen size", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text("Compact shows more on one screen. Everything in the app changes together.", fontSize = 12.sp,
+                Text("Smaller sizes show more on one screen. Everything in the app changes together.", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 var sc by remember(version) { mutableStateOf(p.uiScale) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1.0f to "Normal", 0.9f to "Compact", 0.82f to "Small").forEach { (v, l) ->
-                        FilterChip(selected = kotlin.math.abs(sc - v) < 0.01f, onClick = { sc = v; p.uiScale = v; ThemeBus.changed() },
-                            label = { Text(l) })
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1.0f to "Big", 0.95f to "Medium", 0.9f to "Compact", 0.82f to "Small").forEach { (v, l) ->
+                        SmallChip(l, kotlin.math.abs(sc - v) < 0.01f) { sc = v; p.uiScale = v; ThemeBus.changed() }
                     }
                 }
             }

@@ -88,10 +88,9 @@ fun PosScreen(app: App, nav: Nav) {
     // "Scan & bill" shortcut: POS opens with the scanner already on
     var scanning by remember { mutableStateOf(com.shivtej.owner.util.AppShortcuts.openScanner.also { com.shivtej.owner.util.AppShortcuts.openScanner = false }) }
     var unknownCode by remember { mutableStateOf<String?>(null) }
-    var soldScan by remember { mutableStateOf<com.shivtej.owner.data.Repo.SoldInfo?>(null) }
-    var returnPick by remember { mutableStateOf<com.shivtej.owner.data.Repo.SoldInfo?>(null) }
-    // an out-of-stock piece on no bill was scanned: the bills that sold this item, to pick the customer's bill
-    var outPick by remember { mutableStateOf<List<com.shivtej.owner.data.Repo.SoldInfo>?>(null) }
+    // a sold piece was scanned: its one bill (the next ones only when its barcode is on no bill)
+    var soldScan by remember { mutableStateOf<List<com.shivtej.owner.data.Repo.SaleMatch>?>(null) }
+    var returnPick by remember { mutableStateOf<com.shivtej.owner.data.Repo.SaleMatch?>(null) }
     var assignCode by remember { mutableStateOf<String?>(null) }
     var picker by remember { mutableStateOf<Product?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -127,7 +126,13 @@ fun PosScreen(app: App, nav: Nav) {
             when {
                 h == null -> {
                     val sold = app.repo.soldInfo(c)
-                    if (sold != null) { Beeps.fail(ctx); soldScan = sold } else { Beeps.fail(ctx); unknownCode = c }
+                    Beeps.fail(ctx)
+                    if (sold == null) unknownCode = c
+                    else {
+                        val sales = app.repo.billsForReturn(sold.pid, sold.colour, sold.size, c)
+                        if (sales.isNotEmpty()) soldScan = sales
+                        else toast(ctx, "This piece was sold on bill ${sold.bill} and is already returned")
+                    }
                 }
                 cart.lines.any { line -> c in line.barcode.split(",") } -> { Beeps.again(ctx); toast(ctx, "This piece is already in the bill") }
                 else -> {
@@ -135,9 +140,9 @@ fun PosScreen(app: App, nav: Nav) {
                         c, 1, lineRate(h.product, h.size), h.size.qty, lineMrpOf(h.product, h.size), h.product.imageFor(h.colour)))
                     if (err != null) {
                         Beeps.fail(ctx)
-                        // out of stock and on no bill: maybe a customer is bringing it back, so offer the bills of this item
-                        val sales = if (h.size.qty <= 0) app.repo.salesOfItem(h.product.id, h.colour, h.size.size, c) else emptyList()
-                        if (sales.isNotEmpty()) outPick = sales else toast(ctx, err)
+                        // out of stock: a customer is bringing it back, so the bill it was sold on is opened
+                        val sales = if (h.size.qty <= 0) app.repo.billsForReturn(h.product.id, h.colour, h.size.size, c) else emptyList()
+                        if (sales.isNotEmpty()) soldScan = sales else toast(ctx, err)
                     } else { Beeps.ok(ctx); toast(ctx, "Added: ${h.product.article} · ${h.colour} · Size ${h.size.size}") }
                 }
             }
@@ -392,9 +397,9 @@ fun PosScreen(app: App, nav: Nav) {
                                         } else {
                                             val pendingId = cart.fromPendingId   // set when this came from a manager's Staff Bill
                                             val bill = app.repo.createBill(cart.lines.toList(), d.method, extra)
-                                            if (pendingId.isNotBlank()) app.repo.markStaffBillDone(pendingId, bill.id)
+                                            if (pendingId.isNotBlank()) com.shivtej.owner.util.StaffRequests.close(app, pendingId, bill.id)
                                             // a manager's bill with these same pieces is closed, so it is never billed again
-                                            else app.scope.launch { runCatching { closeStaffBillsAlreadySold(app) } }
+                                            else app.scope.launch { runCatching { com.shivtej.owner.util.StaffRequests.load(app) } }
                                             cart.clear()
                                             nav.replace(Route.Receipt(bill.id))
                                         }
@@ -446,44 +451,18 @@ fun PosScreen(app: App, nav: Nav) {
     // ---- unknown barcode
     // a sold piece was scanned at the counter: is it a return to stock, or only a look?
     // a sold piece scanned: small Return / Exchange / Cancel icons
-    soldScan?.let { s ->
-        SoldPieceDialog(app, s,
-            onReturn = { soldScan = null; returnPick = s },
-            onExchange = { soldScan = null; nav.go(Route.Exchange(s.code)) },
+    soldScan?.let { sales ->
+        SoldPieceDialog(app, sales,
+            onReturn = { m -> soldScan = null; returnPick = m },
+            onExchange = { sold -> soldScan = null; nav.go(Route.Exchange(app.repo.rememberSale(sold))) },
             onCancel = { soldScan = null })
     }
-    outPick?.let { list ->
-        val f = java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.ENGLISH)
-        AlertDialog(
-            onDismissRequest = { outPick = null },
-            title = { Text("This piece is out of stock", color = BrandRed, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("${list.first().article} · ${list.first().colour} · Size ${list.first().size}", fontWeight = FontWeight.Bold)
-                    Text("The barcode is not on any bill. If a customer is returning it, pick their bill:", fontSize = 13.sp,
-                        modifier = Modifier.padding(vertical = 6.dp))
-                    list.forEach { s ->
-                        Row(Modifier.fillMaxWidth().clickable {
-                                outPick = null
-                                val key = app.repo.rememberSale(s)
-                                soldScan = s.copy(code = key)
-                            }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(s.bill, fontWeight = FontWeight.Bold)
-                                Text(f.format(java.util.Date(s.at)), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text(money(app, s.price), fontWeight = FontWeight.Bold)
-                        }
-                        HorizontalDivider()
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { outPick = null }) { Text("Cancel") } }
-        )
-    }
-    returnPick?.let { s ->
-        ReturnBillDialog(app, s, onClose = { returnPick = null }, onReturned = { id -> returnPick = null; nav.go(Route.ReturnReceipt(id)) })
+    returnPick?.let { m ->
+        ReturnBillDialog(app, remember(m) { listOf(m) }, onClose = { returnPick = null }, onReturned = { r, _ ->
+            returnPick = null
+            toast(ctx, "Returned. " + stockMove(r))
+            nav.go(Route.ReturnReceipt(r.id))
+        })
     }
 
     unknownCode?.let { code ->

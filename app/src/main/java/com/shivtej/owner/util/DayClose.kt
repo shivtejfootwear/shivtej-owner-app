@@ -29,14 +29,15 @@ data class DayCloseEntry(
     val counted: Double = -1.0,      // cash counted at the end (-1 = not counted yet)
     val online: Double = 0.0,        // online money received that day (PhonePe), typed by the owner
     val freight: Double = 0.0,       // transport freight of that day (from Transport, by itself)
-    val savedAt: Long = 0L
+    val savedAt: Long = 0L,
+    val refunds: Double = 0.0        // cash given back for returns of that day (from the returns, by itself)
 ) {
-    val givenOut: Double get() = pigmy + staff.sumOf { it.amount } + expenses.sumOf { it.amount } + freight
+    val givenOut: Double get() = pigmy + staff.sumOf { it.amount } + expenses.sumOf { it.amount } + freight + refunds
 
     fun toJson(): JSONObject = JSONObject().put("opening", opening).put("pigmy", pigmy)
         .put("staff", JSONArray().apply { staff.forEach { put(JSONObject().put("name", it.name).put("amount", it.amount)) } })
         .put("expenses", JSONArray().apply { expenses.forEach { put(JSONObject().put("name", it.name).put("amount", it.amount)) } })
-        .put("counted", counted).put("online", online).put("freight", freight).put("saved_at", savedAt)
+        .put("counted", counted).put("online", online).put("freight", freight).put("refunds", refunds).put("saved_at", savedAt)
 
     companion object {
         private fun lines(a: JSONArray?): List<MoneyLine> = if (a == null) emptyList() else
@@ -45,7 +46,8 @@ data class DayCloseEntry(
         fun fromJson(day: String, o: JSONObject) = DayCloseEntry(
             day, o.optDouble("opening", 0.0), o.optDouble("pigmy", 0.0),
             lines(o.optJSONArray("staff")), lines(o.optJSONArray("expenses")),
-            o.optDouble("counted", -1.0), o.optDouble("online", 0.0), o.optDouble("freight", 0.0), o.optLong("saved_at", 0L)
+            o.optDouble("counted", -1.0), o.optDouble("online", 0.0), o.optDouble("freight", 0.0), o.optLong("saved_at", 0L),
+            o.optDouble("refunds", 0.0)
         )
     }
 }

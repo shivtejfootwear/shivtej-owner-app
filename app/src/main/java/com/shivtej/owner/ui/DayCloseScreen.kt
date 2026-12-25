@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shivtej.owner.App
+import com.shivtej.owner.data.BillMeta
 import com.shivtej.owner.util.DayClose
 import com.shivtej.owner.util.DayCloseEntry
 import com.shivtej.owner.util.MoneyLine
@@ -63,6 +64,11 @@ fun DayCloseScreen(app: App, nav: Nav) {
     val sale = dayBills.sumOf { billPaid(it) }          // money received on today's bills (cash and online together)
     val dayPays = pays.filter { it.paidAt in dayStart..dayEnd && it.status == "OK" }
     val udhaar = dayPays.sumOf { it.amount }
+    // returns and exchanges of this day: cash given back leaves the drawer, a difference the customer paid comes in
+    val rets by app.repo.returns.collectAsStateWithLifecycle(emptyList())
+    val dayRets = rets.filter { it.createdAt in dayStart..dayEnd && it.refType == "BILL" && it.status != "REJECTED" }
+    val refunded = dayRets.filter { it.refund > 0.0 && BillMeta.returnMethod(it) == "Cash" }.sumOf { it.refund }
+    val exchangeIn = dayRets.sumOf { maxOf(0.0, -it.refund) }
 
     // ---- what the owner types (loaded again when the date changes)
     val saved = remember(day) { DayClose.get(ctx, day) }
@@ -77,9 +83,9 @@ fun DayCloseScreen(app: App, nav: Nav) {
     val supNames = app.repo.suppliers.collectAsStateWithLifecycle(emptyList()).value.associate { it.id to it.name }
     val freightList = remember(day) { com.shivtej.owner.util.Transport.freightOn(ctx, day) }
     val freight = freightList.sumOf { it.freight }
-    val givenOut = num(pigmy) + staffLines.sumOf { num(it.amount) } + expLines.sumOf { num(it.amount) } + freight
+    val givenOut = num(pigmy) + staffLines.sumOf { num(it.amount) } + expLines.sumOf { num(it.amount) } + freight + refunded
     // Option A: total sale - online typed (PhonePe) - given out = cash that should be in the drawer
-    val shouldBe = sale + udhaar - num(online) - givenOut
+    val shouldBe = sale + udhaar + exchangeIn - num(online) - givenOut
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -95,6 +101,7 @@ fun DayCloseScreen(app: App, nav: Nav) {
         Box2("SALES (from bills)") {
             Line("Total sale · ${dayBills.size} bills", money(app, sale), null, bold = true)
             if (udhaar > 0) Line("Udhaar received", money(app, udhaar), GREEN)
+            if (exchangeIn > 0) Line("Exchange difference received · auto", money(app, exchangeIn), GREEN)
         }
 
         Box2("CASH GIVEN OUT") {
@@ -132,6 +139,7 @@ fun DayCloseScreen(app: App, nav: Nav) {
                 Line("Freight - ${supNames[t.supplierId] ?: "Supplier"}" + (if (t.transport.isNotBlank()) " (${t.transport})" else "") + " · auto",
                     money(app, t.freight), RED)
             }
+            if (refunded > 0) Line("Returns, cash given back · auto", money(app, refunded), RED)
             OutlinedButton(onClick = { expLines.add(EditLine("", "")) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Add expense")
             }
@@ -139,7 +147,7 @@ fun DayCloseScreen(app: App, nav: Nav) {
         }
 
         Box2("CASH IN DRAWER") {
-            Line("Total sale" + (if (udhaar > 0) " + udhaar" else ""), money(app, sale + udhaar), GREEN)
+            Line("Total sale" + (if (udhaar > 0) " + udhaar" else "") + (if (exchangeIn > 0) " + exchange" else ""), money(app, sale + udhaar + exchangeIn), GREEN)
             AmountRow("- Online received (PhonePe)", online) { online = clean(it) }
             Line("- Given out", money(app, givenOut), RED)
             Line("Should be in drawer", money(app, shouldBe), null, bold = true)
@@ -160,7 +168,7 @@ fun DayCloseScreen(app: App, nav: Nav) {
             val e = DayCloseEntry(day, 0.0, num(pigmy),
                 staffLines.filter { num(it.amount) > 0 }.map { MoneyLine(it.name.ifBlank { "Staff" }, num(it.amount)) },
                 expLines.filter { num(it.amount) > 0 }.map { MoneyLine(it.name.ifBlank { "Expense" }, num(it.amount)) },
-                if (counted.isBlank()) -1.0 else num(counted), num(online), freight, System.currentTimeMillis())
+                if (counted.isBlank()) -1.0 else num(counted), num(online), freight, System.currentTimeMillis(), refunds = refunded)
             busy = true
             scope.launch {
                 val online = withContext(Dispatchers.IO) { DayClose.save(app, e) }
