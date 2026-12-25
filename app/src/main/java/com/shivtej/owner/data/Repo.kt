@@ -906,14 +906,30 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
 
     /** Same as [restockSold]; returns the id of the saved return ("" when the piece was already back in stock), null when it can not. */
     suspend fun restockSoldId(code: String, reason: String = "Return (barcode scan)", refund: Double = 0.0): String? {
-        val info = soldInfo(code) ?: return null
-        if (dao.pieceByBarcode(code) != null || dao.sizesByBarcode(code).isNotEmpty()) { unmarkSold(code); return "" }
+        val onBill = soldInfo(code)
+        val info = onBill ?: manualSold[code] ?: return null
+        val real = if (code.startsWith("bill:")) "" else code      // a picked bill without a barcode on it
+        if (real.isNotBlank() && (dao.pieceByBarcode(real) != null || (onBill != null && dao.sizesByBarcode(real).isNotEmpty()))) {
+            if (onBill != null) unmarkSold(code); return ""
+        }
         val id = processReturn("BILL", info.billId, "RETURN", "$reason: Bill ${info.bill}", true, refund,
-            listOf(RetLine(info.pid, info.article, info.article, info.colour, info.size, 1, info.price, code, soldMrp(info))), emptyList())
-        returnPiece(info.pid, info.colour, info.size, code)
-        unmarkSold(code)
+            listOf(RetLine(info.pid, info.article, info.article, info.colour, info.size, 1, info.price, real, soldMrp(info))), emptyList())
+        returnPiece(info.pid, info.colour, info.size, real)
+        if (onBill != null) unmarkSold(code) else manualSold.remove(code)
         return id
     }
+
+    // A return / exchange for a piece whose barcode is on no bill: the owner picked the customer's bill.
+    private val manualSold = java.util.concurrent.ConcurrentHashMap<String, SoldInfo>()
+    /** Keeps the picked bill for this piece and gives the code to use for Return / Exchange. */
+    fun rememberSale(info: SoldInfo): String {
+        val key = if (info.code.isNotBlank() && soldInfo(info.code) == null) info.code
+                  else "bill:${info.billId}:${info.pid}:${info.colour}:${info.size}"
+        manualSold[key] = info.copy(code = key)
+        return key
+    }
+    /** A sold piece: from the bills (by barcode), or one whose bill the owner picked. */
+    fun soldInfoAny(code: String): SoldInfo? = soldInfo(code) ?: manualSold[code]
 
     /**
      * Bills that sold this item (same product, colour and size), newest first, as returnable lines.
@@ -934,13 +950,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
      * Returns the return id, "" when that barcode is already in stock, null when it cannot be done.
      */
     suspend fun returnFromBill(info: SoldInfo, reason: String, refund: Double): String? {
-        val code = info.code
-        if (code.isNotBlank() && soldInfo(code) != null) return restockSoldId(code, reason, refund)
-        if (code.isNotBlank() && dao.pieceByBarcode(code) != null) return ""
-        val id = processReturn("BILL", info.billId, "RETURN", "$reason: Bill ${info.bill}", true, refund,
-            listOf(RetLine(info.pid, info.article, info.article, info.colour, info.size, 1, info.price, code, soldMrp(info))), emptyList())
-        returnPiece(info.pid, info.colour, info.size, code)
-        return id
+        val key = if (info.code.isNotBlank() && soldInfo(info.code) != null) info.code else rememberSale(info)
+        return restockSoldId(key, reason, refund)
     }
 
     /** The MRP of a sold piece, from its bill (0 when not known). */
@@ -954,17 +965,19 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
      * Returns the id of the exchange.
      */
     suspend fun exchangeSold(code: String, reason: String, method: String, newLines: List<CartLine>): String {
-        val info = soldInfo(code) ?: throw IllegalArgumentException("This piece is not on a bill")
+        val onBill = soldInfo(code)
+        val info = onBill ?: manualSold[code] ?: throw IllegalArgumentException("This piece is not on a bill")
+        val real = if (code.startsWith("bill:")) "" else code
         require(newLines.isNotEmpty()) { "Scan the new piece first" }
-        require(dao.pieceByBarcode(code) == null && dao.sizesByBarcode(code).isEmpty()) { "This piece is already back in stock" }
-        val back = listOf(RetLine(info.pid, info.article, info.article, info.colour, info.size, 1, info.price, code, soldMrp(info)))
+        require(real.isBlank() || (dao.pieceByBarcode(real) == null && (onBill == null || dao.sizesByBarcode(real).isEmpty()))) { "This piece is already back in stock" }
+        val back = listOf(RetLine(info.pid, info.article, info.article, info.colour, info.size, 1, info.price, real, soldMrp(info)))
         val out = newLines.map { l -> RetLine(l.productId, l.article, l.name, l.colour, l.size, l.qty, l.price, l.barcode, l.mrp) }
         val diff = BillMath.round2(back.sumOf { it.qty * it.price } - out.sumOf { it.qty * it.price })
         val cap = if (diff > 0.0) maxCashRefundIn("BILL", info.billId, back.sumOf { it.qty * it.price }, out.sumOf { it.qty * it.price }) else 0.0
         val refund = if (diff > 0.0) minOf(diff, BillMath.round2(cap)) else diff
         val id = processReturn("BILL", info.billId, "EXCHANGE", "$reason · $method: Bill ${info.bill}", true, refund, back, out)
-        returnPiece(info.pid, info.colour, info.size, code)
-        unmarkSold(code)
+        returnPiece(info.pid, info.colour, info.size, real)
+        if (onBill != null) unmarkSold(code) else manualSold.remove(code)
         return id
     }
 

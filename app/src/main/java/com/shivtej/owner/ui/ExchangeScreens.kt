@@ -100,7 +100,7 @@ fun ExchangeScreen(app: App, nav: Nav, code: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val withCamera = rememberWithCamera()
-    val sold = remember(code) { app.repo.soldInfo(code) }
+    val sold = remember(code) { app.repo.soldInfoAny(code) }
     val lines = remember { mutableStateListOf<CartLine>() }
     var query by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }

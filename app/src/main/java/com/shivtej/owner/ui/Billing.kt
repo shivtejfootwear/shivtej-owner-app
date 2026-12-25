@@ -90,6 +90,8 @@ fun PosScreen(app: App, nav: Nav) {
     var unknownCode by remember { mutableStateOf<String?>(null) }
     var soldScan by remember { mutableStateOf<com.shivtej.owner.data.Repo.SoldInfo?>(null) }
     var returnPick by remember { mutableStateOf<com.shivtej.owner.data.Repo.SoldInfo?>(null) }
+    // an out-of-stock piece on no bill was scanned: the bills that sold this item, to pick the customer's bill
+    var outPick by remember { mutableStateOf<List<com.shivtej.owner.data.Repo.SoldInfo>?>(null) }
     var assignCode by remember { mutableStateOf<String?>(null) }
     var picker by remember { mutableStateOf<Product?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -131,7 +133,12 @@ fun PosScreen(app: App, nav: Nav) {
                 else -> {
                     val err = cart.add(CartLine(h.product.id, h.product.article, h.product.name, h.colour, h.size.size,
                         c, 1, lineRate(h.product, h.size), h.size.qty, lineMrpOf(h.product, h.size), h.product.imageFor(h.colour)))
-                    if (err != null) { Beeps.fail(ctx); toast(ctx, err) } else { Beeps.ok(ctx); toast(ctx, "Added: ${h.product.article} · ${h.colour} · Size ${h.size.size}") }
+                    if (err != null) {
+                        Beeps.fail(ctx)
+                        // out of stock and on no bill: maybe a customer is bringing it back, so offer the bills of this item
+                        val sales = if (h.size.qty <= 0) app.repo.salesOfItem(h.product.id, h.colour, h.size.size, c) else emptyList()
+                        if (sales.isNotEmpty()) outPick = sales else toast(ctx, err)
+                    } else { Beeps.ok(ctx); toast(ctx, "Added: ${h.product.article} · ${h.colour} · Size ${h.size.size}") }
                 }
             }
         }
@@ -444,6 +451,36 @@ fun PosScreen(app: App, nav: Nav) {
             onReturn = { soldScan = null; returnPick = s },
             onExchange = { soldScan = null; nav.go(Route.Exchange(s.code)) },
             onCancel = { soldScan = null })
+    }
+    outPick?.let { list ->
+        val f = java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.ENGLISH)
+        AlertDialog(
+            onDismissRequest = { outPick = null },
+            title = { Text("This piece is out of stock", color = BrandRed, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("${list.first().article} · ${list.first().colour} · Size ${list.first().size}", fontWeight = FontWeight.Bold)
+                    Text("The barcode is not on any bill. If a customer is returning it, pick their bill:", fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 6.dp))
+                    list.forEach { s ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                                outPick = null
+                                val key = app.repo.rememberSale(s)
+                                soldScan = s.copy(code = key)
+                            }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(s.bill, fontWeight = FontWeight.Bold)
+                                Text(f.format(java.util.Date(s.at)), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(money(app, s.price), fontWeight = FontWeight.Bold)
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { outPick = null }) { Text("Cancel") } }
+        )
     }
     returnPick?.let { s ->
         ReturnBillDialog(app, s, onClose = { returnPick = null }, onReturned = { id -> returnPick = null; nav.go(Route.ReturnReceipt(id)) })
