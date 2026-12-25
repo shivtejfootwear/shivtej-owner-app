@@ -186,6 +186,16 @@ fun parseTime(s: String): Long = try { OffsetDateTime.parse(s).toInstant().toEpo
 
 private fun sizeKey(s: String): Double = s.toDoubleOrNull() ?: 9999.0
 
+/**
+ * Footwear size order. Kids sizes run 10, 11, 12, 13 and then 1, 2, 3, so when a colour has small sizes (1-5)
+ * and 10-13 but none of 6-9, the 10-13 sizes come first (12, 13, 1, 2). Everything else is in number order.
+ */
+fun <T> sortShoeSizes(list: List<T>, size: (T) -> String): List<T> {
+    val nums = list.mapNotNull { size(it).trim().toDoubleOrNull() }
+    val kids = nums.any { it in 1.0..5.5 } && nums.any { it in 10.0..13.5 } && nums.none { it > 5.5 && it < 10.0 } && nums.none { it > 13.5 }
+    return list.sortedBy { val k = sizeKey(size(it).trim()); if (kids && k in 10.0..13.5) k - 100.0 else k }
+}
+
 // ------------------------------------------------------------------ repository
 /** One line of the Day activity screen. kind is a fixed word the screen uses for icon and colour. */
 data class ActivityRow(val at: Long, val kind: String, val title: String, val detail: String,
@@ -225,7 +235,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 val variants = (vmap[p.id] ?: emptyList()).map { v ->
                     Variant(
                         v.colour, v.images.toStrList(),
-                        sizes.filter { it.colour == v.colour }.sortedBy { sizeKey(it.size) }
+                        sortShoeSizes(sizes.filter { it.colour == v.colour }) { it.size }
                             .map { SizeStock(it.size, it.qty, it.barcode, codesOf(pmap[p.id] ?: emptyList(), it.colour, it.size, it.barcode), it.mrp, it.price) }
                     )
                 }.sortedBy { it.colour.lowercase() }
@@ -295,7 +305,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         val pieces = dao.piecesOf(id)
         val vars = dao.variantsOf(id).map { v ->
             Variant(v.colour, v.images.toStrList(),
-                sizes.filter { it.colour == v.colour }.sortedBy { sizeKey(it.size) }
+                sortShoeSizes(sizes.filter { it.colour == v.colour }) { it.size }
                     .map { SizeStock(it.size, it.qty, it.barcode, codesOf(pieces, it.colour, it.size, it.barcode), it.mrp, it.price) })
         }.sortedBy { it.colour.lowercase() }
         return Product(p.id, p.article, titleOf(p.brand, p.article, p.name), p.brand, p.category, p.description, p.mrp, p.price,
@@ -902,6 +912,34 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             listOf(RetLine(info.pid, info.article, info.article, info.colour, info.size, 1, info.price, code, soldMrp(info))), emptyList())
         returnPiece(info.pid, info.colour, info.size, code)
         unmarkSold(code)
+        return id
+    }
+
+    /**
+     * Bills that sold this item (same product, colour and size), newest first, as returnable lines.
+     * Used when the barcode a manager scanned for a return is not on any bill (the bill was made by search,
+     * or with another box of the same size).
+     */
+    suspend fun salesOfItem(pid: String, colour: String, size: String, code: String, days: Int = 180): List<SoldInfo> {
+        val from = System.currentTimeMillis() - days * 86_400_000L
+        return bills.first().filter { it.createdAt >= from }.sortedByDescending { it.createdAt }.flatMap { b ->
+            parseBillItems(b.itemsJson).filter { it.productId == pid && it.colour == colour && it.size == size }
+                .take(1).map { l -> SoldInfo(code, b.billNo, b.id, b.createdAt, pid, colour, size, l.article.ifBlank { l.name }, l.price) }
+        }
+    }
+
+    /**
+     * Return of one piece on a chosen bill. A barcode that is on a bill goes back the usual way; otherwise the
+     * piece is returned against [info]'s bill (stock +1) and the scanned barcode, if any, is kept for that size.
+     * Returns the return id, "" when that barcode is already in stock, null when it cannot be done.
+     */
+    suspend fun returnFromBill(info: SoldInfo, reason: String, refund: Double): String? {
+        val code = info.code
+        if (code.isNotBlank() && soldInfo(code) != null) return restockSoldId(code, reason, refund)
+        if (code.isNotBlank() && dao.pieceByBarcode(code) != null) return ""
+        val id = processReturn("BILL", info.billId, "RETURN", "$reason: Bill ${info.bill}", true, refund,
+            listOf(RetLine(info.pid, info.article, info.article, info.colour, info.size, 1, info.price, code, soldMrp(info))), emptyList())
+        returnPiece(info.pid, info.colour, info.size, code)
         return id
     }
 

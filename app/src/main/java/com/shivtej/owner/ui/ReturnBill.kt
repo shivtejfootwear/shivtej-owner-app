@@ -77,7 +77,7 @@ fun ReturnBillDialog(app: App, s: Repo.SoldInfo, onClose: () -> Unit, onReturned
                     val amount = BillMath.parseAmount(refundText) ?: 0.0
                     busy = true
                     scope.launch {
-                        val res = runCatching { app.repo.restockSoldId(s.code, "$reason · $method", amount) }
+                        val res = runCatching { app.repo.returnFromBill(s, "$reason · $method", amount) }
                         busy = false
                         res.onSuccess { id ->
                             if (id != null && id.isNotEmpty() && onReturned != null) {

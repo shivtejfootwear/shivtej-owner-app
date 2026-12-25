@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.text.style.TextAlign
@@ -86,6 +89,8 @@ fun StaffBillsScreen(app: App, nav: Nav) {
     var soldNote by remember { mutableStateOf<String?>(null) }
     // a manager's customer return: the POS return bill is opened for each piece in turn
     var returnQueue by remember { mutableStateOf<List<Repo.SoldInfo>>(emptyList()) }
+    // more than one bill sold this item: the owner picks the bill of this customer
+    var pickSale by remember { mutableStateOf<List<Repo.SoldInfo>?>(null) }
 
     fun load(quiet: Boolean = false) {
         if (!quiet) { loading = true; error = null }
@@ -137,10 +142,20 @@ fun StaffBillsScreen(app: App, nav: Nav) {
     }
 
     fun openReturn(b: SBill) {
-        val found = (0 until b.items.length()).mapNotNull { b.items.optJSONObject(it) }
-            .mapNotNull { app.repo.soldInfo(it.optString("barcode")) }
-        if (found.isEmpty()) toast(ctx, "No POS sale found for this barcode. Make the return from the bill number, then press \"Done\".")
-        else returnQueue = found
+        val items = (0 until b.items.length()).mapNotNull { b.items.optJSONObject(it) }
+        val found = items.mapNotNull { app.repo.soldInfo(it.optString("barcode")) }
+        if (found.isNotEmpty()) { returnQueue = found; return }
+        // the scanned barcode is not on a bill: find the bills that sold the same item (article, colour, size)
+        scope.launch {
+            val it0 = items.firstOrNull() ?: return@launch
+            val code = it0.optString("barcode").split(",").firstOrNull { c -> c.isNotBlank() }.orEmpty()
+            val sales = app.repo.salesOfItem(it0.optString("productId"), it0.optString("colour"), it0.optString("size"), code)
+            when {
+                sales.isEmpty() -> toast(ctx, "No bill found with ${it0.optString("article")} ${it0.optString("colour")} size ${it0.optString("size")}. Make the return from the bill number, then press \"Done\".")
+                sales.size == 1 -> returnQueue = sales
+                else -> pickSale = sales
+            }
+        }
     }
 
     // the return is made (or not needed): the request leaves the list, and the manager's phone is not affected
@@ -242,6 +257,32 @@ fun StaffBillsScreen(app: App, nav: Nav) {
         }
     }
 
+    pickSale?.let { list ->
+        val f = java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.ENGLISH)
+        AlertDialog(
+            onDismissRequest = { pickSale = null },
+            title = { Text("Which bill is this return from?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("${list.first().article} · ${list.first().colour} · Size ${list.first().size} is on ${list.size} bills. Pick the customer's bill:",
+                        fontSize = 13.sp)
+                    list.forEach { s ->
+                        Row(Modifier.fillMaxWidth().clickable { pickSale = null; returnQueue = listOf(s) }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(s.bill, fontWeight = FontWeight.Bold)
+                                Text(f.format(java.util.Date(s.at)), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(money(app, s.price), fontWeight = FontWeight.Bold)
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickSale = null }) { Text("Cancel") } }
+        )
+    }
     returnQueue.firstOrNull()?.let { sold ->
         ReturnBillDialog(app, sold, onClose = { returnQueue = returnQueue.drop(1); load(quiet = true) })
     }
