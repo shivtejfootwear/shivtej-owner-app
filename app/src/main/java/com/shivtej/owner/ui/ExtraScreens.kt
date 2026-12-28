@@ -102,8 +102,8 @@ private fun padDecode(s: String): List<PadRow> = s.lines().filter { it.isNotBlan
     if (f.size < 7) null else PadRow(f[0], f[1], f[2], f[3], f[4], f[5], f[6].toIntOrNull()?.coerceAtLeast(1) ?: 1)
 }
 
-/** Short label on screen only: SENIOR MEN shows as SR MEN. The data name stays the same. */
-private fun srLabel(cat: String): String = cat.replaceFirst("SENIOR ", "SR ")
+/** The section written on screen: the closed Senior categories show as MEN / LADIES. The data name stays the same. */
+private fun srLabel(cat: String): String = com.shivtej.owner.data.openCategories(cat).joinToString(", ").ifEmpty { cat }
 
 private fun brandOf(s: String): String = s.trim().ifBlank { "BRAND NOT SET" }
 

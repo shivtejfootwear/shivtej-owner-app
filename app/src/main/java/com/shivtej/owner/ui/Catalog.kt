@@ -64,9 +64,9 @@ import kotlin.math.floor
 /** The MRP shown in the catalog. When no MRP was entered, the rate is used (same rule as the offline bill). */
 fun catalogMrp(p: Product): Double = if (p.mrp > 0) p.mrp else p.price
 
-/** Category names of a product ("Men, Senior Men" = two categories), written like on the website ("senior men" -> "Senior Men"). */
+/** Category names of a product, written like on the website ("LADIES" -> "Ladies"). The closed Senior categories show as Men / Ladies. */
 private fun catsOf(p: Product): List<String> =
-    p.category.split(",").map { c -> c.trim().lowercase().split(" ").filter { it.isNotEmpty() }
+    com.shivtej.owner.data.openCategories(p.category).map { c -> c.lowercase().split(" ").filter { it.isNotEmpty() }
         .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } } }.filter { it.isNotEmpty() }
 
 /** Kids shows Kids, Boy and Girl products (as on the website); other categories match exactly. */

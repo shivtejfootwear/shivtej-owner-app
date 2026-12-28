@@ -55,7 +55,7 @@ import java.util.concurrent.Executors
 /** One barcode of one size of one product. */
 private data class Hit(val pid: String, val article: String, val colour: String, val size: String, val cats: List<String>, val brand: String = "", val type: String = "")
 
-private fun catsOfProduct(p: Product): List<String> = p.category.split(",").map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+private fun catsOfProduct(p: Product): List<String> = com.shivtej.owner.data.openCategories(p.category)      // closed Senior categories = Men / Ladies
 
 private fun sizeKey(pid: String, colour: String, size: String) = "$pid|$colour|$size"
 

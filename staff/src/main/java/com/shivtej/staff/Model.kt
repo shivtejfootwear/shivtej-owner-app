@@ -22,9 +22,25 @@ data class SProduct(
     val setCategory: String = ""
 ) {
     val cats: List<String> = category.split(",").map { c ->
-        c.trim().lowercase().split(" ").filter { it.isNotEmpty() }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
-    }.filter { it.isNotEmpty() }
+        openCat(c).split(" ").filter { it.isNotEmpty() }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+    }.filter { it.isNotEmpty() }.distinct()
+
+    /** Men, Women, Kids, Boys, Girls of this item ([category] can hold its own category instead, e.g. V BELT). */
+    val people: Set<String> = setCategory.ifBlank { category }.split(",").mapNotNull { peopleOf(it) }.toSet()
     val title: String get() = article.ifBlank { name }
+}
+
+/** The Senior categories are closed: "SENIOR MEN" counts as men, "SENIOR WOMEN" as ladies. */
+private fun openCat(c: String): String = c.trim().lowercase().let { if (!it.startsWith("senior")) it else if ("wom" in it || "lad" in it) "ladies" else "men" }
+
+/** The people category a name stands for ("LADIES" -> Women), or null for an own category (V BELT, LACE ...). */
+fun peopleOf(c: String): String? = when (openCat(c)) {
+    "men", "man", "gents" -> "Men"
+    "women", "woman", "ladies", "lady" -> "Women"
+    "kids", "kid" -> "Kids"
+    "boys", "boy" -> "Boys"
+    "girls", "girl" -> "Girls"
+    else -> null
 }
 
 private fun JSONArray?.strings(): List<String> =

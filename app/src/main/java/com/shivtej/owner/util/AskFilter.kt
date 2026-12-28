@@ -3,6 +3,7 @@ package com.shivtej.owner.util
 import com.shivtej.owner.data.Product
 import com.shivtej.owner.data.Variant
 import com.shivtej.owner.data.SizeStock
+import com.shivtej.owner.data.openCategories
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -55,13 +56,14 @@ object AskFilters {
 
     private fun sizeKey(s: String): String = s.trim().uppercase().trimStart('0').ifEmpty { s.trim().uppercase() }
 
-    private fun groupsOf(p: Product): List<String> = p.category.split(',', '/', '&', '|').map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+    private fun groupsOf(p: Product): List<String> = openCategories(p.category)      // the closed Senior categories count as Men / Ladies
     private val KIDS = setOf("KIDS", "KID", "BOY", "BOYS", "GIRL", "GIRLS")
 
     /** Kids also has the boys' and girls' items (as in the catalog and on the website). */
     private fun inGroup(p: Product, g: String): Boolean = groupsOf(p).let { l -> if (g == "KIDS") l.any { it in KIDS } else g in l }
 
-    private fun typeOf(p: Product): String = p.productType.trim().uppercase().ifEmpty { NO_TYPE }
+    /** "SPORTS SHOES, SNEAKER" is in both types, as in the catalog. */
+    private fun typesOf(p: Product): List<String> = ColourGroup.split(p.productType).map { it.uppercase() }.distinct().ifEmpty { listOf(NO_TYPE) }
 
     /** The part of the shop the filter asks for: other items, colours and sizes are left out. */
     fun narrow(products: List<Product>, f: AskFilter, now: Long): List<Product> {
@@ -77,7 +79,7 @@ object AskFilters {
         return products.mapNotNull { p ->
             when {
                 f.group.isNotEmpty() && !inGroup(p, f.group) -> null
-                f.type.isNotEmpty() && typeOf(p) != f.type -> null
+                f.type.isNotEmpty() && f.type !in typesOf(p) -> null
                 f.brands.isNotEmpty() && p.brand.trim().uppercase() !in f.brands -> null
                 f.stock == NEW && p.createdAt !in (now - NEW_MS)..now -> null
                 whole -> p
@@ -114,7 +116,8 @@ object AskFilters {
 
     /** Chappal, Sandal ... that the chosen group has. */
     fun types(products: List<Product>, f: AskFilter, now: Long): List<Choice> {
-        val m = narrow(products, AskFilter(group = f.group), now).groupBy { typeOf(it) }.mapValues { e -> e.value.sumOf { pairsOf(it) } }
+        val m = LinkedHashMap<String, Int>()
+        narrow(products, AskFilter(group = f.group), now).forEach { p -> typesOf(p).forEach { t -> m[t] = (m[t] ?: 0) + pairsOf(p) } }
         if (m.keys.all { it == NO_TYPE }) return emptyList()
         return count(m - NO_TYPE) + listOfNotNull(m[NO_TYPE]?.let { Choice(NO_TYPE, "No type", it) })
     }

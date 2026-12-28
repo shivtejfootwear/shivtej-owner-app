@@ -1,6 +1,7 @@
 package com.shivtej.owner.util
 
 import com.shivtej.owner.data.Product
+import com.shivtej.owner.data.openCategories
 import com.shivtej.owner.data.parseBillItems
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -601,9 +602,8 @@ internal object StockQuery {
     private fun terms(values: List<String>): List<Term> = values.map { it.trim() }.filter { it.isNotEmpty() }
         .distinctBy { it.uppercase() }.map { Term(it, splitWords(it)) }.filter { it.words.isNotEmpty() }
 
-    /** "MEN, SENIOR MEN" -> [MEN, SENIOR MEN]. */
-    private fun partsOf(p: Product): List<String> =
-        p.category.split(',', '/', '&', '|').map { it.trim() }.filter { it.isNotEmpty() }
+    /** "MEN, KIDS" -> [MEN, KIDS]; the closed Senior categories count as MEN / LADIES. */
+    private fun partsOf(p: Product): List<String> = openCategories(p.category)
 
     private fun sizeKey(s: String): String = s.trim().lowercase().trimStart('0').ifEmpty { s.trim().lowercase() }
 
@@ -973,6 +973,7 @@ internal object StockQuery {
             if (catKey == null) catKey = g
             t.used = true
         }
+        if (senior && catKey != null) senior = false      // the Senior categories are closed: "senior men" is asked as "men"
         if (senior && catKey == null) catKey = "any"
         val ck = catKey
         val cats: Set<String> = if (ck == null) emptySet() else v.catParts.filter { partMatches(it, ck, senior) }.toSet()

@@ -59,13 +59,11 @@ import kotlin.math.floor
  * Nothing can be changed here.
  */
 
-private val KIDS_CATS = listOf("Kids", "Boy", "Girl")
 /** People categories, always shown first in the Category row. Own categories (V BELT, AGATA PATTA ...) come last. */
-private val PEOPLE_CATS = listOf("Men", "Women", "Kids", "Boys", "Girls", "Senior")
+private val PEOPLE_CATS = listOf("Men", "Women", "Kids", "Boys", "Girls")      // the Senior categories are closed
 private fun inCat(p: SProduct, cat: String): Boolean = when (cat) {
-    "Kids" -> p.cats.any { it in KIDS_CATS }
-    "Boys" -> p.cats.any { it == "Boys" || it == "Boy" }
-    "Girls" -> p.cats.any { it == "Girls" || it == "Girl" }
+    "Kids" -> p.people.any { it == "Kids" || it == "Boys" || it == "Girls" }
+    in PEOPLE_CATS -> cat in p.people
     else -> cat in p.cats
 }
 private fun normQ(s: String): String = s.lowercase().replace(Regex("[^a-z0-9\\u0900-\\u097F]+"), "")
@@ -206,7 +204,7 @@ private fun CatalogGrid(products: List<SProduct>) {
 
     // own categories of the chosen product type only (opens after the product type is tapped)
     val ownCats = remember(products, type) {
-        products.filter { p -> type.isEmpty() || ColourGroup.split(p.type).any { it.equals(type, true) } }.flatMap { it.cats }.filter { it !in PEOPLE_CATS }.distinct().sorted()
+        products.filter { p -> type.isEmpty() || ColourGroup.split(p.type).any { it.equals(type, true) } }.flatMap { it.cats }.filter { peopleOf(it) == null }.distinct().sorted()
     }
     val types = remember(products) { products.flatMap { ColourGroup.split(it.type) }.distinctBy { it.uppercase() }.sortedBy { it.uppercase() } }
     // one name per company (LAKHANI TOUCH sits under LAKHANI); brands with a logo first

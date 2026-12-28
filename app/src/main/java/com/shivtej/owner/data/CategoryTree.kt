@@ -36,6 +36,13 @@ object CategoryTree {
     }
 }
 
+/**
+ * The categories an item shows under. The Senior categories are closed: "SENIOR MEN" shows under MEN and "SENIOR WOMEN" under LADIES,
+ * so no item and no stock disappears. What is saved on the item is not changed.
+ */
+fun openCategories(category: String): List<String> = category.split(',', '/', '&', '|').map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+    .map { c -> if (!c.startsWith("SENIOR")) c else if ("WOM" in c || "LAD" in c) "LADIES" else "MEN" }.distinct()
+
 /** Names are saved in capitals (Hindi letters stay as they are). */
 fun capName(s: String): String = s.trim().uppercase()
 /** First letter of every English word in CAPITAL, the rest small ("rahul kumar" -> "Rahul Kumar"). Hindi is not changed. */
