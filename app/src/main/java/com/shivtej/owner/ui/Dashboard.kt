@@ -96,6 +96,7 @@ fun DashboardScreen(app: App, nav: Nav) {
         }
     }
     val noBarcodePcs = remember(products) { noBarcodeRows(products).sumOf { it.missing } }
+    val checkCount = remember(products) { com.shivtej.owner.util.ItemCheck.rows(products).size }      // items with something missing or wrong
     // udhaar reminders: customers whose reminder day has come (after a tap the list refreshes)
     val rctx = LocalContext.current
     var reminderTick by remember { mutableStateOf(0) }
@@ -147,7 +148,11 @@ fun DashboardScreen(app: App, nav: Nav) {
                 QuickAction(d.label, d.icon, d.color, d.route,
                     badge = if (d.id == "staff_bills") staffBillCount else 0,
                     note = if (d.id == "orders" && pending > 0) "$pending new orders" else null,
-                    sub = if (d.id == "no_barcode") "$noBarcodePcs pcs" else null)
+                    sub = when (d.id) {
+                        "no_barcode" -> "$noBarcodePcs pcs"
+                        "check_items" -> if (checkCount == 0) null else if (checkCount == 1) "1 item" else "$checkCount items"
+                        else -> null
+                    })
             }
             if (actions.isEmpty()) EmptyState("No shortcuts yet. Tap the pencil to add some.")
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

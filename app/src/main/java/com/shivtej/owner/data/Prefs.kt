@@ -9,7 +9,7 @@ class Prefs(ctx: Context) {
 
     companion object {
         /** The Quick actions shown on the dashboard when the owner has not changed them (ids: see ui/QuickActions.kt). */
-        const val DEFAULT_QUICK_ACTIONS = "bill,add_customer,add_product,staff,customers,reports,returns,printer,catalog,staff_bills"
+        const val DEFAULT_QUICK_ACTIONS = "bill,add_customer,add_product,staff,customers,reports,returns,printer,catalog,staff_bills,check_items"
         /** The product categories shown in the Category dropdown when the owner has not changed their order. */
         const val DEFAULT_CATEGORIES = "MEN,LADIES,KIDS,BOY,GIRL"
         const val DEFAULT_NOTES = "Thank you for shopping with Shivtej Footwear.\n" +
@@ -280,6 +280,11 @@ class Prefs(ctx: Context) {
             if (!sp.getBoolean("qa_nobarcode_added", false)) {
                 v2 = if (v2.split(",").any { it.trim() == "no_barcode" }) v2 else if (v2.isBlank()) "no_barcode" else "$v2,no_barcode"
                 sp.edit().putString("quick_actions", v2).putBoolean("qa_nobarcode_added", true).apply()
+            }
+            // Check items (28 Dec): once on the dashboard the owner has arranged (it can be moved or removed after that)
+            if (!sp.getBoolean("qa_checkitems_added", false)) {
+                v2 = if (v2.split(",").any { it.trim() == "check_items" }) v2 else if (v2.isBlank()) "check_items" else "$v2,check_items"
+                sp.edit().putString("quick_actions", v2).putBoolean("qa_checkitems_added", true).apply()
             }
             return v2
         }
