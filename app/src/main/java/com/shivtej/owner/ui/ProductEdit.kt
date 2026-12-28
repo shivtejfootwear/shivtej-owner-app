@@ -251,6 +251,8 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     var openColour by remember { mutableStateOf<VariantDraft?>(null) }                // colour being scanned into (Add Item badge)
     var groupFor by remember { mutableStateOf<Pair<VariantDraft, String>?>(null) }   // colour + kind of the group dialog
     var extraFor by remember { mutableStateOf<VariantDraft?>(null) }                 // colour for the Small / Big chooser
+    var plusAfter by remember { mutableStateOf<SizeDraft?>(null) }   // the size whose "+ Size" box is open
+    var plusText by remember { mutableStateOf("") }                  // what was typed in that box
 
     LaunchedEffect(id) {
         if (id != null) { app.repo.load(id)?.let { draft.fill(it) }; loaded = true }
@@ -446,6 +448,32 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                                     Text(code, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
                                     IconButton(onClick = { s.codes.remove(code) }) { Icon(Icons.Filled.Close, "Remove barcode") }
                                 }
+                            }
+                            // "+ Size" only under the last size of a run with its own price: a size typed here gets that MRP and price at once
+                            val nextSize = v.sizes.getOrNull(v.sizes.indexOf(s) + 1)
+                            val lastOfRun = s.price.isNotBlank() && (nextSize == null || nextSize.price != s.price || nextSize.mrp != s.mrp)
+                            if (lastOfRun && plusAfter === s) {
+                                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(plusText, { plusText = it.filter { c -> c.isDigit() || c == ',' || c == '-' || c == ' ' } },
+                                        label = { Text("Sizes (2 or 2, 3 or 2-4)") }, singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f))
+                                    IconButton(onClick = {
+                                        val list = SizePresets.parseSizes(plusText)
+                                        if (list == null || list.isEmpty()) { toast(ctx, "Type sizes like 2, or 2, 3, or 2-4"); return@IconButton }
+                                        var at = v.sizes.indexOf(s)
+                                        list.forEach { sz ->
+                                            if (v.sizes.any { it.size.trim() == sz }) toast(ctx, "Size $sz is already on this colour")
+                                            else { at++; v.sizes.add(at, SizeDraft(sz, "0", emptyList(), s.mrp, s.price)) }
+                                        }
+                                        plusAfter = null; plusText = ""
+                                    }) { Icon(Icons.Filled.Check, "Add size") }
+                                    IconButton(onClick = { plusAfter = null; plusText = "" }) { Icon(Icons.Filled.Close, "Cancel") }
+                                }
+                            } else if (lastOfRun) {
+                                AssistChip(onClick = { plusAfter = s; plusText = "" },
+                                    label = { Text(if (s.mrp.isNotBlank()) "+ Size · ₹${s.mrp}" else "+ Size") },
+                                    modifier = Modifier.padding(top = 6.dp))
                             }
                         }
                     }
