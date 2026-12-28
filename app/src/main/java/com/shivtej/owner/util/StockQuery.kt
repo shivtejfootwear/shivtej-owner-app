@@ -55,6 +55,9 @@ internal object StockQuery {
         internal var pending: Pending? = null
         internal var lastSales = false          // the last question was about sales
         internal var lastPeriod: Period? = null  // and its time
+        internal var lastAdded = false          // the last question was about stock that was added
+        internal var picked = false             // the last answer was made from the part of the shop picked in the filter
+        fun clear() { kind = null; value = null; last = null; pending = null; lastSales = false; lastPeriod = null; lastAdded = false; picked = false }
     }
 
     /** Everything one question asks for. Values are kept as they are in the data (for example "PARAGON", "CHAPPAL"). */
@@ -326,7 +329,7 @@ internal object StockQuery {
     private val SALESW = Words(
         listOf("bika", "bike", "biki", "bikta", "bikte", "bikti", "bik", "bikri", "bikree", "sale", "sales", "sold", "sell",
             "selling", "becha", "bechi", "beche", "bechna", "bill", "bills", "kamai", "income", "revenue", "galla", "dhanda",
-            "dhandha", "collection", "vikri", "vikla", "vikle", "vikli", "paisa", "paise", "kharida", "kharidi", "kharide", "liya"),
+            "dhandha", "collection", "vikri", "vikla", "vikle", "vikli", "paisa", "paise", "kharida", "kharidi", "kharide", "liya", "seller", "sellers", "bestseller", "bestsellers", "topseller", "topsellers"),
         listOf("बिका", "बिकी", "बिके", "बिकता", "बिकते", "बिक्री", "बेचा", "बेची", "बेचे", "बिल", "कमाई", "गल्ला", "धंधा",
             "विक्री", "विकला", "विकले", "विकली", "पैसा", "पैसे", "खरीदा", "खरीदी", "खरीदे", "लिया")
     )
@@ -353,6 +356,12 @@ internal object StockQuery {
     private val F_METHOD = Words(listOf("payment", "payments", "mode", "method"), listOf("पेमेंट"))
     private val F_DAY = Words(listOf("din", "day", "days", "date", "tarikh"), listOf("दिन", "तारीख"))
     private val DAILY = Words(listOf("roz", "rozana", "daily", "dinwise", "daywise", "datewise"), listOf("रोज", "रोजाना", "रोजचा"))
+
+    /** "add hua", "add kiya", "dala": pieces put into stock. Compared exactly ("add" is not the article series AD). */
+    private val ADDW = RawWords("add", "added", "adding", "aad", "ऐड", "एड", "ऍड", "अॅड", "ॲड", "dala", "dale", "dali", "daala", "daale", "daali",
+        "chadhaya", "chadaya", "chadhaye", "chadaye", "डाला", "डाले", "डाली", "चढ़ाया", "चढ़ाये", "चढ़ाए", "टाकला", "टाकले", "टाकली", "चढवला", "चढवले")
+    /** "maal aaya": the same, but only together with a stock word ("cash kitna aaya" is money). */
+    private val CAMEW = RawWords("aaya", "aya", "aaye", "aye", "aayi", "ayi", "aala", "ala", "aale", "ale", "aali", "आया", "आये", "आए", "आई", "आयी", "आला", "आले", "आली")
 
     // time
     private val TODAY = Words(listOf("aaj", "today", "aj"), listOf("आज"))
@@ -613,7 +622,7 @@ internal object StockQuery {
      * [weak] words (a colour, a section) never pick a longer name alone: "red" is the colour, not RED CHIEF.
      */
     private fun pick(terms: List<Term>, toks: List<Tok>, weak: (Tok) -> Boolean = { false }, map: (Tok) -> String): List<Term> {
-        val free = toks.filter { !it.used && !isWord(it) }
+        val free = toks.filter { !it.used && !isWord(it) && !RANKW.has(it) }      // "best sellers" is not the V BELT category
         if (free.isEmpty() || terms.isEmpty()) return emptyList()
         var best = 0
         val found = ArrayList<Pair<Term, List<Tok>>>()
@@ -779,8 +788,9 @@ internal object StockQuery {
         val text = plainDigits(question).lowercase().trim()
             .replace(Regex("""(?<![a-z])((?:[a-z][. ] ?){1,3}[a-z])(?![a-z])\.?(?= ?-?(series|serie|seris|siries|सीरीज|सिरीज))""")) { m -> m.groupValues[1].filter { it.isLetter() } + " " }
             .replace(Regex(" +"), " ")
+        ctx.picked = false
         if (text.isEmpty()) return null
-        val products = d.products
+        val products = d.known      // words are understood from the whole shop; the answer below is made from d.products (the picked part)
         val taught = parseWords(d.words())
         val bare = text.trim(' ', '.', '!', '?', ',')
 
@@ -823,7 +833,13 @@ internal object StockQuery {
         val period2 = if (period != null) parsePeriod(toks, d.now) else null   // "is mahine aur pichle mahine": two times to compare
         val deadAsk = (salesWord && toks.any { OUT.has(it) }) || toks.any { DEADW.has(it) }
         val valueAsk = VALUE.containsMatchIn(text)
-        val salesPre = !deadAsk && !reorderAsk && !valueAsk && (salesWord || methodAsk != null || (period != null && !strictStock))
+        // "shiken ka maal kitna add hua kal aur aaj": stock that was added; "aur paragon ka?" / "aur aaj?" right after it is the same question
+        val addWord = toks.any { ADDW.has(it) }
+        val addedMore = !addWord && ctx.lastAdded && !salesWord && !reorderAsk && !valueAsk && methodAsk == null && toks.size <= 5 && FOLLOW.has(toks[0])
+        val added = !reorderAsk && !valueAsk && (addedMore || (addWord && !salesWord) || (strictStock && !salesWord && methodAsk == null &&
+            toks.any { CAMEW.has(it) } && toks.none { it.raw in NEW_STRICT || PRICE.has(it) }))
+        if (added) toks.forEach { if (ADDW.has(it) || CAMEW.has(it)) it.used = true }
+        val salesPre = !added && !deadAsk && !reorderAsk && !valueAsk && (salesWord || methodAsk != null || (period != null && !strictStock))
         val v = Vocab(products)
 
         // a bill by its number: "bill 2612-0005"
@@ -834,6 +850,19 @@ internal object StockQuery {
         if (salesPre) for (t in toks) {
             if (t.used || !t.raw.all { it.isDigit() }) continue
             if (t.raw.length == 10 || (t.raw.length == 12 && t.raw.startsWith("91"))) { mobiles.add(t.raw.takeLast(10)); t.used = true }
+        }
+
+        // "ad 1", "sl 101", "k 6007": two words that together are exactly one article number of this shop (not size 1 of the AD series)
+        val codeIds = LinkedHashSet<String>()
+        val idLabels = ArrayList<String>()
+        for (i in 0 until toks.lastIndex) {
+            val a = toks[i]
+            val b = toks[i + 1]
+            if (a.used || b.used || a.dev || a.raw.length > 6 || !a.raw.all { it.isLetter() } || !b.raw.all { it.isDigit() } || isWord(a)) continue
+            if (i + 2 <= toks.lastIndex && UNIT.has(toks[i + 2])) continue      // "ig 10 number" = size 10 of the IG series
+            val hit = products.filter { p -> p.article.lowercase().filter { it.isLetterOrDigit() } == a.raw + b.raw }
+            if (hit.isEmpty()) continue
+            codeIds.addAll(hit.map { it.id }); idLabels.add(hit[0].article.uppercase()); a.used = true; b.used = true
         }
 
         // 4) price: "500 ke niche", "1000 se upar", "500 se 800 rs", "₹500"
@@ -896,8 +925,6 @@ internal object StockQuery {
         }
 
         // 6) article numbers: "4008", "cw306", "078", "851-6096"
-        val codeIds = LinkedHashSet<String>()
-        val idLabels = ArrayList<String>()
         var badCode: String? = null
         var badIsSize = false
         for (i in toks.indices) {
@@ -1025,7 +1052,7 @@ internal object StockQuery {
             catKey = ck, senior = senior, cats = cats, types = types, subs = subs, brands = brands, ids = ids,
             idLabel = idLabels.joinToString(" + "), colours = colours, sizes = sizes, priceMin = priceMin, priceMax = priceMax
         )
-        val special = salesPre || reorderAsk || valueAsk || deadAsk || people.any
+        val special = added || salesPre || reorderAsk || valueAsk || deadAsk || people.any
         val anyIntent = out || low || over || rank || total || toks.any { GROUPW.has(it) || WHICH.has(it) }
         // an article number that is not in the phone: say so, also when a size or price came with it ("4008 me 8 number")
         if (badCode != null && codeIds.isEmpty() && !fresh.section && !fresh.company && fresh.colours.isEmpty() && !special) {
@@ -1052,17 +1079,20 @@ internal object StockQuery {
         val first = toks.first()
         val wide = rank || toks.any { GROUPW.has(it) || WHICH.has(it) || DAILY.has(it) }
         val quiet = !fresh.section && !fresh.company && !wide && !people.any && period == null && methodAsk == null &&
-            !reorderAsk && !valueAsk && !deadAsk   // nothing new: "8 number", "kitna bika", "black?"
+            !reorderAsk && !valueAsk && !deadAsk && !added   // nothing new: "8 number", "kitna bika", "black?"
         val follow = last != null && !explicitAll && (FOLLOW.has(first) || quiet)
         val merged = if (follow && last != null) merge(fresh, last, d.money) else (fresh to emptyList<String>())
         val ask = merged.first
         val kept = merged.second
-        val salesDomain = salesPre || (follow && ctx.lastSales && !strictStock && !reorderAsk && !valueAsk && !deadAsk)
-        val per = period ?: (if (follow && salesDomain) ctx.lastPeriod else null)
-        if (!salesDomain && !reorderAsk && !valueAsk && !deadAsk && (out || low) && !ask.any) return null   // the general out / low answers
+        val salesDomain = salesPre || (follow && ctx.lastSales && !strictStock && !reorderAsk && !valueAsk && !deadAsk && !added)
+        val said = if (added && period != null && period2 != null)      // "kal aur aaj": both days together
+            Period(minOf(period.from, period2.from), maxOf(period.to, period2.to), period.label + " + " + period2.label) else period
+        val per = said ?: (if (follow && (salesDomain || added)) ctx.lastPeriod else null)
+        if (!added && !salesDomain && !reorderAsk && !valueAsk && !deadAsk && (out || low) && !ask.any) return null   // the general out / low answers
         ctx.last = ask
         ctx.pending = pending
         ctx.lastSales = salesDomain
+        ctx.lastAdded = added
         ctx.lastPeriod = per
 
         if (ask.catKey != null && ask.cats.isEmpty()) {
@@ -1070,9 +1100,17 @@ internal object StockQuery {
                 v.catParts.joinToString(", ") { it.uppercase() }.ifEmpty { "none" }
         }
 
-        val t = title(ask, d.money)
-        val list = products.filter { matches(it, ask) && cellsOf(it, ask).isNotEmpty() }
+        ctx.picked = true
+        val filtered = d.filterLabel.isNotEmpty()
+        val t = if (filtered) (listOf(d.filterLabel) + labels(ask, d.money)).joinToString(" › ") else title(ask, d.money)
+        val list = d.products.filter { matches(it, ask) && cellsOf(it, ask).isNotEmpty() }
         val body = when {
+            // the picked part of the shop has none of it: say so, and what the whole shop has
+            added -> addedAnswer(d, ask, per ?: Period(dayStart(d.now, -29), Long.MAX_VALUE, "Last 30 days"), t)
+            filtered && list.isEmpty() && !salesDomain && !deadAsk -> {
+                val all = products.filter { matches(it, ask) }.sumOf { p -> cellsOf(p, ask).sumOf { it.qty.coerceAtLeast(0) } }
+                "$t - nothing here." + (if (all > 0) "\nThe whole shop has $all pcs of it. Remove the filter (✕) to see them." else "")
+            }
             deadAsk -> deadStock(d, ask, per, t)
             reorderAsk -> reorderAnswer(d, list, ask, t)
             valueAsk -> stockValue(list, ask, t, d.money)
@@ -1089,7 +1127,7 @@ internal object StockQuery {
             !out && !low && toks.any { COSTLYW.has(it) || CHEAPW.has(it) } ->
                 priceList(list, ask, t, toks.any { COSTLYW.has(it) }, d.money)
             !out && !low && toks.any { NEWW.has(it) } && toks.any { it.raw in NEW_STRICT } -> newList(list, ask, t, d)
-            else -> stockBody(products, list, ask, t, toks, d, out, low, rank, over, total, overLimit)
+            else -> stockBody(d.products, list, ask, t, toks, d, out, low, rank, over, total, overLimit)
         }
 
         val notes = StringBuilder()
@@ -1099,7 +1137,7 @@ internal object StockQuery {
             notes.append("\n\nI did not understand: ${unknown.take(3).joinToString(", ")}. Teach me like this: ${unknown.first()} = $example")
         }
         val keptAll = if (period == null && per != null && follow && salesDomain) kept + per.label else kept
-        val keptNote = if (keptAll.isEmpty()) "" else "(Same as last question: ${keptAll.joinToString(" · ")})\n"
+        val keptNote = if (keptAll.isEmpty() || filtered) "" else "(Same as last question: ${keptAll.joinToString(" · ")})\n"
         return keptNote + body + notes
     }
 
@@ -1550,8 +1588,8 @@ internal object StockQuery {
     }
 
     private fun findPeople(toks: List<Tok>, d: AssistantData, mobiles: Set<String>): People {
-        val staffNames = d.bills.map { it.salesPerson.trim() }.filter { it.isNotEmpty() }.distinctBy { it.uppercase() }
-        val custNames = (d.customerNames.values + d.bills.map { it.customerName }).map { it.trim() }
+        val staffNames = d.allBills.map { it.salesPerson.trim() }.filter { it.isNotEmpty() }.distinctBy { it.uppercase() }
+        val custNames = (d.customerNames.values + d.allBills.map { it.customerName }).map { it.trim() }
             .filter { it.length >= 3 }.distinctBy { it.uppercase() }
         val staff = LinkedHashSet<String>()
         var names: Set<String>? = null
@@ -1611,9 +1649,10 @@ internal object StockQuery {
         val byId = d.products.associateBy { it.id }
         fun linesIn(from: Long, to: Long) = saleLines(d, from, to).filter { lineOk(it, a, byId, people, method) }
         val lines = linesIn(period.from, period.to)
-        val itemFilter = a.any || people.any || method != null
+        val filtered = d.filterLabel.isNotEmpty()
+        val itemFilter = a.any || people.any || method != null || filtered
         val methodLabel = when (method) { "cash" -> "Cash"; "online" -> "Online"; "web" -> "Website"; else -> null }
-        val head = (labels(a, d.money) + people.labels + listOfNotNull(methodLabel) + period.label).joinToString(" · ")
+        val head = (listOf(d.filterLabel).filter { it.isNotEmpty() } + labels(a, d.money) + people.labels + listOfNotNull(methodLabel) + period.label).joinToString(" · ")
         val sb = StringBuilder()
         if (!itemFilter) sb.append(shopSummary(d, period, head))
         else {
@@ -1639,7 +1678,7 @@ internal object StockQuery {
             a.ids.isNotEmpty() || people.any -> sb.append("\n\n").append(recentSales(lines, byId, d.money, a.ids.size != 1))
             else -> {
                 sb.append("\n\nTop sold:\n").append(saleGroups(lines, 'A', byId, d.money, 10))
-                if (a.any) sb.append("\n").append(sizeLine(lines))
+                if (a.any || filtered) sb.append("\n").append(sizeLine(lines))
             }
         }
         return sb.toString()
@@ -1708,13 +1747,13 @@ internal object StockQuery {
     private fun billByNumber(toks: List<Tok>, d: AssistantData): String? {
         val nums = toks.filter { it.digits && it.raw.length >= 3 }.map { it.raw }
         if (nums.isEmpty()) return null
-        val b = d.bills.filter { bill ->
+        val b = d.allBills.filter { bill ->
             !bill.deleted && nums.any { n ->
                 bill.billNo.equals(n, true) || bill.billNo.endsWith(n, true) || bill.billNo.replace("-", "").endsWith(n.replace("-", ""), true)
             }
         }.maxByOrNull { it.createdAt } ?: return null
         val fmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH)
-        val byId = d.products.associateBy { it.id }
+        val byId = d.known.associateBy { it.id }
         val who = listOf(b.customerName.trim(), b.customerMobile.trim()).filter { it.isNotEmpty() }.joinToString(" ")
         val items = parseBillItems(b.itemsJson).joinToString("\n") { i ->
             val p = byId[i.productId]
@@ -1725,6 +1764,56 @@ internal object StockQuery {
             (if (b.salesPerson.isNotBlank()) "\nStaff: ${b.salesPerson.trim()}" else "") +
             "\n$items\nTotal ${d.money(b.total)} · Paid ${d.money(b.paid)} · ${b.method.trim().ifEmpty { "Cash" }}" +
             (if (b.balance > 0.0) " · Due ${d.money(b.balance)}" else "")
+    }
+
+    // ------------------------------------------------------------------ stock that was added
+
+    /**
+     * "paragon ka maal kitna add hua kal aur aaj": pieces put into stock by hand in that time, article by article with its photo.
+     * Returns and deleted bills are not "added", and pieces that were scanned out again are taken off.
+     */
+    private fun addedAnswer(d: AssistantData, a: Ask, per: Period, t: String): String {
+        val byId = d.products.associateBy { it.id }
+        val named = a.section || a.company || a.priceMin != null || a.priceMax != null || d.filterLabel.isNotEmpty()
+        val moves = d.moves.filter { m ->
+            m.at >= per.from && m.at < per.to && (byId[m.pid]?.let { matches(it, a) } ?: !named) &&
+                (a.colours.isEmpty() || a.colours.any { it.equals(m.colour.trim(), true) }) && (a.sizes.isEmpty() || sizeKey(m.size) in a.sizes)
+        }
+        class In(val pid: String, val article: String, val colour: String, val size: String, val pcs: Int, val at: Long)
+        fun net(l: List<StockMove>): List<In> = l.groupBy { Triple(it.pid, it.colour, it.size) }.mapNotNull { (k, x) ->
+            val n = x.sumOf { it.pcs }
+            if (n <= 0) null else In(k.first, x[0].article, k.second, k.third, n, x.filter { it.pcs > 0 }.maxOf { it.at })
+        }
+        val cells = net(moves)
+        val head = if (a.any || d.filterLabel.isNotEmpty()) "$t · ${per.label}" else per.label
+        if (cells.isEmpty()) return "$head: no stock was added."
+        val day = SimpleDateFormat("d MMM", Locale.ENGLISH)
+        val time = SimpleDateFormat("d MMM, h:mm a", Locale.ENGLISH)
+        val items = cells.groupBy { it.pid.ifEmpty { it.article } }.values.sortedByDescending { g -> g.maxOf { it.at } }
+        val sb = StringBuilder("$head: ${cells.sumOf { it.pcs }} pcs added, ${items.size} article(s)")
+        val days = moves.groupBy { dayStart(it.at, 0) }.toSortedMap(compareByDescending { it })
+        if (days.size in 2..10) sb.append("\n").append(days.entries.map { (k, l) ->
+            (when (k) { dayStart(d.now, 0) -> "Today"; dayStart(d.now, -1) -> "Yesterday"; else -> day.format(Date(k)) }) to net(l).sumOf { it.pcs }
+        }.filter { it.second > 0 }.joinToString(" · ") { "${it.first}: ${it.second}" })
+        for (g in items.take(40)) {
+            val p = byId[g[0].pid]
+            val photo = p?.let { x -> x.images.firstOrNull() ?: x.variants.firstNotNullOfOrNull { it.images.firstOrNull() } } ?: ""
+            sb.append("\n\n").append(HEAD_MARK).append(p?.let { titleText(it) } ?: g[0].article).append(BOX_SEP)
+                .append("Added: ${g.sumOf { it.pcs }} pcs · ${time.format(Date(g.maxOf { it.at }))}").append(BOX_SEP)
+                .append(if (p != null) "In stock now: ${p.totalStock} pcs" else "No longer in the app").append(BOX_SEP).append(photo)
+            for ((colour, z) in g.groupBy { it.colour }) {
+                val sum = z.sumOf { it.pcs }
+                val same = z.map { it.pcs }.distinct().size == 1
+                val sizes = z.sortedBy { it.size.toDoubleOrNull() ?: 999.0 }
+                sb.append("\n").append(colour.uppercase()).append(" · ").append(when {
+                    z.size == 1 -> "Size ${z[0].size} = $sum pcs"
+                    same -> "Size ${DayGroups.sizesText(z.map { it.size })} · ${z[0].pcs} each = $sum pcs"
+                    else -> sizes.joinToString(", ") { "${it.size}: ${it.pcs}" } + " = $sum pcs"
+                })
+            }
+        }
+        if (items.size > 40) sb.append("\n\n...and ${items.size - 40} more article(s).")
+        return sb.toString()
     }
 
     // ------------------------------------------------------------------ dead stock, stock value, reorder

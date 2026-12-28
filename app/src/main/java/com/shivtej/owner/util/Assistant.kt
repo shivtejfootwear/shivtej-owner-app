@@ -25,8 +25,20 @@ class AssistantData(
     val ledgerReturns: List<Ledger.LedgerReturn> = emptyList(), // returns and exchanges, for the udhaar ledger
     val openings: Map<String, Double> = emptyMap(),            // opening balances (dues before the app), keyed by mobile
     val words: () -> String = { "" },                          // words taught to the assistant ("pairvan = PARAGON"), see StockQuery
-    val saveWords: (String) -> Unit = {}                       // saves them (phone + server)
-)
+    val saveWords: (String) -> Unit = {},                      // saves them (phone + server)
+    // with a filter above the chat (AskFilters.apply) products / bills / orders hold only the picked part; these keep the whole shop
+    val known: List<Product> = products,                       // to understand names that are not in the picked part
+    val allBills: List<BillE> = bills,                         // dues, and a bill asked by its number
+    val allOrders: List<OrderE> = orders,                      // pending website orders
+    val filterLabel: String = "",                              // "Ladies › Sandal", "" = no filter
+    val moves: List<StockMove> = emptyList()                   // stock put in (+) or taken out (-) by hand, for "kitna maal add hua"
+) {
+    fun withMoves(m: List<StockMove>) = AssistantData(products, bills, orders, payments, customerNames, supplierOwed, openTasks, lowThreshold, money, now,
+        webOrders, ledgerReturns, openings, words, saveWords, known, allBills, allOrders, filterLabel, m)
+}
+
+/** Pieces of one size put into stock (+) or taken out (-) by hand. */
+class StockMove(val at: Long, val pid: String, val article: String, val colour: String, val size: String, val pcs: Int)
 
 /** The items of a website order as bill items (product, colour, size, qty, price), for the assistant's sales answers. */
 internal fun orderBillItems(json: String): List<BillItem> = try {
@@ -74,8 +86,16 @@ object Assistant {
         return list.sumOf { it.total } to list.size
     }
 
+    /** An answer. picked = it was made from the part of the shop picked in the filter (dues, tasks and help are not). */
+    class Reply(val text: String, val picked: Boolean)
+
+    /** The filter changed: the next question starts fresh ("aur 8 number" no longer means the item asked before). */
+    fun forget() = stockCtx.clear()
+
     /** Answers one question from the phone's data. */
-    fun offline(question: String, d: AssistantData): String {
+    fun offline(question: String, d: AssistantData): String = reply(question, d).text
+
+    fun reply(question: String, d: AssistantData): Reply {
         val t = question.lowercase().trim()
         val words = t.split(Regex("[^a-z0-9\\u0900-\\u097F]+")).filter { it.isNotEmpty() }
         fun has(vararg k: String) = k.any { t.contains(it) }
@@ -84,14 +104,16 @@ object Assistant {
         // article / brand / size / colour stock questions (see StockQuery); null when the question is not about stock
         val stockReply = StockQuery.answer(question, d, stockCtx)
 
-        return when {
-            stockReply != null -> stockReply
-            has("help", "madad", "what can", "kya pooch", "kya puch", "मदद") -> helpText()
-            has("task", "reminder", "yaad", "kaam", "याद", "काम") -> tasksText(d)
-            has("supplier", "suplier", "vendor", "सप्लायर") &&
-                has("due", "baaki", "owe", "pay", "bill", "dena", "बाकी", "देना") -> supplierText(d)
-            has("udhaar", "udhar", "udhari", "due", "baaki", "outstanding", "ledger", "credit", "dues", "उधार", "बाकी") ->
-                customerDuesText(t, d)
+        fun whole(text: String) = Reply(text, false)
+        if (stockReply != null) return Reply(stockReply, stockCtx.picked)
+        if (has("help", "madad", "what can", "kya pooch", "kya puch", "मदद")) return whole(helpText())
+        if (has("task", "reminder", "yaad", "kaam", "याद", "काम")) return whole(tasksText(d))
+        if (has("supplier", "suplier", "vendor", "सप्लायर") &&
+            has("due", "baaki", "owe", "pay", "bill", "dena", "बाकी", "देना")) return whole(supplierText(d))
+        if (has("udhaar", "udhar", "udhari", "due", "baaki", "outstanding", "ledger", "credit", "dues", "उधार", "बाकी"))
+            return whole(customerDuesText(t, d))
+        var ofOrders = false
+        val text = when {
             has("compare", "tulna", "pichle", "last week", "7 din", "7 days", "hafte", "हफ्ते") -> compareText(d)
             has("konsa", "kaunsa", "kaun sa", "kya bika", "kya kya bika", "kitne bike", "bika", "बिका") -> todayItemsText(d)
             byArticle != null -> stockOfProductText(words, byArticle, d.money)
@@ -99,10 +121,11 @@ object Assistant {
             hasWord("out") || has("out of stock", "khatam", "stock out", "zero stock", "nahi hai", "खत्म") -> outText(d)
             hasWord("low", "kam", "less", "कम") || has("kam stock", "low stock") -> lowText(d)
             hasWord("best", "top", "selling", "सबसे") || has("zyada bik", "most sold") -> bestText(d)
-            has("pending", "naya order", "new order", "order") -> ordersText(d)
+            has("pending", "naya order", "new order", "order") -> { ofOrders = true; ordersText(d) }
             has("aaj", "today", "sale", "bikri", "bill", "total", "आज", "बिक्री") -> todayText(d)
             else -> searchText(words, d)
         }
+        return Reply(text, !ofOrders)
     }
 
     fun helpText(): String =
@@ -121,8 +144,10 @@ object Assistant {
             "  'kal ka sale', 'cash kitna aaya aaj', 'kaunsa size sabse jyada bikta hai', 'staff wise sale', 'roz ka sale is mahine',\n" +
             "  'ramesh ne kya liya', 'bill 0005', 'is mahine aur pichle mahine compare'\n" +
             "• Stock value: 'kitne ka maal hai', not selling: 'kaunsa maal nahi bik raha' / '90 din se nahi bika', what to order: 'paragon ka kya mangwana hai'\n" +
+            "• Stock that was added: 'aaj kitna maal add hua', 'paragon ka kal aur aaj kitna maal aaya'\n" +
             "• Customer dues (udhaar): type 'udhaar' for all, or a name or mobile number\n" +
             "• Supplier dues, pending website orders\n" +
+            "• Filter above the chat: pick Men / Ladies, then chappal / sandal, company, size, colour or price, and I answer only from that\n" +
             "• Open tasks and reminders"
 
     private fun productByToken(words: List<String>, d: AssistantData): Product? =
@@ -157,12 +182,12 @@ object Assistant {
     }
 
     private fun customerDuesText(t: String, d: AssistantData): String {
-        val sums = Ledger.summaries(d.bills, d.payments, d.webOrders, d.ledgerReturns, d.openings)
+        val sums = Ledger.summaries(d.allBills, d.payments, d.webOrders, d.ledgerReturns, d.openings)
         val mobileTyped = Regex("\\d{10}").find(t.filter { it.isDigit() || it == ' ' }.replace(" ", ""))?.value
         val mobileByName = d.customerNames.entries.firstOrNull { (_, name) -> name.length >= 3 && t.contains(name.lowercase()) }?.key
         val mobile = mobileTyped ?: mobileByName
         if (mobile != null) {
-            val s = sums[mobile] ?: Ledger.summaryOf(mobile, d.bills, d.payments, d.webOrders, d.ledgerReturns, d.openings)
+            val s = sums[mobile] ?: Ledger.summaryOf(mobile, d.allBills, d.payments, d.webOrders, d.ledgerReturns, d.openings)
             val name = d.customerNames[mobile] ?: "Customer"
             val tail = if (s.advance > 0) "\nAdvance with the shop: ${d.money(s.advance)}" else ""
             return "$name: billed ${d.money(s.billed)}, received ${d.money(s.payments)}, due ${d.money(s.outstanding)}$tail\n" +
@@ -234,9 +259,9 @@ object Assistant {
     }
 
     private fun ordersText(d: AssistantData): String {
-        if (d.orders.isEmpty()) return "There are no website orders yet."
-        val news = d.orders.filter { it.orderStatus == "New" }
-        val ready = d.orders.count { it.orderStatus == "Confirmed" || it.orderStatus == "Packed" }
+        if (d.allOrders.isEmpty()) return "There are no website orders yet."
+        val news = d.allOrders.filter { it.orderStatus == "New" }
+        val ready = d.allOrders.count { it.orderStatus == "Confirmed" || it.orderStatus == "Packed" }
         return "${news.size} new order(s) waiting for confirmation, $ready confirmed or packed." +
             if (news.isNotEmpty()) "\n" + news.take(8).joinToString("\n") { "• #${it.id} - ${d.money(it.total)}" } else ""
     }
@@ -270,6 +295,7 @@ object Assistant {
         val (pos, posN) = salesIn(d, from, Long.MAX_VALUE)
         val online = d.orders.filter { it.createdAt >= from && it.orderStatus != "Cancelled" }
         sb.append("Now: ${dt(d.now)}\n")
+        if (d.filterLabel.isNotEmpty()) sb.append("Only this part of the shop is asked about (sales and stock below are of it): ${d.filterLabel}\n")
         sb.append("Today: $posN POS bills = ${d.money(pos)}; ${online.size} online orders = ${d.money(online.sumOf { it.total })}\n")
         val (last, _) = salesIn(d, startOfDay(-6), Long.MAX_VALUE)
         val (prev, _) = salesIn(d, startOfDay(-13), startOfDay(-6))
@@ -278,11 +304,11 @@ object Assistant {
         sb.append("Stock: ${all.count { it.qty <= 0 }} size(s) out of stock; ${all.count { it.qty in 1..d.lowThreshold }} size(s) low (limit ${d.lowThreshold}).\n")
         val lowList = all.filter { it.qty <= d.lowThreshold }.sortedBy { it.qty }.take(15)
         if (lowList.isNotEmpty()) sb.append("Low or out items: " + lowList.joinToString("; ") { "${it.p.article} ${it.p.name} ${it.colour} size ${it.size} = ${it.qty}" } + "\n")
-        val owing = Ledger.summaries(d.bills, d.payments, d.webOrders, d.ledgerReturns, d.openings).values.filter { it.outstanding > 0.0 }.sortedByDescending { it.outstanding }
+        val owing = Ledger.summaries(d.allBills, d.payments, d.webOrders, d.ledgerReturns, d.openings).values.filter { it.outstanding > 0.0 }.sortedByDescending { it.outstanding }
         sb.append("Customers who owe money: ${owing.size}; total due ${d.money(owing.sumOf { it.outstanding })}\n")
         if (owing.isNotEmpty()) sb.append("Top dues: " + owing.take(10).joinToString("; ") { "${d.customerNames[it.mobile] ?: "Customer"} ${d.money(it.outstanding)}" } + "\n")
         sb.append("Suppliers still to pay: ${d.money(d.supplierOwed.sumOf { it.second })}\n")
-        sb.append("Website orders waiting confirmation: ${d.orders.count { it.orderStatus == "New" }}\n")
+        sb.append("Website orders waiting confirmation: ${d.allOrders.count { it.orderStatus == "New" }}\n")
         val tasks = d.openTasks.filter { !it.done }.take(10)
         if (tasks.isNotEmpty()) sb.append("Open tasks: " + tasks.joinToString("; ") { it.title + if (it.dueAt > 0) " (due ${dt(it.dueAt)})" else "" } + "\n")
         return sb.toString().take(3500)

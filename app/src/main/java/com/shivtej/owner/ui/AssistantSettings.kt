@@ -2,6 +2,9 @@
 
 package com.shivtej.owner.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -13,10 +16,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -33,6 +39,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shivtej.owner.App
 import com.shivtej.owner.data.*
 import com.shivtej.owner.util.AiClient
+import com.shivtej.owner.util.AskFilter
+import com.shivtej.owner.util.AskFilters
 import com.shivtej.owner.util.Assistant
 import com.shivtej.owner.util.AssistantData
 import com.shivtej.owner.util.BackupRestore
@@ -51,7 +59,7 @@ import java.util.Date
 import java.util.Locale
 
 // ================================================================== ASSISTANT
-private data class Msg(val fromUser: Boolean, val text: String, val tag: String = "")
+private data class Msg(val fromUser: Boolean, val text: String, val tag: String = "", val filter: String = "")
 
 /**
  * The assistant. Offline answers always work (from this phone's data). When the owner turned on online AI in Settings,
@@ -101,42 +109,76 @@ fun AssistantScreen(app: App) {
         )
     }
 
+    // stock put in or taken out by hand, for "kitna maal add hua"
+    val stockTick by app.repo.stockLog.collectAsStateWithLifecycle(emptyList())
+    var moves by remember { mutableStateOf<List<com.shivtej.owner.util.StockMove>>(emptyList()) }
+    LaunchedEffect(stockTick.size, stockTick.firstOrNull()?.opId) { moves = app.repo.handMoves(System.currentTimeMillis() - 400L * 86_400_000L) }
+
+    // the filter above the chat: every stock and sales answer comes only from the picked part of the shop
+    var filter by remember { mutableStateOf(AskFilter()) }
+    var panelOpen by remember { mutableStateOf(true) }
+    var sheetOpen by remember { mutableStateOf(false) }
+    val picked = remember(products, filter) { AskFilters.narrow(products, filter, System.currentTimeMillis()) }
+    val summary = remember(picked, filter) { AskFilters.summary(picked, filter) }
+    val order = remember { app.prefs.categoryList.split(",").map { it.trim() }.filter { it.isNotEmpty() } }
+    fun pick(f: AskFilter) { if (f != filter) { filter = f; Assistant.forget() } }
+
     val msgs = remember {
-        mutableStateListOf(Msg(false, "Hi! Ask in your own words, in Hindi, Hinglish or Marathi: 'men me chappal ka 7 number kitna hai', 'ladies me paragon ka maal', 'men chappal me kya khatam hai', today's sales, udhaar, reorder, tasks. Teach me a new word like this: pairvan = PARAGON. I answer from this phone's data, also without internet."))
+        mutableStateListOf(Msg(false, "Pick what you want above, then ask. I answer only from that stock.\nYou can also ask without a filter, like before."))
     }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    fun ask(q: String) {
+    /** [fresh] = a ready question (chip): it is about the picked stock, not about the item asked before. */
+    fun ask(q: String, fresh: Boolean = false) {
         if (q.isBlank()) return
         input = ""
+        panelOpen = false
         msgs.add(Msg(true, q))
-        val offline = Assistant.offline(q, data)
-        val key = SecretStore.aiKey(ctx)
-        if (!app.prefs.aiOnline || key.isBlank()) { msgs.add(Msg(false, offline, "Offline")); return }
-        if (!online) { msgs.add(Msg(false, offline, "Offline - no internet right now")); return }
+        if (fresh) Assistant.forget()
+        val f = filter
+        val base = data
+        val hand = moves
         val slot = msgs.size
-        msgs.add(Msg(false, "Asking the online AI...", "Online AI"))
+        msgs.add(Msg(false, "..."))
         scope.launch {
-            val res = withContext(Dispatchers.IO) {
-                AiClient.ask(key, app.prefs.aiModel, q, Assistant.summaryForAi(data))
-            }
+            // read away from the screen thread: with a filter every bill is looked through for the picked items
+            val d = withContext(Dispatchers.Default) { AskFilters.apply(base.withMoves(hand), f) }
+            val offline = try { withContext(Dispatchers.Default) { Assistant.reply(q, d) } }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { Assistant.Reply("I could not answer this: ${e.message ?: "error"}. Ask it in other words.", false) }
+            val tag = if (offline.picked) f.label else ""
+            val key = SecretStore.aiKey(ctx)
+            if (!app.prefs.aiOnline || key.isBlank()) { msgs[slot] = Msg(false, offline.text, "Offline", tag); return@launch }
+            if (!online) { msgs[slot] = Msg(false, offline.text, "Offline - no internet right now", tag); return@launch }
+            msgs[slot] = Msg(false, "Asking the online AI...", "Online AI")
+            val res = withContext(Dispatchers.IO) { AiClient.ask(key, app.prefs.aiModel, q, Assistant.summaryForAi(d)) }
             msgs[slot] = res.fold(
-                onSuccess = { Msg(false, it, "Online AI") },
-                onFailure = { Msg(false, "Online AI could not answer: ${it.message}\n\nOffline answer:\n$offline", "Offline (online AI failed)") }
+                onSuccess = { Msg(false, it, "Online AI", f.label) },
+                onFailure = { Msg(false, "Online AI could not answer: ${it.message}\n\nOffline answer:\n${offline.text}", "Offline (online AI failed)", tag) }
             )
         }
     }
-    LaunchedEffect(msgs.size) { listState.animateScrollToItem(msgs.lastIndex) }
+    // the question on top, its answer under it (again when the answer has replaced the "...")
+    LaunchedEffect(msgs.size, msgs.last()) { listState.animateScrollToItem((msgs.lastIndex - 1).coerceAtLeast(0)) }
 
-    val aiReady = app.prefs.aiOnline && SecretStore.hasAiKey(ctx)
+    // ask by voice (the phone's own voice typing, free)
+    val speak = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { ask(it) }
+    }
+    fun listen() = try {
+        speak.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN").putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask about your stock"))
+    } catch (e: ActivityNotFoundException) { toast(ctx, "Voice typing is not available on this phone") }
+
+    if (sheetOpen) AskFilterSheet(products, picked, filter, { pick(it) },
+        onShow = { sheetOpen = false; ask(if (filter.stock == AskFilters.OUT) "Out of stock" else "Stock", fresh = true) }, onClose = { sheetOpen = false })
+
     Column(Modifier.fillMaxSize()) {
-        Text(
-            if (aiReady) "Online AI is on: answers use the internet when available. Offline answers are used otherwise."
-            else "Offline mode: answers come only from this phone's data.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
+        if (panelOpen) AskFilterPanel(products, summary, filter, order, { pick(it) }) { sheetOpen = true }
+        else AskFilterBar(filter, summary, onOpen = { panelOpen = true }, onClear = { pick(AskFilter()) })
+        HorizontalDivider()
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = listState) {
             items(msgs.size) { i ->
                 val m = msgs[i]
@@ -145,22 +187,25 @@ fun AssistantScreen(app: App) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (m.fromUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.widthIn(max = 320.dp)
+                            modifier = Modifier.widthIn(max = 340.dp)
                         ) {
-                            AnswerBody(m.text, m.fromUser)
+                            AnswerBody(m.text, m.fromUser, m.filter)
                         }
                         if (!m.fromUser && m.tag.isNotBlank()) Text(m.tag, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
+        // ready questions: one tap, and only about the picked stock
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Low stock", "Out of stock", "Today's sales", "Best sellers", "Pending orders", "What to reorder",
+            listOf("Stock", "Low stock", "Out of stock", "Today's sales", "Stock added today", "Best sellers", "What to reorder", "Pending orders",
                 "Customer dues", "Supplier dues", "Compare last 7 days", "Open tasks", "Help")
-                .forEach { AssistChip(onClick = { ask(it) }, label = { Text(it) }) }
+                .forEach { q -> AssistChip(onClick = { ask(if (q == "Stock" && filter.stock == AskFilters.OUT) "Out of stock" else q, fresh = true) }, label = { Text(q) }) }
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, singleLine = true, placeholder = { Text("Ask something...") }, modifier = Modifier.weight(1f))
+            OutlinedTextField(input, { input = it }, singleLine = true, placeholder = { Text("Ask something...") }, modifier = Modifier.weight(1f),
+                trailingIcon = { IconButton(onClick = { listen() }) { Icon(Icons.Filled.Mic, "Ask by voice", tint = MaterialTheme.colorScheme.primary) } },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { ask(input) }))
             IconButton(onClick = { ask(input) }) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
         }
     }
@@ -168,10 +213,22 @@ fun AssistantScreen(app: App) {
 
 /** Answer text. Lines marked by StockQuery are drawn as size boxes with a quantity box under each size. */
 @Composable
-private fun AnswerBody(text: String, fromUser: Boolean) {
+private fun AnswerBody(text: String, fromUser: Boolean, filter: String = "") {
     val textColor = if (fromUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(12.dp)) {
-        text.split("\n").forEach { line ->
+        var rest = text
+        if (filter.isNotEmpty()) {
+            // "Ladies › Sandal › PARAGON - 2 article(s), 36 pcs in stock": whose stock it is on top in red, then the numbers
+            val first = text.substringBefore('\n')
+            val dash = first.lastIndexOf(" - ")
+            val cut = if (!first.startsWith(filter)) -1 else if (dash >= filter.length) dash else first.indexOf(": ", filter.length)
+            Text(if (cut > 0) first.substring(0, cut) else filter, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            if (cut > 0) {
+                Text(first.substring(cut).removePrefix(" - ").removePrefix(": "), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                rest = text.substringAfter('\n', "")
+            }
+        }
+        if (rest.isNotEmpty()) rest.split("\n").forEach { line ->
             when {
                 line.startsWith(StockQuery.HEAD_MARK) -> HeadBlock(line)
                 line.startsWith(StockQuery.BOX_MARK) -> BoxLine(line)

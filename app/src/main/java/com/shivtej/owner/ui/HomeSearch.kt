@@ -42,7 +42,7 @@ private val SEARCH_EXTRAS: List<SearchEntry> = listOf(
     SearchEntry("Staff & Sales", "Staff", Route.Staff, "staff स्टाफ"),
     SearchEntry("Staff Bills", "Staff", Route.StaffBills, "staff bills स्टाफ बिल"),
     SearchEntry("Bluetooth Printer", "App", Route.Printer, "printer प्रिंटर bluetooth"),
-    SearchEntry("AI Assistant", "App", Route.Assistant, "ai assistant सहायक sale कितना बिका"),
+    SearchEntry("AI Assistant", "App", Route.Assistant, "ai assistant सहायक sale कितना बिका filter men ladies sandal voice mic stock added कितना माल आया"),
     SearchEntry("Recycle Bin", "Settings", Route.RecycleBin, "recycle bin restore रिस्टोर deleted हटाया वापस undo delete कचरा trash"),
     SearchEntry("Bulk price change", "Stock", Route.BulkPrice, "bulk price mrp बदलो कीमत दाम rate increase discount selling price"),
     SearchEntry("Excel export", "Reports", Route.ExportData, "excel export csv download एक्सेल डाउनलोड bills stock customers purchases"),

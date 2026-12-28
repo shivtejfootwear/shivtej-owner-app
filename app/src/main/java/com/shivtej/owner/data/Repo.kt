@@ -582,6 +582,12 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         return out.sortedByDescending { it.at }
     }
 
+    /** Stock put in or taken out by hand since [from]. Sales, returns, bill changes, website orders and repairs are not in it. */
+    suspend fun handMoves(from: Long): List<com.shivtej.owner.util.StockMove> = dao.logBetween(from, Long.MAX_VALUE).filter { l ->
+        l.delta != 0 && '#' !in l.opId && !l.opId.startsWith("RET:") && !l.opId.startsWith("REV:") && !l.reason.startsWith("SQL") && "ORDER" !in l.reason.uppercase() &&
+            l.reason !in setOf("COLOUR_RENAMED", "PRODUCT_DELETED", "RETURN_RECOUNT", "RETURN", "EXCHANGE_IN", "EXCHANGE_OUT", "POS_SALE", "BILL_DELETE", "BILL_EDIT_UNDO", "BILL_RESTORE")
+    }.map { com.shivtej.owner.util.StockMove(it.createdAt, it.productId, it.article, it.colour, it.size, it.delta) }
+
     private fun activityReason(r: String): String = when (r) {
         "SCAN_IN" -> "scan in"
         "SCAN_OUT" -> "scan out"
