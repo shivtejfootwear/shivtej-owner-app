@@ -23,29 +23,34 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shivtej.owner.App
 import com.shivtej.owner.data.ActivityRow
+import com.shivtej.owner.util.DayBox
+import com.shivtej.owner.util.DayGroups
+import com.shivtej.owner.util.DaySize
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** Day activity: everything that changed in the app on one day (read only). Nothing here is ever deleted. */
+/** Day activity: everything that changed in the app on one day (read only), one box for each article. Nothing here is ever deleted. */
 @Composable
 fun DayActivityScreen(app: App, nav: Nav) {
     var filter by remember { mutableStateOf<String?>(null) }   // tapped card: only that kind of line
-    var open by remember { mutableStateOf<ActivityRow?>(null) }   // tapped line: its details and buttons
+    var open by remember { mutableStateOf<String?>(null) }   // tapped box: everything inside it
     var day by remember { mutableLongStateOf(startOfDay(System.currentTimeMillis())) }
     var picking by remember { mutableStateOf(false) }
     val stockTick by app.repo.stockLog.collectAsStateWithLifecycle(emptyList())
     val changeTick by app.repo.changeLog.collectAsStateWithLifecycle(emptyList())
     val billTick by app.repo.bills.collectAsStateWithLifecycle(emptyList())
     var rows by remember { mutableStateOf<List<ActivityRow>>(emptyList()) }
+    val boxes = remember(rows) { DayGroups.boxes(rows) }
     var loaded by remember { mutableStateOf(false) }
     // reloads for the chosen day, and again whenever a stock, bill or change is saved while the screen is open
     LaunchedEffect(day, stockTick.size, stockTick.firstOrNull()?.opId, changeTick.size, changeTick.firstOrNull()?.id, billTick.size) {
         rows = app.repo.activityBetween(day, nextDay(day))
         loaded = true
     }
+    LaunchedEffect(day) { open = null }      // another day starts with closed boxes
     val today = startOfDay(System.currentTimeMillis())
     val dayFmt = remember { SimpleDateFormat("EEE, dd MMM yyyy", Locale.ENGLISH) }
 
@@ -62,8 +67,8 @@ fun DayActivityScreen(app: App, nav: Nav) {
 
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             fun tap(k: String) { filter = if (filter == k) null else k }
-            SummaryCard("Stock added", rows.count { kindOf(it.kind) == "ADD" }, GreenOk, Modifier.weight(1f), filter == "ADD") { tap("ADD") }
-            SummaryCard("Stock removed", rows.count { kindOf(it.kind) == "REMOVE" }, Color(0xFFE65100), Modifier.weight(1f), filter == "REMOVE") { tap("REMOVE") }
+            SummaryCard("Stock added", rows.filter { it.kind == "STOCK_ADD" }.sumOf { it.pieces }, GreenOk, Modifier.weight(1f), filter == "ADD") { tap("ADD") }
+            SummaryCard("Stock removed", -rows.filter { it.kind == "STOCK_REMOVE" }.sumOf { it.pieces }, Color(0xFFE65100), Modifier.weight(1f), filter == "REMOVE") { tap("REMOVE") }
             SummaryCard("Bills", rows.count { it.kind == "BILL" }, Color(0xFF1565C0), Modifier.weight(1f), filter == "BILL") { tap("BILL") }
             SummaryCard("Deleted", rows.count { kindOf(it.kind) == "DELETE" }, RedOut, Modifier.weight(1f), filter == "DELETE") { tap("DELETE") }
         }
@@ -72,9 +77,8 @@ fun DayActivityScreen(app: App, nav: Nav) {
 
         if (loaded && rows.isEmpty()) EmptyState("Nothing changed on this day.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(rows.filter { filter == null || kindOf(it.kind) == filter }) { r ->
-                ActivityItem(r, r == open) { open = if (open == r) null else r }
-                if (r == open) ActivityActions(r, nav)
+            items(boxes.filter { filter == null || kindOf(it.kind) == filter }) { b ->
+                DayBoxCard(b, b.key == open, nav) { open = if (open == b.key) null else b.key }
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
@@ -102,24 +106,63 @@ private fun kindOf(k: String): String = when (k) {
     else -> "OTHER"
 }
 
-/** The buttons under a tapped line: open its bill, its size's sales, or its item history. */
+/** Everything inside a tapped box: every size with its pieces, every change with its time, and the buttons. */
 @Composable
-private fun ActivityActions(r: ActivityRow, nav: Nav) {
+private fun DayBoxDetails(b: DayBox, nav: Nav) {
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val col = activityStyle(b.kind).color
+    val timeFmt = remember { SimpleDateFormat("hh:mm a", Locale.ENGLISH) }
+    if (b.sizes > 1) b.parts.forEach { p ->
+        HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 6.dp))
+        Row(Modifier.padding(bottom = 4.dp)) {
+            Text(p.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text("${DayGroups.signed(p.pieces)} pcs", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        p.sizes.chunked(4).forEach { line ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                line.forEach { z -> SizeCell(z, col, Modifier.weight(1f)) { nav.go(Route.ItemSales(z.article, z.colour, z.size)) } }
+                repeat(4 - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+    if (b.sizes > 1) Text("Tap a size to see its sales", fontSize = 12.sp, color = grey)
+    // the same size changed more than once, or several changes of one article: each with its own time
+    val times = b.rows.map { it.at }.distinct().size
+    if (b.parts.isEmpty() && b.rows.size > 1) b.rows.forEach { Text("${timeFmt.format(Date(it.at))} · ${it.title}", fontSize = 12.sp, color = grey) }
+    else if (times > 1 && b.rows.size <= 15) b.rows.forEach { r ->
+        Text("${timeFmt.format(Date(r.at))} · ${if (b.sizes > 1) "${r.colour} ${r.size} · " else ""}${DayGroups.signed(r.pieces)} · now ${r.after ?: "-"} · ${r.why}",
+            fontSize = 12.sp, color = grey)
+    }
+    else if (times > 1) Text("From ${timeFmt.format(Date(b.rows.minOf { it.at }))} to ${timeFmt.format(Date(b.at))}", fontSize = 12.sp, color = grey)
+    b.notes.forEach { Text(it, fontSize = 12.sp, color = grey) }
+
+    val r = b.rows[0]
     FlowRowWrap {
-        if (r.billId.isNotBlank()) Button(onClick = { nav.go(Route.Receipt(r.billId, if (r.article.isNotBlank()) "${r.article}|${r.colour}|${r.size}" else "")) }) {
+        if (b.billId.isNotBlank()) Button(onClick = { nav.go(Route.Receipt(b.billId, if (b.sizes == 1) "${r.article}|${r.colour}|${r.size}" else "")) }) {
             Text("Open bill (edit, print, delete there)")
         }
-        if (r.article.isNotBlank()) OutlinedButton(onClick = { nav.go(Route.ItemSales(r.article, r.colour, r.size)) }) { Text("Sales of this size") }
-        if (r.article.isNotBlank()) OutlinedButton(onClick = { nav.go(Route.ItemHistory) }) { Text("Item history") }
-        if (r.billId.isBlank() && r.article.isBlank()) Text("No more details for this line.", fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (b.sizes == 1) OutlinedButton(onClick = { nav.go(Route.ItemSales(r.article, r.colour, r.size)) }) { Text("Sales of this size") }
+        if (b.sizes > 0) OutlinedButton(onClick = { nav.go(Route.ItemHistory) }) { Text("Item history") }
+        if (b.billId.isBlank() && b.sizes == 0 && b.rows.size == 1) Text("No more details for this line.", fontSize = 12.sp, color = grey)
+    }
+}
+
+/** One size of a box: its pieces and the stock after the change. Tap = the sales of this size. */
+@Composable
+private fun SizeCell(z: DaySize, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedCard(modifier.clickable { onClick() }, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(z.size, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1)
+            Text(DayGroups.signed(z.pieces), fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = color)
+            Text("now ${z.after ?: "-"}", fontSize = 10.5.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FlowRowWrap(content: @Composable () -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+    FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
 @Composable
@@ -131,22 +174,41 @@ private fun SummaryCard(label: String, count: Int, color: Color, modifier: Modif
     }
 }
 
+/** One box. Closed: the article, its colours with their sizes ("MOUSE · Size 7 to 10") and pieces. Open: everything inside it. */
 @Composable
-private fun ActivityItem(r: ActivityRow, selected: Boolean, onClick: () -> Unit) {
-    val st = activityStyle(r.kind)
+private fun DayBoxCard(b: DayBox, open: Boolean, nav: Nav, onClick: () -> Unit) {
+    val st = activityStyle(b.kind)
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
     val timeFmt = remember { SimpleDateFormat("hh:mm a", Locale.ENGLISH) }
     OutlinedCard(Modifier.fillMaxWidth().clickable { onClick() },
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) st.color else MaterialTheme.colorScheme.outlineVariant)) {
+        border = BorderStroke(if (open) 2.dp else 1.dp, if (open) st.color else MaterialTheme.colorScheme.outlineVariant)) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
             Icon(st.icon, contentDescription = null, tint = st.color, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(st.label, color = st.color, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                Text(r.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                if (r.detail.isNotBlank()) Text(r.detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row {
+                    Text(st.label, color = st.color, fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+                    Text(timeFmt.format(Date(b.at)), fontSize = 11.sp, lineHeight = 18.sp, color = grey)
+                }
+                Row {
+                    Text(b.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f))
+                    if (b.parts.size > 1) Text("${DayGroups.signed(b.pieces)} pcs", fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 21.sp, color = st.color)
+                }
+                if (b.parts.size > 1 && !open) {
+                    b.parts.take(5).forEach { p ->
+                        Row {
+                            Text(p.text, fontSize = 12.5.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                            Text(DayGroups.signed(p.pieces), fontWeight = FontWeight.Bold, fontSize = 12.5.sp, lineHeight = 19.sp)
+                        }
+                    }
+                    if (b.parts.size > 5) Text("+${b.parts.size - 5} more", fontSize = 12.sp, lineHeight = 18.sp, color = grey)
+                }
+                if (b.detail.isNotBlank() || b.rows.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(b.detail, fontSize = 12.sp, lineHeight = 18.sp, color = grey, modifier = Modifier.weight(1f))
+                    if (b.rows.size > 1) Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Close" else "Open", tint = grey, modifier = Modifier.size(20.dp))
+                }
+                if (open) DayBoxDetails(b, nav)
             }
-            Spacer(Modifier.width(6.dp))
-            Text(timeFmt.format(Date(r.at)), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

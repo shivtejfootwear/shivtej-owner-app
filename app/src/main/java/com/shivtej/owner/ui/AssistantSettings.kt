@@ -259,6 +259,16 @@ private fun BoxLine(line: String) {
 }
 
 // ================================================================== SETTINGS
+/** A change the server refused, in plain words when it is a barcode that is on two items. */
+private fun failedText(op: com.shivtej.owner.data.OpE, products: List<com.shivtej.owner.data.Product>): String {
+    val why = op.error ?: "error"
+    val code = Regex("BARCODE_DUPLICATE (\\S+)").find(why)?.groupValues?.get(1) ?: return "${op.type}: $why"
+    val item = products.firstOrNull { it.id == op.refId }?.article ?: "Item"
+    val other = products.filter { it.id != op.refId }.firstNotNullOfOrNull { p -> p.variants.firstNotNullOfOrNull { v ->
+        v.sizes.firstOrNull { z -> code == z.barcode || code in z.barcodes }?.let { "${p.article} · ${v.colour} · Size ${it.size}" } } }
+    return "$item is not saved: barcode $code is also on ${other ?: "another item"}. Remove it from one of them."
+}
+
 @Composable
 fun SettingsScreen(app: App, onOpen: (Route) -> Unit = {}) {
     val ctx = LocalContext.current
@@ -310,7 +320,7 @@ fun SettingsScreen(app: App, onOpen: (Route) -> Unit = {}) {
                 Text("Failed: $failed change(s)", color = if (failed > 0) RedOut else MaterialTheme.colorScheme.onSurface)
                 st.lastError?.let { Text(it, color = RedOut, fontSize = 13.sp) }
                 st.notice?.let { Text(it, color = AmberLow, fontSize = 13.sp) }
-                failedList.forEach { Text("• ${it.type}: ${it.error ?: "error"}", fontSize = 12.sp, color = RedOut) }
+                failedList.forEach { Text("• " + failedText(it, products), fontSize = 12.sp, color = RedOut) }
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !st.running, onClick = {
                         scope.launch {

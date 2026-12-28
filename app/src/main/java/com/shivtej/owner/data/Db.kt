@@ -308,6 +308,15 @@ interface AppDao {
     @Query("UPDATE ops SET status = :status, attempts = attempts + 1, error = :err WHERE id = :id")
     suspend fun markOp(id: Long, status: String, err: String?)
     @Query("UPDATE ops SET status = 'PENDING' WHERE status = 'FAILED'") suspend fun retryFailed()
+    // a refused old copy, while a newer save of the same record went through: nothing is left to send, and sending the old copy
+    // again would put old data over the new
+    @Query("UPDATE ops SET status = 'DONE', error = 'Replaced by a newer change' WHERE status = 'FAILED' AND (" +
+        "(type IN ('ADD_PRODUCT','UPDATE_PRODUCT','BARCODE_ASSIGNMENT') AND EXISTS (SELECT 1 FROM ops n WHERE n.refId = ops.refId AND n.id > ops.id " +
+        "AND n.status = 'DONE' AND n.type IN ('ADD_PRODUCT','UPDATE_PRODUCT','BARCODE_ASSIGNMENT'))) OR " +
+        "(type IN ('UPDATE_POS_BILL','UPDATE_ORDER','UPSERT_STAFF','UPSERT_CUSTOMER','UPSERT_SUPPLIER','SET_CUSTOMER_PHOTO','SET_SUPPLIER_PHOTO'," +
+        "'SAVE_SUPPLIER_PAYMENT','SAVE_PURCHASE','SAVE_SHOP','SAVE_SIZE_PRESETS','SAVE_CATEGORY_TREE') AND EXISTS (SELECT 1 FROM ops n " +
+        "WHERE n.refId = ops.refId AND n.id > ops.id AND n.status = 'DONE' AND n.type = ops.type)))")
+    suspend fun dropReplacedOps()
     @Query("SELECT COUNT(*) FROM ops WHERE status = 'PENDING' AND refId = :ref AND type = :type")
     suspend fun pendingCountFor(ref: String, type: String): Int
     @Query("SELECT COUNT(*) FROM supplier_payments WHERE id = :id AND status = 'REJECTED'") suspend fun paymentRejectedCount(id: String): Int

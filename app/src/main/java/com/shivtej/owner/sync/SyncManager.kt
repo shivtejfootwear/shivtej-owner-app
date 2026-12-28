@@ -155,6 +155,7 @@ class SyncManager(
     // ------------------------------------------------------------------ push
     private suspend fun push() {
         val code = prefs.ownerCode
+        repo.dropReplacedOps()
         for (op in repo.pendingOps()) {
             // the purchase this payment belongs to was refused (kept as REJECTED on this phone): never send it
             if (op.type == "ADD_SUPPLIER_PAYMENT" && repo.paymentRejected(op.refId)) continue
@@ -227,6 +228,7 @@ class SyncManager(
                 }
             }
         }
+        repo.dropReplacedOps()      // a newer save went through: the refused old copy no longer shows as "Failed"
         // sent operations are kept (no automatic deletion of sync history)
     }
 
@@ -483,8 +485,10 @@ class SyncManager(
         (Api.rpc("owner_list_products", a(code)) as? JSONArray)?.let { repo.applyServerProducts(it) }
         (Api.rpc("owner_list_orders", a(code)) as? JSONArray)?.let { repo.applyServerOrders(it) }
         (Api.rpc("owner_list_customers", a(code)) as? JSONArray)?.let { repo.applyServerCustomers(it) }
-        (Api.rpc("owner_list_bills", a(code)) as? JSONArray)?.let { repo.applyServerBills(it) }
-        (Api.rpc("owner_list_returns", a(code)) as? JSONArray)?.let { repo.applyServerReturns(it) }
+        // bills and returns together: only both show which pieces are still out
+        val bills = Api.rpc("owner_list_bills", a(code)) as? JSONArray
+        val returns = Api.rpc("owner_list_returns", a(code)) as? JSONArray
+        if (bills != null) repo.applyServerBills(bills, returns ?: JSONArray())
         (Api.rpc("owner_stock_log", a(code).put("p_after", prefs.lastLogId)) as? JSONArray)?.let {
             val max = repo.applyServerLog(it)
             if (max > prefs.lastLogId) prefs.lastLogId = max

@@ -250,12 +250,13 @@ fun SizeFolderScreen(app: App) {
                             if (code.isNotEmpty() && (last == null || now - last > 4000)) {
                                 recent[code] = now
                                 scope.launch {
+                                    val sold = app.repo.soldInfo(code)      // the empty box of a sold pair, used again
                                     runCatching { app.repo.scanIn(pidNow, colNow, sizeNow, code) }
                                         .onSuccess { r ->
                                             val entry = if (r == "OK") {
-                                                Beeps.ok(ctx); ScanLog(true, "Added to size $sizeNow")
+                                                Beeps.ok(ctx); ScanLog(true, "Added to size $sizeNow" + (sold?.let { " · used box of bill ${it.bill}" } ?: ""))
                                             } else {
-                                                Beeps.again(ctx); ScanLog(false, "Already in system")
+                                                Beeps.again(ctx); ScanLog(false, "Already on " + (app.repo.otherOwnerOf(code, "") ?: "another item"))
                                             }
                                             log = (listOf(entry) + log).take(50)
                                         }

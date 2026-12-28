@@ -216,6 +216,14 @@ class Prefs(ctx: Context) {
     var soldJson: String
         get() = sp.getString("sold_barcodes_v2", "") ?: ""
         set(v) = sp.edit().putString("sold_barcodes_v2", v).apply()
+    /** Boxes used again on this phone: JSON {barcode: [ids of its old bills]}. Those bills no longer say "sold" for that barcode. */
+    var oldBillsJson: String
+        get() = sp.getString("box_old_bills_v1", "") ?: ""
+        set(v) = sp.edit().putString("box_old_bills_v1", v).apply()
+    /** Once: boxes that were already used again before update 46 are not "sold" any more. */
+    var usedBoxesFreed: Boolean
+        get() = sp.getBoolean("used_boxes_freed_v1", false)
+        set(v) = sp.edit().putBoolean("used_boxes_freed_v1", v).apply()
     var soldBackfillDone: Boolean
         get() = sp.getBoolean("sold_backfill_v2", false)
         set(v) = sp.edit().putBoolean("sold_backfill_v2", v).apply()
