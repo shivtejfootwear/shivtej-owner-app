@@ -89,6 +89,7 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
                     .forEach { (k, l) -> SmallChip(l, filter == k) { filter = k } }
             }
             SizeFilterRow(allSizes, sizeFilter) { sizeFilter = it }
+            CheckItemsStrip(products) { nav.go(Route.CheckItems) }
             val hidden = products.size - shown.size
             if (hidden > 0 && (filter != "all" || sizeFilter != "all")) Text("$hidden products hidden by this filter", fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))

@@ -536,7 +536,8 @@ function drawProduct() {
       <label class="lbl">Name</label><input value="${esc(p.name)}" oninput="editP.name=this.value">
       <div class="row"><div class="grow"><label class="lbl">MRP ₹</label><input inputmode="decimal" value="${num(p.mrp) || ''}" oninput="editP.mrp=num(this.value)"></div>
       <div class="grow"><label class="lbl">Selling price ₹</label><input inputmode="decimal" value="${num(p.price) || ''}" oninput="editP.price=num(this.value)"></div></div>
-      <label class="lbl">Category</label><input value="${esc(p.category)}" oninput="editP.category=this.value">
+      <label class="lbl">Category *</label><div>${CATS.map((c) => `<span class="chip ${openCats(p.category).includes(c) ? "on" : ""}" onclick="toggleCat('${c}')">${c}</span>`).join("")}</div>
+      <label class="lbl">Product type *</label><input list="ptypes" value="${esc(p.product_type || "")}" placeholder="CHAPPLE, SPORTS SHOES ..." oninput="editP.product_type=this.value"><datalist id="ptypes">${typeNames().map((t) => `<option value="${esc(t)}">`).join("")}</datalist>
       <label class="row" style="margin-top:10px"><input type="checkbox" style="width:auto;height:auto" ${p.active !== false ? "checked" : ""} onchange="editP.active=this.checked"> Active (shows in the shop)</label>
     </div>
     <div class="sec">Photos</div>
@@ -549,6 +550,37 @@ function drawProduct() {
     <button class="btn full" id="btnPSave" onclick="saveProduct()">Save product</button>`);
 }
 function num2(v) { return num(v); }
+const CATS = ["MEN", "LADIES", "KIDS", "BOY", "GIRL"];
+// the closed Senior categories count as MEN / LADIES (same rule as the app)
+function openCats(v) {
+  return [...new Set(String(v || "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean)
+    .map((c) => !c.startsWith("SENIOR") ? c : /WOM|LAD/.test(c) ? "LADIES" : "MEN"))];
+}
+function toggleCat(c) {
+  const now = openCats(editP.category);
+  const next = now.includes(c) ? now.filter((x) => x !== c) : now.concat([c]);
+  editP.category = CATS.filter((x) => next.includes(x)).concat(next.filter((x) => !CATS.includes(x))).join(", ");
+  drawProduct();
+}
+function typeNames() {
+  const n = {};
+  for (const p of cache.products || []) for (const t of String(p.product_type || "").split(",")) { const k = t.trim().toUpperCase(); if (k) n[k] = (n[k] || 0) + 1; }
+  return Object.keys(n).sort((a, b) => n[b] - n[a]);
+}
+// what stops an item from being saved: the same four rules as Add Item in the app
+function itemProblem(p, isNew) {
+  const art = (p.article || "").trim(), brand = (p.brand || "").trim();
+  if (!art || (isNew && brand && art.toUpperCase() === brand.toUpperCase())) return "Type the article number.";
+  if (!openCats(p.category).length) return "Select the category (Men / Ladies / Kids / Boy / Girl).";
+  if (!String(p.product_type || "").split(",").some((x) => x.trim())) return "Select the product type (Chapple, Sports shoes ...).";
+  if (num(p.price) > 0 && num(p.mrp) > 0 && num(p.price) > num(p.mrp)) return "Selling price can not be more than the MRP.";
+  for (const c of p.colours || []) for (const s of c.sizes || []) {
+    if (!(num(s.mrp) > 0) && !(num(s.price) > 0)) continue;
+    const m = num(s.mrp) > 0 ? num(s.mrp) : num(p.mrp), r = num(s.price) > 0 ? num(s.price) : num(p.price);
+    if (m > 0 && r > m) return "Size " + s.size + ": selling price can not be more than the MRP.";
+  }
+  return "";
+}
 function setBarcodes(ci, si, v) {
   const list = String(v).split(",").map((x) => x.trim()).filter(Boolean);
   const s = editP.colours[ci].sizes[si]; s.barcodes = list; s.barcode = list[0] || "";
@@ -567,7 +599,8 @@ async function addPhoto(input) {
 function removePhoto(i) { editP.images.splice(i, 1); drawProduct(); }
 async function saveProduct() {
   const p = editP;
-  if (!p.article.trim()) { toast("Enter the article."); return; }
+  const wrong = itemProblem(p, !cache.products.some((x) => x.id === p.id));
+  if (wrong) { toast(wrong); return; }
   const btn = $("#btnPSave"); btn.disabled = true; btn.textContent = "Saving...";
   try {
     const body = {

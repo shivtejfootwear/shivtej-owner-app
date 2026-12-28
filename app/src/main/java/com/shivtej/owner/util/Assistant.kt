@@ -100,6 +100,7 @@ object Assistant {
         val words = t.split(Regex("[^a-z0-9\\u0900-\\u097F]+")).filter { it.isNotEmpty() }
         fun has(vararg k: String) = k.any { t.contains(it) }
         fun hasWord(vararg k: String) = k.any { it in words }
+        checkText(t, d)?.let { return Reply(it, false) }
         val byArticle = productByToken(words, d)
         // article / brand / size / colour stock questions (see StockQuery); null when the question is not about stock
         val stockReply = StockQuery.answer(question, d, stockCtx)
@@ -128,6 +129,40 @@ object Assistant {
         return Reply(text, !ofOrders)
     }
 
+    private val ASK_ABOVE = Regex("(mrp|एमआरपी)\\s*(se|sey|से|than|ke|के)\\s*(jyada|zyada|jada|zada|jyda|adhik|upar|uper|ज्यादा|ज़्यादा|ज़्यादा|अधिक|ऊपर)|(above|over|more than|higher than)\\s*(the\\s*)?mrp")
+    /** The word next to "not written / not selected": the detail itself has to be named, so "without lace" or "khali paragon ka maal" stay stock questions. */
+    private fun missing(noun: String): Regex {
+        val not = "(nahi|nahin|nai|nhi|not|नहीं|नही|नाही)"
+        val put = "(likh|dal|daal|chun|select|lag|bhar|written|लिख|डाल|चुन|सिलेक्ट|सेलेक्ट|लग|भर)\\S*"
+        return Regex("($noun)\\S*\\s+(\\S+\\s+)?$not\\s+(\\S+\\s+)?$put|($noun)\\S*\\s+$put\\s+(\\S+\\s+)?$not|(bina|without|missing|khali|blank|बिना|खाली)\\s+(product\\s+)?($noun)|($noun)\\S*\\s+(missing|khali|blank|empty|खाली)")
+    }
+    private val ASK_WHAT = listOf(
+        ItemCheck.Kind.ARTICLE to missing("article|artical|आर्टिकल"),
+        ItemCheck.Kind.CATEGORY to missing("category|categori|catagory|कैटेगरी|कैटेगिरी|केटेगरी|(men|mens|मेन|मैन)\\W+(women|ladies|वुमेन|वूमेन|लेडीज)"),
+        ItemCheck.Kind.TYPE to missing("\\btype|टाइप"),
+        ItemCheck.Kind.BRAND to missing("brand|company|ब्रांड|ब्रैंड|कंपनी"))
+
+    /** "kiski category nahi likhi", "bina article ke item", "mrp se zyada selling kiska hai": the items of the Check items screen. */
+    private fun checkText(t: String, d: AssistantData): String? {
+        val kinds = if (ASK_ABOVE.containsMatchIn(t) && t.none { it.isDigit() }) listOf(ItemCheck.Kind.MRP)
+            else ASK_WHAT.filter { it.second.containsMatchIn(t) }.map { it.first }
+        val all = kinds.isEmpty() && Regex("check items|adhure item|adhura item|incomplete item|अधूरे आइटम").containsMatchIn(t)
+        if (kinds.isEmpty() && !all) return null
+        val rows = ItemCheck.rows(d.products).filter { r -> all || r.kinds.any { it in kinds } }
+        val what = if (all) "" else kinds.joinToString(" / ") { k ->
+            when (k) { ItemCheck.Kind.MRP -> "Selling price above the MRP"; ItemCheck.Kind.ARTICLE -> "Article not written"; ItemCheck.Kind.CATEGORY -> "Category (Men / Ladies / Kids) not selected"
+                ItemCheck.Kind.TYPE -> "Type not selected"; ItemCheck.Kind.BRAND -> "Brand not written" } }
+        if (rows.isEmpty()) return (if (all) "All items are complete." else "$what: no item. Everything is right.")
+        val lines = rows.take(25).joinToString("\n") { r ->
+            val p = r.product
+            val name = (if (ItemCheck.onlyBrand(p.article, p.brand)) p.brand else listOf(p.brand, p.article).filter { it.isNotBlank() }.joinToString(" ")).ifBlank { "No name" }
+            "• $name" + (if (all) " - " + r.kinds.joinToString(", ") { it.label } else "") +
+                (if (ItemCheck.Kind.MRP in kinds) r.gaps.joinToString("; ", " - ") { g -> (if (g.sizes.isEmpty()) "" else "size " + g.sizes.joinToString(", ") + ": ") + "MRP ${d.money(g.mrp)}, selling ${d.money(g.price)}" } else "")
+        }
+        return (if (all) "${rows.size} items to check: ${ItemCheck.countText(rows)}" else "$what: ${rows.size} item(s)") + "\n" + lines +
+            (if (rows.size > 25) "\n…and ${rows.size - 25} more" else "") + "\nOpen Products > CHECK to correct them."
+    }
+
     fun helpText(): String =
         "I answer from this phone's data, even without internet:\n" +
             "• Today's sales, last 7 days compared with the 7 days before\n" +
@@ -145,6 +180,7 @@ object Assistant {
             "  'ramesh ne kya liya', 'bill 0005', 'is mahine aur pichle mahine compare'\n" +
             "• Stock value: 'kitne ka maal hai', not selling: 'kaunsa maal nahi bik raha' / '90 din se nahi bika', what to order: 'paragon ka kya mangwana hai'\n" +
             "• Stock that was added: 'aaj kitna maal add hua', 'paragon ka kal aur aaj kitna maal aaya'\n" +
+            "• Items to correct: 'kiski category nahi likhi', 'bina article ke item', 'mrp se zyada selling kiska hai'\n" +
             "• Customer dues (udhaar): type 'udhaar' for all, or a name or mobile number\n" +
             "• Supplier dues, pending website orders\n" +
             "• Filter above the chat: pick Men / Ladies, then chappal / sandal, company, size, colour or price, and I answer only from that\n" +

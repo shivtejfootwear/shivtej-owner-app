@@ -301,6 +301,7 @@ fun Shell(app: App) {
             DrawerItem("No barcode pieces", Icons.Filled.LabelOff, Route.NoBarcode, DrawerOrange),
             DrawerItem("Size folder", Icons.Filled.Folder, Route.SizeFolder, DrawerOrange),
             DrawerItem("Barcode check", Icons.Filled.QrCode, Route.BarcodeCheck, DrawerOrange),
+            DrawerItem("Check items", Icons.Filled.FactCheck, Route.CheckItems, DrawerOrange),
             DrawerItem("Website brands", Icons.Filled.Star, Route.WebsiteBrands, DrawerOrange),
             DrawerItem("Bulk price change", Icons.Filled.PriceChange, Route.BulkPrice, DrawerOrange),
             DrawerItem("Suppliers & Purchases", Icons.Filled.Storefront, Route.Suppliers, DrawerOrange),
@@ -401,6 +402,7 @@ fun Shell(app: App) {
         Route.NoBarcode -> "No barcode pieces"
         Route.SizeFolder -> "Size folder"
         Route.BarcodeCheck -> "Barcode check"
+        Route.CheckItems -> "Check items"
     }
 
     ModalNavigationDrawer(
@@ -553,6 +555,7 @@ fun Shell(app: App) {
                     Route.NoBarcode -> NoBarcodeScreen(app)
                     Route.SizeFolder -> SizeFolderScreen(app)
                     Route.BarcodeCheck -> BarcodeCheckScreen(app)
+                    Route.CheckItems -> CheckItemsScreen(app, nav)
                 }
             }
         }

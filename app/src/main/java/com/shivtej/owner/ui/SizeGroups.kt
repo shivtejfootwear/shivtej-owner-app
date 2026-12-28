@@ -258,6 +258,7 @@ internal fun ExtraSizeDialog(
                     list == null -> error = "Type sizes like 1-4 or 10, 11 (numbers only)."
                     m == null -> error = "The MRP must be a number."
                     pr == null -> error = "Selling price is required (more than 0)."
+                    m > 0 && pr > m -> error = "Selling price can not be more than the MRP (₹${moneyText(m)})."
                     else -> {
                         val id = chosenId ?: UUID.randomUUID().toString()
                         val p = SizePreset(id, kind, "", list, m, pr)

@@ -29,7 +29,7 @@ import com.shivtej.owner.util.AskFilters
 
 /** One thing to pick, small as in the approved preview: name, pairs in stock, red when it is picked. */
 @Composable
-private fun PickChip(label: String, pairs: Int? = null, on: Boolean = false, down: Boolean = false, onClick: () -> Unit) {
+internal fun PickChip(label: String, pairs: Int? = null, on: Boolean = false, down: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     val red = MaterialTheme.colorScheme.primary
     val ink = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface

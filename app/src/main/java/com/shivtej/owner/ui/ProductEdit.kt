@@ -40,11 +40,13 @@ import com.shivtej.owner.data.CatType
 import com.shivtej.owner.data.PRODUCT_TYPE_START
 import com.shivtej.owner.data.Product
 import com.shivtej.owner.data.capName
+import com.shivtej.owner.data.openCategories
 import com.shivtej.owner.data.SizePreset
 import com.shivtej.owner.data.SizePresets
 import com.shivtej.owner.data.SizeStock
 import com.shivtej.owner.data.Variant
 import com.shivtej.owner.util.Images
+import com.shivtej.owner.util.ItemCheck
 import com.shivtej.owner.util.Videos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -219,6 +221,9 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     var articleList by remember { mutableStateOf<List<String>>(emptyList()) }
     var savedProducts by remember { mutableStateOf<List<Product>>(emptyList()) }   // article suggestions (with photo)
     var pickedFrom by remember { mutableStateOf<Product?>(null) }   // a suggestion was tapped: this item is updated, not a new one
+    // Save is pressed but something is missing: article, category, product type, or a selling price above the MRP
+    var checking by remember { mutableStateOf(false) }
+    var tried by remember { mutableStateOf(false) }          // the empty boxes are red after that
     val saveNow: () -> Unit = {
         scope.launch {
             try {
@@ -324,17 +329,17 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
         VideoList(draft.videos, onAdd = { pickVideos(-1) }, onReplace = { i -> pickVideos(i) })
 
         SectionTitle("Product details")
-        if (id == null) ArticleSuggestField(draft.article, savedProducts, pickedFrom,
+        if (id == null) ArticleSuggestField(draft.article, savedProducts, pickedFrom, bad = tried && draft.article.isBlank(),
             onTyped = { draft.article = it; pickedFrom = null; draft.id = blankId },
             onPick = { p -> draft.fill(p); draft.id = p.id; pickedFrom = p })
         else ArticleField(draft.article, articleList) { draft.article = it }
         BrandField(draft.brand, brandList, dot = dotFor("brand") { draft.brand }, onFocus = onFocusClear("brand")) { draft.brand = it }
-        TypeField(draft.productType, typeList, dot = dotFor("type") { draft.productType }, onFocus = onFocusClear("type")) { draft.productType = it }
+        TypeField(draft.productType, typeList, dot = dotFor("type") { draft.productType }, onFocus = onFocusClear("type"), bad = tried && draft.productType.isBlank()) { draft.productType = it }
         SubCategoryField(draft.productType, draft.subCategory, categoryTree, dot = dotFor("subcat") { draft.subCategory }, onFocus = onFocusClear("subcat")) { draft.subCategory = it }
         CategoryField(draft.category, categories,
             onChange = { draft.category = it },
             onChangeOrder = { reorderingCategories = true },
-            dot = dotFor("category") { draft.category }, onFocus = onFocusClear("category"))
+            dot = dotFor("category") { draft.category }, onFocus = onFocusClear("category"), bad = tried && draft.category.isBlank())
         Field("Description", draft.description, single = false) { draft.description = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Field("MRP", draft.mrp, Modifier.weight(1f), KeyboardType.Number) { draft.mrp = it }
@@ -454,9 +459,12 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
         Button(
             modifier = Modifier.fillMaxWidth().height(54.dp),
             onClick = {
-                saveNow()
+                error = null
+                if (ItemCheck.blockers(draft.build(), id == null && pickedFrom == null).isEmpty()) saveNow() else { tried = true; checking = true }
             }
         ) { Text(if (id == null && pickedFrom == null) "Save item" else "Save changes") }
+        if (checking) SaveCheckDialog(draft, id == null && pickedFrom == null, categories, ItemCheck.choices(savedProducts, ItemCheck.Kind.TYPE, typeList), savedProducts,
+            onBack = { checking = false }, onSave = { checking = false; saveNow() })
 
         if (id != null) {
             Spacer(Modifier.height(8.dp))
@@ -520,10 +528,10 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
 internal fun Field(
     label: String, value: String, modifier: Modifier = Modifier,
     keyboard: KeyboardType = KeyboardType.Text, single: Boolean = true,
-    trailing: (@Composable () -> Unit)? = null, onChange: (String) -> Unit
+    trailing: (@Composable () -> Unit)? = null, bad: Boolean = false, onChange: (String) -> Unit
 ) {
     OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = single,
+        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = single, isError = bad,
         trailingIcon = trailing,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)
@@ -551,7 +559,7 @@ internal fun suggestionsFor(typed: String, known: List<String>): List<String> {
 @Composable
 internal fun SuggestField(
     label: String, value: String, matches: List<String>,
-    trailing: (@Composable () -> Unit)? = null, onFocus: () -> Unit = {}, onChange: (String) -> Unit
+    trailing: (@Composable () -> Unit)? = null, onFocus: () -> Unit = {}, bad: Boolean = false, onChange: (String) -> Unit
 ) {
     // The list shows while the owner types. A tap on one suggestion closes the whole list; it comes back only
     // after the text changes again. An empty field opens its list when tapped (e.g. the Category lists).
@@ -567,7 +575,7 @@ internal fun SuggestField(
                     if (value.isBlank()) open = true
                 }
             },
-            trailing = trailing,
+            trailing = trailing, bad = bad,
             onChange = { onChange(it); open = true; picked = null })
         if (open && matches.isNotEmpty() && value != picked) {
             Card(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
@@ -594,7 +602,7 @@ private fun ArticleField(value: String, known: List<String>, onChange: (String) 
 
 /** Product type (चप्पल, सैंडल, शूज़ ...): saved types and the starter types, also found by their Latin spelling. */
 @Composable
-private fun TypeField(value: String, known: List<String>, dot: (@Composable () -> Unit)?, onFocus: () -> Unit, onChange: (String) -> Unit) {
+private fun TypeField(value: String, known: List<String>, dot: (@Composable () -> Unit)?, onFocus: () -> Unit, bad: Boolean, onChange: (String) -> Unit) {
     // suggestions are English only (the Hindi / Marathi starter names are not offered).
     // A saved value like "LOAFER, JOOTI" counts as two types.
     val english = (known.flatMap { it.split(",") }.map { it.trim() } + QUICK_TYPES)
@@ -602,7 +610,7 @@ private fun TypeField(value: String, known: List<String>, dot: (@Composable () -
         .distinctBy { it.lowercase() }
     val matches = suggestionsFor(value, english)
     Column {
-        SuggestField("Product type", value, matches, trailing = dot, onFocus = onFocus, onChange = onChange)
+        SuggestField("Product type *", value, matches, trailing = dot, onFocus = onFocus, bad = bad, onChange = onChange)
         // quick taps: tap a type to add it, tap again to remove it. Two or more types = the product shows under each one on the website
         val picked = value.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
@@ -641,21 +649,21 @@ private fun SubCategoryField(type: String, value: String, tree: List<CatType>, d
 }
 
 /**
- * Category field: tick one or more categories (a product can be in both "Men" and "Senior Men").
+ * Category field: tick one or more categories (a product can be for both BOY and GIRL).
  * The menu stays open while you tick. "Change order" moves the categories up or down (saved permanently).
- * The value is saved as one text, for example "Men, Senior Men"; the website shows the product under each of them.
+ * The value is saved as one text, for example "BOY, GIRL"; the website shows the product under each of them.
  */
 @Composable
 private fun CategoryField(
     value: String, categories: List<String>, onChange: (String) -> Unit, onChangeOrder: () -> Unit,
-    dot: (@Composable () -> Unit)? = null, onFocus: () -> Unit = {}
+    dot: (@Composable () -> Unit)? = null, onFocus: () -> Unit = {}, bad: Boolean = false
 ) {
     var open by remember { mutableStateOf(false) }
-    val selected = value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    val selected = openCategories(value)      // the closed Senior categories are not shown any more (they count as MEN / LADIES)
     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         OutlinedTextField(
-            value = value, onValueChange = {}, readOnly = true, singleLine = true,
-            label = { Text("Category (Men / Ladies / Boy / Girl ...)") },
+            value = selected.joinToString(", "), onValueChange = {}, readOnly = true, singleLine = true, isError = bad,
+            label = { Text("Category * (Men / Ladies / Boy / Girl)") },
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
             modifier = Modifier.fillMaxWidth()
         )
@@ -706,7 +714,7 @@ private fun CategoryOrderDialog(initial: List<String>, onSave: (List<String>) ->
 }
 
 /** Dropdown categories in CAPITAL letters; KIDS is added for phones that were set up before it existed (before BOY). */
-private fun categoriesFrom(csv: String): List<String> {
+internal fun categoriesFrom(csv: String): List<String> {
     val list = csv.split(",").map { capName(it) }.filter { it.isNotEmpty() }.distinct().toMutableList()
     if ("KIDS" !in list) { val at = list.indexOf("BOY"); if (at >= 0) list.add(at, "KIDS") else list.add("KIDS") }
     return list
@@ -814,7 +822,7 @@ private fun ImageRow(list: SnapshotStateList<String>, onGallery: () -> Unit, onC
 
 /** Article field for a NEW item. While typing, saved items with that article show as small suggestions (photo, brand, name, price, stock). Tap one to load its full details: then save updates that item. Without a tap, the save makes a new article. */
 @Composable
-private fun ArticleSuggestField(value: String, saved: List<Product>, picked: Product?,
+private fun ArticleSuggestField(value: String, saved: List<Product>, picked: Product?, bad: Boolean,
     onTyped: (String) -> Unit, onPick: (Product) -> Unit) {
     val q = value.trim().lowercase()
     val matches = if (q.isEmpty() || picked != null) emptyList() else
@@ -822,7 +830,7 @@ private fun ArticleSuggestField(value: String, saved: List<Product>, picked: Pro
             saved.filter { !it.article.trim().lowercase().startsWith(q) && it.article.trim().lowercase().contains(q) })
             .distinctBy { it.id }.take(5)
     Column {
-        Field("Article *", value, onChange = onTyped)
+        Field("Article *", value, bad = bad, onChange = onTyped)
         if (picked != null) Text("Saved article ${picked.article} is loaded. Save changes will update that item.",
             fontSize = 12.sp, color = Color(0xFF2E7D32), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
         if (matches.isNotEmpty()) {

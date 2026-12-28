@@ -67,6 +67,7 @@ private val SEARCH_EXTRAS: List<SearchEntry> = listOf(
     SearchEntry("Delete supplier", "Stock", Route.Suppliers, "delete supplier हटाओ"),
     SearchEntry("Bill number & UPI", "Settings", Route.ShopSettings, "bill number prefix upi qr payment नंबर"),
     SearchEntry("Barcode check", "Stock", Route.BarcodeCheck, "barcode check duplicate बारकोड"),
+    SearchEntry("Check items", "Stock", Route.CheckItems, "check items missing wrong incomplete article number category type brand mrp selling price zyada adhura अधूरा गलत आर्टिकल कैटेगरी नहीं लिखी"),
     SearchEntry("Crash log", "Settings", Route.CrashLog, "crash error log problem")
 )
 

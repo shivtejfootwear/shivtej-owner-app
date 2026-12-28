@@ -117,6 +117,7 @@ sealed interface Route {
     object NoBarcode : Route
     object SizeFolder : Route
     object BarcodeCheck : Route   // sizes with more barcodes than stock
+    object CheckItems : Route     // items with no article, category, type or brand, or a selling price above the MRP
 }
 
 class Nav(private val stack: MutableList<Route>) {
