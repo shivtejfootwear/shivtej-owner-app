@@ -183,9 +183,10 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
         }
     }
 
-    val results = if (query.isBlank()) emptyList() else {
+    // every match, the closest article first (804: 804, XK804 ... then 78045); brand, name and type matches after them
+    val results = remember(query, products) {
         val q = query.trim().lowercase()
-        products.filter { p -> listOf(p.article, p.brand, p.name, p.type).any { it.lowercase().contains(q) } }.take(20)
+        if (q.isEmpty()) emptyList() else ArticleSearch.find(products, q, { it.article }, orElse = { p -> listOf(p.brand, p.name, p.type).any { it.lowercase().contains(q) } })
     }
 
     Column(Modifier.fillMaxSize().background(PanelBg)) {
@@ -225,8 +226,8 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
         LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (results.isNotEmpty()) item {
                 Card {
-                    Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
-                        results.forEach { p ->
+                    LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                        items(results, key = { it.id }) { p ->
                             Row(Modifier.fillMaxWidth().clickable { picker = p }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(p.title, fontWeight = FontWeight.SemiBold, maxLines = 1)

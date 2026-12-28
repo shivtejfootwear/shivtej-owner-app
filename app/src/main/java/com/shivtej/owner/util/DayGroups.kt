@@ -4,7 +4,7 @@ import com.shivtej.owner.data.ActivityRow
 import com.shivtej.owner.data.sortShoeSizes
 
 /** One size in a box: pieces moved, and the stock after the last change. */
-data class DaySize(val article: String, val colour: String, val size: String, val pieces: Int, val after: Int?)
+data class DaySize(val article: String, val colour: String, val size: String, val pieces: Int, val after: Int?, val pid: String = "")
 
 /** The sizes of one colour (box of an article) or of one item (box of a bill). */
 data class DayPart(val name: String, val sizes: List<DaySize>) {
@@ -77,7 +77,7 @@ object DayGroups {
         val first = l[0]      // the newest line
         val items = l.groupBy { it.pid }
         val parts = l.groupBy { it.pid to it.colour }.map { (k, rs) ->
-            val sizes = rs.groupBy { it.size }.map { (z, x) -> DaySize(x[0].article, k.second, z, x.sumOf { it.pieces }, x.maxBy { it.at }.after) }
+            val sizes = rs.groupBy { it.size }.map { (z, x) -> DaySize(x[0].article, k.second, z, x.sumOf { it.pieces }, x.maxBy { it.at }.after, x[0].pid) }
             DayPart(if (items.size > 1) "${rs[0].article} · ${k.second}" else k.second, sortShoeSizes(sizes) { it.size })
         }
         val times = l.map { it.at }.distinct().size

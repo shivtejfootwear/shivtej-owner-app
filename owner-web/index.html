@@ -330,7 +330,7 @@ function searchProducts() {
     const bcs = Array.isArray(x.s.barcodes) && x.s.barcodes.length ? x.s.barcodes : [x.s.barcode].filter(Boolean);
     if (bcs.map(String).includes(q)) { addLine(p, x.colour, x.s, String(q)); $("#q").value = ""; box.innerHTML = ""; return; }
   }
-  const hits = cache.products.filter((p) => (p.article || "").toLowerCase().includes(q) || (p.name || "").toLowerCase().includes(q)).slice(0, 12);
+  const hits = findArticles(cache.products, q).slice(0, 80);
   box.innerHTML = hits.map((p) => `<div class="row" style="padding:8px 0;border-bottom:1px solid #eee" onclick="chooseProduct('${p.id}')">
       <img class="thumb" loading="lazy" data-photo="${esc((p.images || [])[0] || '')}" alt="">
       <div class="grow"><div class="b">${esc(p.article)} · ${esc(p.name)}</div><div class="muted">${money(p.price)} · stock ${productStock(p)}</div></div></div>`).join("")
@@ -550,6 +550,21 @@ function drawProduct() {
     <button class="btn full" id="btnPSave" onclick="saveProduct()">Save product</button>`);
 }
 function num2(v) { return num(v); }
+// "804" finds 804, XK804, WL-804, 8041, GOLD-4804 ...: the closest article first (same rule as ArticleSearch in the app)
+const plainArt = (v) => String(v || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+function articleRank(article, q) {
+  const a = plainArt(article);
+  if (a === q) return 0;
+  if (!q || !a.includes(q)) return -1;
+  const parts = (String(article).toLowerCase().match(/[0-9]+|\p{L}+/gu)) || [];
+  if (/^[0-9]+$/.test(q) && parts.includes(q)) return 1;
+  return a.startsWith(q) ? 2 : parts.some((x) => x.startsWith(q)) ? 3 : 4;
+}
+function findArticles(list, typed) {
+  const q = plainArt(typed), raw = String(typed || "").trim().toLowerCase(), hit = [], rest = [];
+  for (const p of list) { const r = articleRank(p.article, q); if (r >= 0) hit.push([p, r]); else if (raw && (p.name || "").toLowerCase().includes(raw)) rest.push(p); }
+  return hit.sort((x, y) => x[1] - y[1] || plainArt(x[0].article).length - plainArt(y[0].article).length).map((x) => x[0]).concat(rest);
+}
 const CATS = ["MEN", "LADIES", "KIDS", "BOY", "GIRL"];
 // the closed Senior categories count as MEN / LADIES (same rule as the app)
 function openCats(v) {

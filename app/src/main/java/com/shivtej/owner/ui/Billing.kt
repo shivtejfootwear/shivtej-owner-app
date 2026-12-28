@@ -155,13 +155,14 @@ fun PosScreen(app: App, nav: Nav) {
         if (t.length >= 6 && t.none { it.isWhitespace() } && t.any { it.isDigit() }) { scanJob.value?.cancel(); handleCode(t) }
     }
 
-    val results = if (query.isBlank()) emptyList() else {
+    // every match, the closest article first (804: 804, XK804 ... then 78045); name, brand, category and colour matches after them
+    val results = remember(query, products) {
         val q = query.trim().lowercase()
-        products.filter { p ->
-            p.active && (listOf(p.name, p.article, p.brand, p.category).any { it.lowercase().contains(q) } ||
+        if (q.isEmpty()) emptyList() else com.shivtej.owner.util.ArticleSearch.find(products.filter { it.active }, q, { it.article }, orElse = { p ->
+            listOf(p.name, p.brand, p.category).any { it.lowercase().contains(q) } ||
                 p.variants.any { v -> v.colour.lowercase().contains(q) || v.sizes.any { s ->
-                    (listOf(s.barcode) + s.barcodes).any { it.lowercase() == q } } })
-        }.take(20)
+                    (listOf(s.barcode) + s.barcodes).any { it.lowercase() == q } } }
+        })
     }
 
     // ---- the numbers of this bill (all arithmetic is in BillMath)
@@ -205,8 +206,8 @@ fun PosScreen(app: App, nav: Nav) {
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (results.isNotEmpty()) item {
                 Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                        results.forEach { p ->
+                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                        items(results, key = { it.id }) { p ->
                             Row(Modifier.fillMaxWidth().clickable { picker = p }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Thumb(p.allImages.firstOrNull(), 44.dp)
                                 Spacer(Modifier.width(10.dp))

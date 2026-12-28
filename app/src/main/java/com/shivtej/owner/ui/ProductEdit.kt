@@ -12,6 +12,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,9 +32,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shivtej.owner.App
@@ -45,6 +51,7 @@ import com.shivtej.owner.data.SizePreset
 import com.shivtej.owner.data.SizePresets
 import com.shivtej.owner.data.SizeStock
 import com.shivtej.owner.data.Variant
+import com.shivtej.owner.util.ArticleSearch
 import com.shivtej.owner.util.Images
 import com.shivtej.owner.util.ItemCheck
 import com.shivtej.owner.util.Videos
@@ -329,7 +336,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
         VideoList(draft.videos, onAdd = { pickVideos(-1) }, onReplace = { i -> pickVideos(i) })
 
         SectionTitle("Product details")
-        if (id == null) ArticleSuggestField(draft.article, savedProducts, pickedFrom, bad = tried && draft.article.isBlank(),
+        if (id == null) ArticleSuggestField(draft.article, savedProducts, pickedFrom, draft.brand, bad = tried && draft.article.isBlank(),
             onTyped = { draft.article = it; pickedFrom = null; draft.id = blankId },
             onPick = { p -> draft.fill(p); draft.id = p.id; pickedFrom = p })
         else ArticleField(draft.article, articleList) { draft.article = it }
@@ -555,6 +562,10 @@ internal fun suggestionsFor(typed: String, known: List<String>): List<String> {
     return (start + word + contains).filter { it.lowercase() != q }.distinct().take(8)
 }
 
+/** Saved article numbers with the typed part anywhere in them, the closest first ("804" gives XK804 before 78045). */
+internal fun articleSuggestions(typed: String, known: List<String>): List<String> =
+    ArticleSearch.find(known, typed, { it }).filter { !it.equals(typed.trim(), true) }.distinct().take(12)
+
 /** A text field with its suggestion list under it. Nothing is forced: after a tap the text can still be changed (2001 to 2002). */
 @Composable
 internal fun SuggestField(
@@ -598,7 +609,7 @@ private fun BrandField(value: String, known: List<String>, dot: (@Composable () 
 /** Article field: article numbers already saved on products. */
 @Composable
 private fun ArticleField(value: String, known: List<String>, onChange: (String) -> Unit) =
-    SuggestField("Article *", value, suggestionsFor(value, known), onChange = onChange)
+    SuggestField("Article *", value, articleSuggestions(value, known), onChange = onChange)
 
 /** Product type (चप्पल, सैंडल, शूज़ ...): saved types and the starter types, also found by their Latin spelling. */
 @Composable
@@ -822,31 +833,33 @@ private fun ImageRow(list: SnapshotStateList<String>, onGallery: () -> Unit, onC
 
 /** Article field for a NEW item. While typing, saved items with that article show as small suggestions (photo, brand, name, price, stock). Tap one to load its full details: then save updates that item. Without a tap, the save makes a new article. */
 @Composable
-private fun ArticleSuggestField(value: String, saved: List<Product>, picked: Product?, bad: Boolean,
+private fun ArticleSuggestField(value: String, saved: List<Product>, picked: Product?, brand: String, bad: Boolean,
     onTyped: (String) -> Unit, onPick: (Product) -> Unit) {
-    val q = value.trim().lowercase()
-    val matches = if (q.isEmpty() || picked != null) emptyList() else
-        (saved.filter { it.article.trim().lowercase().startsWith(q) } +
-            saved.filter { !it.article.trim().lowercase().startsWith(q) && it.article.trim().lowercase().contains(q) })
-            .distinctBy { it.id }.take(5)
+    val matches = remember(value, saved, picked, brand) {
+        if (value.isBlank() || picked != null) emptyList() else ArticleSearch.find(saved, value, { it.article }, first = { it.brand.isNotBlank() && it.brand.equals(brand.trim(), true) })
+    }
     Column {
         Field("Article *", value, bad = bad, onChange = onTyped)
         if (picked != null) Text("Saved article ${picked.article} is loaded. Save changes will update that item.",
             fontSize = 12.sp, color = Color(0xFF2E7D32), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
         if (matches.isNotEmpty()) {
             Card(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                Column {
-                    matches.forEachIndexed { i, p ->
-                        if (i > 0) HorizontalDivider()
+                Text("${matches.size} ${if (matches.size == 1) "article" else "articles"} with ${value.trim()}", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp))
+                // every match is in the list: the first six show at once, the others by scrolling inside it
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 366.dp)) {
+                    items(matches, key = { it.id }) { p ->
+                        HorizontalDivider()
                         Row(Modifier.fillMaxWidth().clickable { onPick(p) }.padding(horizontal = 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Thumb(p.allImages.firstOrNull(), 40.dp)
-                            Spacer(Modifier.width(8.dp))
+                            Thumb(p.allImages.firstOrNull(), 44.dp)
+                            Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(p.article, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text("${p.brand.ifBlank { "-" }} · ${p.name}", fontSize = 12.sp, maxLines = 1)
+                                Text(markedArticle(p.article, value, MaterialTheme.colorScheme.primary), fontWeight = FontWeight.Bold, fontSize = 14.5.sp, lineHeight = 18.sp, maxLines = 1)
+                                Text(listOf(p.brand, p.productType, openCategories(p.category).joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "-" },
+                                    fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("₹${"%.0f".format(p.price)} · ${p.variants.size} colour · ${p.totalStock} pcs",
-                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
                         }
                     }
@@ -854,6 +867,12 @@ private fun ArticleSuggestField(value: String, saved: List<Product>, picked: Pro
             }
         }
     }
+}
+
+/** The article with the typed part in colour: XK804 for "804". */
+private fun markedArticle(article: String, typed: String, colour: Color): AnnotatedString = buildAnnotatedString {
+    append(article)
+    ArticleSearch.mark(article, typed)?.let { addStyle(SpanStyle(color = colour), it.first, it.last + 1) }
 }
 
 

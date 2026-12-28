@@ -249,7 +249,7 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
             p.variants.forEach { v ->
                 v.sizes.forEach { s ->
                     (s.barcodes.ifEmpty { listOfNotNull(s.barcode.takeIf { it.isNotBlank() }) }).forEach { c ->
-                        m[c] = Hit(p.id, p.article.ifBlank { p.name }, v.colour, s.size, catsOfProduct(p), p.brand.trim().uppercase(), p.productType.trim())
+                        m[c] = Hit(p.id, p.name.ifBlank { p.article }, v.colour, s.size, catsOfProduct(p), p.brand.trim().uppercase(), p.productType.trim())
                     }
                 }
             }
@@ -276,7 +276,7 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
             p.variants.filter { st.colour.isEmpty() || it.colour.trim().uppercase() == st.colour }.flatMap { v ->
                 v.sizes.map { s ->
                     val codes = s.barcodes.ifEmpty { listOfNotNull(s.barcode.takeIf { it.isNotBlank() }) }
-                    SizeRow(p.id, p.article.ifBlank { p.name }, v.colour, s.size, codes,
+                    SizeRow(p.id, p.name.ifBlank { p.article }, v.colour, s.size, codes,
                         (s.qty - codes.size).coerceAtLeast(0))
                 }
             }
@@ -430,11 +430,12 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                     if (tab == 0) {
                         // only what is scanned: one article per block, one line per size that has a scan
-                        val byItem = sizeRows.groupBy { "${it.article} · ${it.colour}" }
-                        byItem.forEach { (title, rows) ->
+                        val byItem = sizeRows.groupBy { it.pid + "|" + it.colour }      // 804 of MOJRI and 804 of SPARX are two blocks
+                        byItem.forEach { (k, rows) ->
+                            val title = "${rows[0].article} · ${rows[0].colour}"
                             val got = rows.filter { gotOf(it) > 0 }
                             if (got.isNotEmpty()) {
-                                item(key = "s_$title") {
+                                item(key = "s_$k") {
                                     Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                                 }
                                 items(got, key = { "s_${it.pid}|${it.colour}|${it.size}" }) { r ->
@@ -446,10 +447,11 @@ fun StockCheckDialog(app: App, onClose: () -> Unit) {
                         }
                         if (byItem.values.none { rows -> rows.any { gotOf(it) > 0 } }) item { Text("No item scanned yet", fontSize = 13.sp) }
                     } else {
-                        val byItem = sizeRows.groupBy { "${it.article} · ${it.colour}" }
-                        byItem.forEach { (title, rows) ->
+                        val byItem = sizeRows.groupBy { it.pid + "|" + it.colour }      // 804 of MOJRI and 804 of SPARX are two blocks
+                        byItem.forEach { (k, rows) ->
+                            val title = "${rows[0].article} · ${rows[0].colour}"
                             val missRows = rows.filter { r -> totalOf(r) - gotOf(r) > 0 }
-                            if (missRows.isNotEmpty()) item(key = "m_$title") {
+                            if (missRows.isNotEmpty()) item(key = "m_$k") {
                                 Text(title, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                             }
                             items(missRows, key = { "m_${it.pid}|${it.colour}|${it.size}" }) { r ->

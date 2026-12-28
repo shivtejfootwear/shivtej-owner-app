@@ -255,8 +255,9 @@ object Assistant {
     }
 
     private fun todayItemsText(d: AssistantData): String {
-        val items = soldSince(d, startOfDay(0)).groupBy { (it.article.ifBlank { it.name }) }
-            .map { (k, v) -> Triple(k, v.sumOf { it.qty }, v.sumOf { it.price * it.qty }) }
+        // per item with its company: 804 of SPARX and 804 of MOJRI are two lines
+        val items = soldSince(d, startOfDay(0)).groupBy { it.productId.ifBlank { it.article + "|" + it.name } }.values
+            .map { v -> Triple(v[0].name.ifBlank { v[0].article }, v.sumOf { it.qty }, v.sumOf { it.price * it.qty }) }
             .sortedByDescending { it.second }
         if (items.isEmpty()) return "Nothing has been sold in the shop today yet."
         return "Sold today:\n" + items.take(15).joinToString("\n") { "• ${it.first}: ${it.second} pcs (${d.money(BillMath.round2(it.third))})" }

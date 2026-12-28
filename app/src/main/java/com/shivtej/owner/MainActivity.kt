@@ -544,7 +544,7 @@ fun Shell(app: App) {
                     Route.ItemHistory -> ItemHistoryScreen(app, nav)
                     Route.SalesTrend -> SalesTrendScreen(app, nav)
                     Route.DayClose -> DayCloseScreen(app, nav)
-                    is Route.ItemSales -> ItemSalesScreen(app, nav, route.article, route.colour, route.size)
+                    is Route.ItemSales -> ItemSalesScreen(app, nav, route.article, route.colour, route.size, route.productId)
                     Route.Dues -> CustomersScreen(app, nav, initialStatus = "owes")
                     Route.AdminPortal -> AdminPortalScreen(app, nav)
                     Route.CustomerNumbers -> CustomerNumbersScreen(app)

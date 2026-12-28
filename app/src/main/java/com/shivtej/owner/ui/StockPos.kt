@@ -73,11 +73,11 @@ private fun InventoryTab(app: App, initialFilter: String) {
 
     val rows = products.flatMap { p -> p.variants.flatMap { v -> v.sizes.map { StockRow(p, v, it) } } }.filter { r ->
         val q = query.trim().lowercase()
-        val m = q.isEmpty() || listOf(r.p.name, r.p.article, r.p.brand, r.v.colour, r.s.size, (r.s.barcodes + r.s.barcode).joinToString(" ")).any { it.lowercase().contains(q) }
+        val m = q.isEmpty() || com.shivtej.owner.util.ArticleSearch.rank(r.p.article, q) != null || listOf(r.p.name, r.p.article, r.p.brand, r.v.colour, r.s.size, (r.s.barcodes + r.s.barcode).joinToString(" ")).any { it.lowercase().contains(q) }
         val f = when (filter) { "low" -> r.s.qty in 1..low; "out" -> r.s.qty <= 0; else -> true }
         val sz = sizeFilter == "all" || r.s.size == sizeFilter
         m && f && sz
-    }
+    }.let { l -> if (query.isBlank()) l else com.shivtej.owner.util.ArticleSearch.find(l, query, { it.p.article }, orElse = { true }) }      // the closest article first
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         SearchField(query, { query = it }, "Search article, product, colour, size, barcode", Modifier.padding(top = 8.dp))
@@ -348,9 +348,10 @@ private fun SizeBox(s: SizeStock, onClick: () -> Unit) {
 @Composable
 fun ProductSearchDialog(app: App, products: List<Product>, title: String, onDismiss: () -> Unit, onPick: (Product) -> Unit) {
     var q by remember { mutableStateOf("") }
-    val list = products.filter {
-        q.isBlank() || listOf(it.name, it.article, it.brand).any { s -> s.lowercase().contains(q.trim().lowercase()) }
-    }.take(30)
+    val list = remember(q, products) {
+        val t = q.trim().lowercase()
+        if (t.isEmpty()) products else com.shivtej.owner.util.ArticleSearch.find(products, t, { it.article }, orElse = { listOf(it.name, it.brand).any { s -> s.lowercase().contains(t) } })
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

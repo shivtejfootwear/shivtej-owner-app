@@ -82,9 +82,9 @@ fun ChangeLogScreen(app: App) {
 // ------------------------------------------------------------------ 2. supplier order list (brand wise) + order pad
 /** A piece that is low on stock. supplierId is only part of the key ("" = no purchase bill has it). */
 private data class OrderRow(val supplierId: String, val brand: String, val category: String, val article: String,
-                            val colour: String, val size: String, val qty: Int) {
-    /** same key for the same piece every time (used for the "do not order" list and the pad) */
-    val key: String get() = "$supplierId|${article.trim().lowercase()}|${colour.trim().lowercase()}|$size"
+                            val colour: String, val size: String, val qty: Int, val itemTag: String = "") {
+    /** same key for the same piece every time (used for the "do not order" list and the pad); itemTag only when another item has the same number */
+    val key: String get() = "$supplierId|${article.trim().lowercase()}|${colour.trim().lowercase()}|$size" + (if (itemTag.isEmpty()) "" else "|$itemTag")
 }
 
 /** One line on the order pad: a piece the owner has decided to order, with the quantity to order. */
@@ -119,16 +119,20 @@ fun SupplierOrderScreen(app: App) {
         val lastSupplier = HashMap<String, String>()
         purchases.sortedByDescending { it.billDate }.forEach { b ->
             parsePurchaseLines(b.itemsJson).forEach { l ->
+                if (l.productId.isNotBlank() && !lastSupplier.containsKey("#" + l.productId)) lastSupplier["#" + l.productId] = b.supplierId
                 val k = l.article.trim().lowercase()
                 if (k.isNotEmpty() && !lastSupplier.containsKey(k)) lastSupplier[k] = b.supplierId
             }
         }
         val rows = ArrayList<OrderRow>()
+        // the same number at two companies (804 MOJRI, 804 SPARX): two items, each with its own supplier
+        val shared = products.groupBy { it.article.trim().lowercase() }.filterValues { it.size > 1 }.keys
         products.filter { it.active }.forEach { p ->
-            val sid = lastSupplier[p.article.trim().lowercase()] ?: ""
+            val num = p.article.trim().lowercase()
+            val sid = lastSupplier["#" + p.id] ?: (if (num in shared) null else lastSupplier[num]) ?: ""
             p.variants.forEach { v ->
                 v.sizes.filter { it.qty <= 0 }.forEach { s ->
-                    rows.add(OrderRow(sid, p.brand, p.category, p.article.ifBlank { p.name }, v.colour, s.size, s.qty))
+                    rows.add(OrderRow(sid, p.brand, p.category, p.article.ifBlank { p.name }, v.colour, s.size, s.qty, if (num in shared) p.id else ""))
                 }
             }
         }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,8 +34,16 @@ import java.util.Locale
 /** One piece sold: from an offline (POS) bill, or from an online order. */
 data class SaleLine(
     val article: String, val colour: String, val size: String, val qty: Int, val at: Long,
-    val customer: String, val mobile: String, val billId: String, val orderId: String, val ref: String, val online: Boolean
+    val customer: String, val mobile: String, val billId: String, val orderId: String, val ref: String, val online: Boolean,
+    val productId: String = ""
 )
+
+/**
+ * Is a sold line this item? It goes by the item itself, so 804 of MOJRI and 804 of SPARX are never mixed, and old bills stay with an item whose
+ * article number was written or changed later. Only a line without an item, or of an item that is no longer there, goes by the article number.
+ */
+fun isSaleOf(linePid: String, lineArticle: String, pid: String, article: String, known: Set<String>): Boolean =
+    if (pid.isNotBlank() && linePid.isNotBlank() && (linePid == pid || linePid in known)) linePid == pid else lineArticle.trim().equals(article.trim(), true)
 
 /** Every sale of every piece: POS bills (not deleted) and online orders (not cancelled), newest first. */
 fun salesOf(bills: List<BillE>, orders: List<OrderE>, products: List<Product>): List<SaleLine> {
@@ -43,14 +52,14 @@ fun salesOf(bills: List<BillE>, orders: List<OrderE>, products: List<Product>): 
         parseBillItems(b.itemsJson).forEach { l ->
             out.add(SaleLine(l.article.trim(), l.colour.trim(), l.size.trim(), l.qty, b.createdAt,
                 b.customerName.ifBlank { "Walk-in customer" }, b.customerMobile, b.id, "",
-                b.billNo.ifBlank { "Bill" }, false))
+                b.billNo.ifBlank { "Bill" }, false, l.productId))
         }
     }
     orders.filter { !it.orderStatus.contains("CANCEL", ignoreCase = true) }.forEach { o ->
         parseOrderItems(o.itemsJson, products).forEach { l ->
             out.add(SaleLine(l.article.trim(), l.colour.trim(), l.size.trim(), l.qty, o.createdAt,
                 custField(o.customerJson, "name").ifBlank { "Online customer" }, custField(o.customerJson, "mobile", "phone"),
-                "", o.id, "Order " + o.id.takeLast(6).uppercase(), true))
+                "", o.id, "Order " + o.id.takeLast(6).uppercase(), true, l.productId))
         }
     }
     return out.sortedByDescending { it.at }
@@ -109,7 +118,7 @@ fun ItemHistoryScreen(app: App, nav: Nav) {
     val q = flow.query.trim()
     val sales = remember(bills, orders, products) { salesOf(bills, orders, products) }
     val matches = remember(q, products) {
-        if (q.isBlank()) emptyList() else products.filter { it.article.contains(q, true) || it.name.contains(q, true) }.take(8)
+        if (q.isBlank()) emptyList() else com.shivtej.owner.util.ArticleSearch.find(products, q, { it.article }, orElse = { it.name.contains(q, true) })
     }
     val current = products.firstOrNull { it.id == flow.productId }
 
@@ -131,16 +140,19 @@ fun ItemHistoryScreen(app: App, nav: Nav) {
             leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth())
 
         if (flow.step == 0) {
-            matches.forEach { p ->
-                Card(Modifier.fillMaxWidth().clickable {
-                    flow.productId = p.id
-                    flow.colour = p.variants.firstOrNull()?.colour ?: ""
-                    flow.size = ""
-                    flow.step = 1
-                }) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(p.article.ifBlank { p.name }, fontWeight = FontWeight.Bold)
-                        Text("${p.name} · ${p.variants.size} colour(s)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // every match, the closest first; the list scrolls inside the page
+            if (matches.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(matches, key = { it.id }) { p ->
+                    Card(Modifier.fillMaxWidth().clickable {
+                        flow.productId = p.id
+                        flow.colour = p.variants.firstOrNull()?.colour ?: ""
+                        flow.size = ""
+                        flow.step = 1
+                    }) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(p.article.ifBlank { p.name }, fontWeight = FontWeight.Bold)
+                            Text("${p.name} · ${p.variants.size} colour(s)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -149,7 +161,8 @@ fun ItemHistoryScreen(app: App, nav: Nav) {
         } else if (current != null) {
             val colours = current.variants.map { it.colour }
             val selColour = if (flow.colour in colours) flow.colour else colours.firstOrNull().orEmpty()
-            val soldHere = sales.filter { it.article.equals(current.article, true) }
+            val known = remember(products) { products.map { it.id }.toSet() }
+            val soldHere = sales.filter { isSaleOf(it.productId, it.article, current.id, current.article, known) }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(12.dp)) {
                     Text(current.article.ifBlank { current.name }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -180,7 +193,7 @@ fun ItemHistoryScreen(app: App, nav: Nav) {
                         FilterChip(selected = flow.size == sz,
                             onClick = {
                                 flow.size = sz
-                                nav.go(Route.ItemSales(current.article, selColour, sz))
+                                nav.go(Route.ItemSales(current.article, selColour, sz, current.id))
                             },
                             label = {
                                 Column {
@@ -204,20 +217,22 @@ fun ItemHistoryScreen(app: App, nav: Nav) {
 
 // ================================================================== SALES OF ONE SIZE (customers)
 @Composable
-fun ItemSalesScreen(app: App, nav: Nav, article: String, colour: String, size: String) {
+fun ItemSalesScreen(app: App, nav: Nav, article: String, colour: String, size: String, productId: String = "") {
     val products by app.repo.products.collectAsStateWithLifecycle(emptyList())
     val bills by app.repo.bills.collectAsStateWithLifecycle(emptyList())
     val orders by app.repo.orders.collectAsStateWithLifecycle(emptyList())
     val fmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH) }
-    val lines = remember(bills, orders, products, article, colour, size) {
+    val known = remember(products) { products.map { it.id }.toSet() }
+    val lines = remember(bills, orders, products, article, colour, size, productId) {
         salesOf(bills, orders, products).filter {
-            it.article.equals(article, true) && it.colour.equals(colour, true) && it.size == size
+            isSaleOf(it.productId, it.article, productId, article, known) && it.colour.equals(colour, true) && it.size == size
         }
     }
+    val title = products.firstOrNull { it.id == productId }?.name?.ifBlank { null } ?: article
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(12.dp)) {
-                Text("$article · $colour / $size", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("$title · $colour / $size", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("${lines.sumOf { it.qty }} pcs · ${lines.size} sales", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -226,7 +241,7 @@ fun ItemSalesScreen(app: App, nav: Nav, article: String, colour: String, size: S
         LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 6.dp, bottom = 24.dp)) {
             itemsIndexed(lines) { _, l ->
                 Row(Modifier.fillMaxWidth().clickable {
-                    if (l.billId.isNotBlank()) nav.go(Route.Receipt(l.billId, "$article|$colour|$size")) else nav.go(Route.OrderDetail(l.orderId))
+                    if (l.billId.isNotBlank()) nav.go(Route.Receipt(l.billId, "${l.article}|$colour|$size")) else nav.go(Route.OrderDetail(l.orderId))
                 }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(l.customer, fontWeight = FontWeight.SemiBold,
@@ -242,7 +257,7 @@ fun ItemSalesScreen(app: App, nav: Nav, article: String, colour: String, size: S
                                 fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                 color = if (items.size <= 1) GreenOk else Color(0xFFB35C00))
                             if (items.size > 1) items.forEach { it2 ->
-                                val me = it2.article.equals(article, true) && it2.colour.equals(colour, true) && it2.size == size
+                                val me = isSaleOf(it2.productId, it2.article, productId, article, known) && it2.colour.equals(colour, true) && it2.size == size
                                 Text((if (me) "▶ " else "+ ") + "${it2.article} · ${it2.colour} · ${it2.size} × ${it2.qty} — ${money(app, it2.price * it2.qty)}",
                                     fontSize = 12.sp, fontWeight = if (me) FontWeight.Bold else FontWeight.Normal,
                                     color = if (me) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)

@@ -120,7 +120,7 @@ private fun DayBoxDetails(b: DayBox, nav: Nav) {
         }
         p.sizes.chunked(4).forEach { line ->
             Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                line.forEach { z -> SizeCell(z, col, Modifier.weight(1f)) { nav.go(Route.ItemSales(z.article, z.colour, z.size)) } }
+                line.forEach { z -> SizeCell(z, col, Modifier.weight(1f)) { nav.go(Route.ItemSales(z.article, z.colour, z.size, z.pid)) } }
                 repeat(4 - line.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -141,7 +141,7 @@ private fun DayBoxDetails(b: DayBox, nav: Nav) {
         if (b.billId.isNotBlank()) Button(onClick = { nav.go(Route.Receipt(b.billId, if (b.sizes == 1) "${r.article}|${r.colour}|${r.size}" else "")) }) {
             Text("Open bill (edit, print, delete there)")
         }
-        if (b.sizes == 1) OutlinedButton(onClick = { nav.go(Route.ItemSales(r.article, r.colour, r.size)) }) { Text("Sales of this size") }
+        if (b.sizes == 1) OutlinedButton(onClick = { nav.go(Route.ItemSales(r.article, r.colour, r.size, r.pid)) }) { Text("Sales of this size") }
         if (b.sizes > 0) OutlinedButton(onClick = { nav.go(Route.ItemHistory) }) { Text("Item history") }
         if (b.billId.isBlank() && b.sizes == 0 && b.rows.size == 1) Text("No more details for this line.", fontSize = 12.sp, color = grey)
     }

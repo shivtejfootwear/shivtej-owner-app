@@ -91,10 +91,9 @@ fun SizeFolderScreen(app: App) {
         // step 1: find the article
         val matches = remember(products, query) {
             val q = query.trim().lowercase()
-            products.filter {
-                q.isEmpty() || listOf(it.article, it.brand, it.name, titleOf(it.brand, it.article, it.name))
-                    .any { f -> f.lowercase().contains(q) }
-            }
+            if (q.isEmpty()) products else com.shivtej.owner.util.ArticleSearch.find(products, q, { it.article }, orElse = {      // the closest article first
+                listOf(it.brand, it.name, titleOf(it.brand, it.article, it.name)).any { f -> f.lowercase().contains(q) }
+            })
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {

@@ -672,11 +672,13 @@ internal object StockQuery {
             val a = p.article.trim().lowercase()
             a == w || a.replace(Regex("[^a-z0-9]"), "") == compact
         }
-        if (exact.isNotEmpty()) return exact
+        // "xk804" is that one article; a bare "804" is also XK804 or WL-804: the same number with a series in front of it
+        if (exact.isNotEmpty() && w.any { it.isLetter() }) return exact
         val digits = w.filter { it.isDigit() }.trimStart('0')
-        if (digits.isEmpty()) return emptyList()
+        if (digits.isEmpty()) return exact
         val letters = w.filter { it.isLetter() }
-        return products.filter { p ->
+        return exact + products.filter { p ->
+            if (p in exact) return@filter false
             val a = p.article.lowercase()
             val partHit = a.split(Regex("[^a-z0-9]+")).any { part ->
                 part.any { it.isDigit() } && part.filter { it.isDigit() }.trimStart('0') == digits &&
@@ -1195,7 +1197,11 @@ internal object StockQuery {
             named -> {
                 val ps = products.filter { it.id in ask.ids }
                 // the other words still count: "1003 ladies" / "4008 paragon" keep only the matching ones (all of them if none match)
-                articles(ps.filter { matches(it, ask) }.ifEmpty { ps }, ask, d.money)
+                val hit = ps.filter { matches(it, ask) }
+                // "paragon 804" when only other companies have that number: say so first, never as if it were PARAGON's
+                val note = if (hit.isEmpty() && ask.brands.isNotEmpty() && ps.none { p -> ask.brands.any { it.equals(p.brand.trim(), true) } })
+                    "${ask.brands.joinToString(" / ") { it.uppercase() }} has no article ${ask.idLabel}. Other companies have it:\n" else ""
+                note + articles(hit.ifEmpty { ps }, ask, d.money)
             }
             group != null -> grouped(list, ask, t, group, false)
             total -> totalText(list, ask, t)

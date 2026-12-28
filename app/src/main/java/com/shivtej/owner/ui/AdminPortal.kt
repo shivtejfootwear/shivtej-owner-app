@@ -634,7 +634,7 @@ fun AdminPortalScreen(app: App, nav: Nav) {
                                         TextButton(onClick = { films[i] = FilmDraft() }, enabled = ready && uploadingSlot == null) { Text("Remove") }
                                     }
                                 }
-                                SuggestField("Article code (to open this row)", f.article, suggestionsFor(f.article, articleOptions)) { films[i] = films[i].copy(article = it.trim()) }
+                                SuggestField("Article code (to open this row)", f.article, articleSuggestions(f.article, articleOptions)) { films[i] = films[i].copy(article = it.trim()) }
                                 if (f.article.isNotBlank()) {
                                     TextButton(onClick = { filmOpen = i }) { Text("Open ${f.article} ›") }
                                 }

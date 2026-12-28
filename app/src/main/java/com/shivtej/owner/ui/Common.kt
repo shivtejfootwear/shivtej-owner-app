@@ -101,7 +101,7 @@ sealed interface Route {
     // ---- sales trend detail (Day / Week / Month / Year), opened from the dashboard card
     object SalesTrend : Route
     object DayClose : Route      // end of day cash, pigmy, staff money, expenses
-    data class ItemSales(val article: String, val colour: String, val size: String) : Route
+    data class ItemSales(val article: String, val colour: String, val size: String, val productId: String = "") : Route
     // ---- catalog (website products with MRP only, to show customers)
     object Catalog : Route
     // ---- staff bills (pending bills the managers sent from the Shivtej Managers app)

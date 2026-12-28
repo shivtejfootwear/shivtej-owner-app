@@ -55,7 +55,7 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
 
     val shown = products.filter { p ->
         val q = query.trim().lowercase()
-        val matches = q.isEmpty() || listOf(p.name, p.article, p.brand, p.category).any { it.lowercase().contains(q) } ||
+        val matches = q.isEmpty() || com.shivtej.owner.util.ArticleSearch.rank(p.article, q) != null || listOf(p.name, p.article, p.brand, p.category).any { it.lowercase().contains(q) } ||
             p.variants.any { v -> v.colour.lowercase().contains(q) || v.sizes.any { s -> (s.barcodes + s.barcode).any { it.lowercase().contains(q) } } }
         // the size chip (if chosen) decides which stock counts: that size's pieces, otherwise the whole product
         val sizeQty = if (sizeFilter == "all") null else sizeQtyOf(p, sizeFilter)
@@ -69,7 +69,7 @@ fun ProductsScreen(app: App, nav: Nav, initialFilter: String) {
         }
         val sizeOk = sizeFilter == "all" || sizeQty != null   // the product must have that size at all
         matches && ok && sizeOk
-    }
+    }.let { l -> if (query.isBlank()) l else com.shivtej.owner.util.ArticleSearch.find(l, query, { it.article }, orElse = { true }) }      // the closest article first
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {

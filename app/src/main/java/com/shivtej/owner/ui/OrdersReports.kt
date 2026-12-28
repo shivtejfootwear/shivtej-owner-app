@@ -31,7 +31,7 @@ import java.util.Date
 import java.util.Locale
 
 // ------------------------------------------------------------------ order parsing
-data class OItem(val name: String, val article: String, val colour: String, val size: String, val qty: Int, val price: Double)
+data class OItem(val name: String, val article: String, val colour: String, val size: String, val qty: Int, val price: Double, val productId: String = "")
 
 fun parseOrderItems(json: String, products: List<Product>): List<OItem> = try {
     val a = JSONArray(json)
@@ -44,7 +44,8 @@ fun parseOrderItems(json: String, products: List<Product>): List<OItem> = try {
             o.str("article").ifBlank { p?.article ?: "" },
             o.str("colour"), o.str("size"),
             if (o.has("qty")) o.optInt("qty", 1) else o.optInt("q", 1),
-            if (o.has("price")) o.optDouble("price", 0.0) else (p?.price ?: 0.0)
+            if (o.has("price")) o.optDouble("price", 0.0) else (p?.price ?: 0.0),
+            pid
         )
     }
 } catch (e: Exception) { emptyList() }
