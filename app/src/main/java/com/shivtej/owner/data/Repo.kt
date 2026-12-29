@@ -552,7 +552,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             out += ActivityRow(l.createdAt, if (l.delta > 0) "STOCK_ADD" else "STOCK_REMOVE",
                 "${l.article} · ${l.colour} · Size ${l.size}",
                 "${if (l.delta > 0) "+" else ""}${l.delta} · now ${l.qtyAfter ?: "-"} · ${activityReason(l.reason)}" +
-                    (bill?.let { " · Bill ${it.billNo}" } ?: ""),
+                    (bill?.let { " · Bill ${it.billNo}" } ?: "") + (if (l.device.isBlank()) "" else " · ${l.device}"),
                 billId = bill?.id ?: "", article = l.article, colour = l.colour, size = l.size,
                 pid = l.productId, pieces = l.delta, after = l.qtyAfter, why = activityReason(l.reason), billNo = bill?.billNo ?: "",
                 group = if ('#' in l.opId) l.opId.substringBefore('#') else if (l.opId.startsWith("RET:")) l.opId.split(':').take(2).joinToString(":") else "")
@@ -614,7 +614,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
 
     private fun stockPayload(pid: String, colour: String, size: String, delta: Int, opId: String, reason: String) =
         JSONObject().put("productId", pid).put("colour", colour).put("size", size)
-            .put("delta", delta).put("opId", opId).put("reason", reason)
+            .put("delta", delta).put("opId", opId).put("reason", "$reason @ ${deviceLabel()}")
 
     suspend fun deleteProduct(id: String) {
         var binLabel = ""
@@ -715,13 +715,13 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     }
 
     /** Phone history line for a barcode change (taken out, added, or brought in from the server). Qty is not changed by this line. */
-    private suspend fun logBarcodeHistory(pid: String, colour: String, size: String, codes: List<String>, reason: String) {
+    private suspend fun logBarcodeHistory(pid: String, colour: String, size: String, codes: List<String>, reason: String, device: String = deviceLabel()) {
         val clean = codes.map { it.trim() }.filter { it.isNotEmpty() }
         if (clean.isEmpty()) return
         val art = dao.product(pid)?.article ?: ""
         val qty = dao.qtyOf(pid, colour, size) ?: 0
         dao.putLog(StockLogE(UUID.randomUUID().toString(), pid, art, colour, size, 0, qty,
-            "$reason: ${clean.joinToString(", ")}", System.currentTimeMillis(), true))
+            "$reason: ${clean.joinToString(", ")}", System.currentTimeMillis(), true, device))
     }
 
     /** Removes only the barcode (an old barcode of a piece that is not here). Stock does not change. */
@@ -2745,10 +2745,10 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 for (z in ss) {
                     val was = oldSizes[z.colour + "|" + z.size] ?: continue
                     if (was.qty != z.qty) dao.putLog(StockLogE(UUID.randomUUID().toString(), id, keep?.article ?: "", z.colour, z.size,
-                        z.qty - was.qty, z.qty, "FROM_SERVER", nowMs, true))
+                        z.qty - was.qty, z.qty, "FROM_SERVER", nowMs, true, device = "from server"))
                 }
                 for (pc in parsePieces(o).filter { it.barcode !in soldHere && it.barcode !in away })
-                    if (dao.pieceByBarcode(pc.barcode) == null) logBarcodeHistory(id, pc.colour, pc.size, listOf(pc.barcode), "BARCODE_FROM_SERVER")
+                    if (dao.pieceByBarcode(pc.barcode) == null) logBarcodeHistory(id, pc.colour, pc.size, listOf(pc.barcode), "BARCODE_FROM_SERVER", device = "from server")
                 dao.putVariants(vs); dao.putSizes(ss.map { if (it.barcode.isNotBlank() && (it.barcode in soldHere || it.barcode in away)) it.copy(barcode = "") else it })
                 // upsert only: pieces this phone already has stay; the server's list adds the rest
                 val pieces = parsePieces(o).filter { it.barcode !in soldHere && it.barcode !in away }   // sold here: not back in stock

@@ -213,6 +213,14 @@ data class SupplierPaymentE(
     @androidx.room.ColumnInfo(defaultValue = "'[]'") val itemsJson: String = "[]" // version 10: goods sent back with a Return / Claim (purchase line format)
 )
 
+/** The phone this change was made on, e.g. "OnePlus CPH2581" or "Vivo V2307". Read from the phone itself, nothing to type. */
+fun deviceLabel(): String {
+    val maker = android.os.Build.MANUFACTURER.orEmpty().trim().replaceFirstChar { it.uppercase() }
+    val model = android.os.Build.MODEL.orEmpty().trim()
+    val parts = if (model.startsWith(maker, ignoreCase = true)) listOf(model) else listOf(maker, model)
+    return parts.filter { it.isNotBlank() }.joinToString(" ")
+}
+
 @Entity(tableName = "stock_log")
 data class StockLogE(
     @PrimaryKey val opId: String,
@@ -224,7 +232,9 @@ data class StockLogE(
     val qtyAfter: Int?,
     val reason: String,
     val createdAt: Long,
-    val synced: Boolean
+    val synced: Boolean,
+    // version 23: which phone made the change ("OnePlus CPH2581"); "from server" when another device made it
+    @androidx.room.ColumnInfo(defaultValue = "''") val device: String = deviceLabel()
 )
 
 @Entity(tableName = "orders")
@@ -689,6 +699,12 @@ val MIGRATION_21_22 = object : Migration(21, 22) {
     }
 }
 
+val MIGRATION_22_23 = object : Migration(22, 23) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `stock_log` ADD COLUMN `device` TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 val MIGRATION_20_21 = object : Migration(20, 21) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `suppliers` ADD COLUMN `brandsJson` TEXT NOT NULL DEFAULT '[]'")
@@ -702,7 +718,7 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
 }
 
 /** The one and only database version. DbGuard reads this too, so the two can never disagree again. */
-const val DB_VERSION = 22
+const val DB_VERSION = 23
 
 @Database(
     entities = [ProductE::class, VariantE::class, SizeE::class, OpE::class, BillE::class,
@@ -719,7 +735,7 @@ abstract class AppDb : RoomDatabase() {
         const val FILE = "shivtej_owner.db"
         fun build(ctx: Context): AppDb =
             Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, FILE)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22)   // additive steps only; data is kept
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23)   // additive steps only; data is kept
                 // No destructive fallback: an unsupported version is refused by DbGuard before Room opens the file.
                 .build()
     }

@@ -95,6 +95,7 @@ fun PosScreen(app: App, nav: Nav) {
     var picker by remember { mutableStateOf<Product?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var shortFix by remember { mutableStateOf<List<ShortLine>>(emptyList()) }
     var confirmClear by remember { mutableStateOf(false) }
     var twoItems by remember { mutableStateOf<List<com.shivtej.owner.data.Hit>?>(null) }
     // leaving POS while a saved bill is being edited: the edit ends, the bill stays as it was
@@ -342,6 +343,23 @@ fun PosScreen(app: App, nav: Nav) {
         HorizontalDivider()
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp)) }
+            if (shortFix.isNotEmpty()) {
+                // the piece may be on the shelf but never added: this adds the missing count, recorded as a stock change
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                shortFix.forEach { s -> app.repo.adjustStock(s.pid, s.colour, s.size, s.want - s.have, "STOCK_ADDED_AT_SALE") }
+                                shortFix = emptyList()
+                                error = "Missing stock added and recorded. Tap Save bill again."
+                            } catch (e: Exception) {
+                                error = e.message ?: "Could not add stock"
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(bottom = 4.dp)
+                ) { Text("Add missing stock to this phone") }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { confirmClear = true }, enabled = (cart.lines.isNotEmpty() || draft.customerMobile.isNotBlank()) && !busy,
@@ -354,6 +372,7 @@ fun PosScreen(app: App, nav: Nav) {
                     onClick = {
                         if (busy) return@Button // a second tap must not record a second bill
                         error = null
+                        shortFix = emptyList()
                         val mob = draft.customerMobile
                         val bad: String? = when {
                             mob.isNotBlank() && !BillMath.isValidMobile(mob) -> "Customer mobile number must be 10 digits (or leave it empty)."
@@ -391,10 +410,11 @@ fun PosScreen(app: App, nav: Nav) {
                                             val q = fresh.firstOrNull { it.id == k.first }?.variants?.firstOrNull { it.colour == k.second }
                                                 ?.sizes?.firstOrNull { it.size == k.third }?.qty ?: 0
                                             val want = ls.sumOf { it.qty }
-                                            if (want > q) "${ls.first().name} ${k.second}/${k.third}: only $q left" else null
+                                            if (want > q) ShortLine(k.first, k.second, k.third, ls.first().name, q, want) else null
                                         }
                                         if (problems.isNotEmpty()) {
-                                            error = problems.joinToString("\n")
+                                            shortFix = problems
+                                            error = problems.joinToString("\n") { "${it.name} ${it.colour}/${it.size}: only ${it.have} left" }
                                         } else {
                                             val pendingId = cart.fromPendingId   // set when this came from a manager's Staff Bill
                                             val bill = app.repo.createBill(cart.lines.toList(), d.method, extra)
@@ -521,6 +541,9 @@ val MaleBlue = Color(0xFF1A56C4)
 val FemalePink = Color(0xFFB5277E)
 
 /** A small MALE / FEMALE toggle button (tap, no typing). Shows its colour when chosen. */
+/** One size that the bill needs more of than the phone holds. */
+private data class ShortLine(val pid: String, val colour: String, val size: String, val name: String, val have: Int, val want: Int)
+
 @Composable
 private fun GenderButton(label: String, icon: String, code: String, selected: Boolean, colour: Color, onClick: () -> Unit) {
     val bg = if (selected) colour.copy(alpha = 0.12f) else Color.Transparent
