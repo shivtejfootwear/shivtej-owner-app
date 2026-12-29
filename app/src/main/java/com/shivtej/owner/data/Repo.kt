@@ -390,7 +390,11 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 })
             }
             if (n == 0) continue
-            try { saveProduct(p.copy(variants = variants), isNew = false); changed += n } catch (e: Exception) { failed++ }
+            try {
+                for (v in p.variants) for (s in v.sizes) if (s.barcodes.isNotEmpty())
+                    logBarcodesRemoved(p.id, v.colour, s.size, s.barcodes, "STOCK_RESET_BARCODES_CLEARED")
+                saveProduct(p.copy(variants = variants), isNew = false); changed += n
+            } catch (e: Exception) { failed++ }
         }
         return changed to failed
     }
@@ -709,10 +713,21 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         onChanged()
     }
 
+    /** Phone history line for barcodes taken out of a size without a sale. Qty is not changed by this line. */
+    private suspend fun logBarcodesRemoved(pid: String, colour: String, size: String, codes: List<String>, reason: String) {
+        val clean = codes.map { it.trim() }.filter { it.isNotEmpty() }
+        if (clean.isEmpty()) return
+        val art = dao.product(pid)?.article ?: ""
+        val qty = dao.qtyOf(pid, colour, size) ?: 0
+        dao.putLog(StockLogE(UUID.randomUUID().toString(), pid, art, colour, size, 0, qty,
+            "$reason: ${clean.joinToString(", ")}", System.currentTimeMillis(), true))
+    }
+
     /** Removes only the barcode (an old barcode of a piece that is not here). Stock does not change. */
     suspend fun removeBarcodeOnly(pid: String, colour: String, size: String, code: String) {
         val c = code.trim()
         change {
+            logBarcodesRemoved(pid, colour, size, listOf(c), "BARCODE_REMOVED")
             dao.delPiece(c)
             val fresh = dao.sizesOf(pid).firstOrNull { it.colour == colour && it.size == size } ?: error("Item not found")
             if (fresh.barcode == c) {
@@ -740,6 +755,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 for ((_, colour, size) in list) {
                     val cur = dao.sizesOf(pid).firstOrNull { it.colour == colour && it.size == size } ?: continue
                     if (cur.qty != 0) continue   // never touch a size that has stock
+                    logBarcodesRemoved(pid, colour, size, dao.piecesOfSize(pid, colour, size).map { it.barcode }, "BARCODES_CLEARED_ZERO_STOCK")
                     dao.piecesOfSize(pid, colour, size).forEach { dao.delPiece(it.barcode); boxIsFree(it.barcode); n++ }
                     if (cur.barcode.isNotBlank()) dao.putSizes(listOf(cur.copy(barcode = "")))
                 }
