@@ -392,7 +392,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             if (n == 0) continue
             try {
                 for (v in p.variants) for (s in v.sizes) if (s.barcodes.isNotEmpty())
-                    logBarcodesRemoved(p.id, v.colour, s.size, s.barcodes, "STOCK_RESET_BARCODES_CLEARED")
+                    logBarcodeHistory(p.id, v.colour, s.size, s.barcodes, "STOCK_RESET_BARCODES_CLEARED")
                 saveProduct(p.copy(variants = variants), isNew = false); changed += n
             } catch (e: Exception) { failed++ }
         }
@@ -704,6 +704,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         val newPiece = !alreadyHere && dao.piecesOfSize(pid, colour, size).size >= cur.qty
         change {
             useBoxAgain(c, pid)
+            logBarcodeHistory(pid, colour, size, listOf(c), "BARCODE_ADDED")
             dao.putPieces(listOf(PieceBarcodeE(c, pid, colour, size)))
             dao.putSizes(listOf(cur.copy(barcode = if (cur.barcode.isBlank()) c else cur.barcode)))
             val p = load(pid)!!
@@ -713,8 +714,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         onChanged()
     }
 
-    /** Phone history line for barcodes taken out of a size without a sale. Qty is not changed by this line. */
-    private suspend fun logBarcodesRemoved(pid: String, colour: String, size: String, codes: List<String>, reason: String) {
+    /** Phone history line for a barcode change (taken out, added, or brought in from the server). Qty is not changed by this line. */
+    private suspend fun logBarcodeHistory(pid: String, colour: String, size: String, codes: List<String>, reason: String) {
         val clean = codes.map { it.trim() }.filter { it.isNotEmpty() }
         if (clean.isEmpty()) return
         val art = dao.product(pid)?.article ?: ""
@@ -727,7 +728,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     suspend fun removeBarcodeOnly(pid: String, colour: String, size: String, code: String) {
         val c = code.trim()
         change {
-            logBarcodesRemoved(pid, colour, size, listOf(c), "BARCODE_REMOVED")
+            logBarcodeHistory(pid, colour, size, listOf(c), "BARCODE_REMOVED")
             dao.delPiece(c)
             val fresh = dao.sizesOf(pid).firstOrNull { it.colour == colour && it.size == size } ?: error("Item not found")
             if (fresh.barcode == c) {
@@ -755,7 +756,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 for ((_, colour, size) in list) {
                     val cur = dao.sizesOf(pid).firstOrNull { it.colour == colour && it.size == size } ?: continue
                     if (cur.qty != 0) continue   // never touch a size that has stock
-                    logBarcodesRemoved(pid, colour, size, dao.piecesOfSize(pid, colour, size).map { it.barcode }, "BARCODES_CLEARED_ZERO_STOCK")
+                    logBarcodeHistory(pid, colour, size, dao.piecesOfSize(pid, colour, size).map { it.barcode }, "BARCODES_CLEARED_ZERO_STOCK")
                     dao.piecesOfSize(pid, colour, size).forEach { dao.delPiece(it.barcode); boxIsFree(it.barcode); n++ }
                     if (cur.barcode.isNotBlank()) dao.putSizes(listOf(cur.copy(barcode = "")))
                 }
@@ -780,6 +781,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             ?: throw IllegalArgumentException("Item not found")
         change {
             useBoxAgain(c, pid)
+            logBarcodeHistory(pid, colour, size, listOf(c), "BARCODE_SCANNED_IN")
             dao.putPieces(listOf(PieceBarcodeE(c, pid, colour, size)))
             dao.putSizes(listOf(cur.copy(barcode = if (cur.barcode.isBlank()) c else cur.barcode)))
             val p = load(pid)!!
@@ -1417,6 +1419,13 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             taxPercent = t.taxPercent, taxAmount = t.taxAmount, amountPaid = paid, balance = balance, metaJson = meta,
             customerGender = if (extra.customerGender in listOf("M", "F")) extra.customerGender else "")
         change {
+            // no sale beyond the stock on this phone: a negative qty here would not match the server (which keeps 0).
+            // Checked per size, so two lines of the same size are added together. Nothing is changed when it fails.
+            lines.groupBy { Triple(it.productId, it.colour, it.size) }.forEach { (key, same) ->
+                val want = same.sumOf { it.qty }
+                val have = dao.qtyOf(key.first, key.second, key.third) ?: 0
+                require(have >= want) { "${same[0].article} ${key.second} ${key.third}: only $have in stock, $want needed" }
+            }
             lines.forEachIndexed { i, l ->
                 val before = dao.qtyOf(l.productId, l.colour, l.size) ?: 0
                 dao.adjust(l.productId, l.colour, l.size, -l.qty)
@@ -2730,6 +2739,16 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 val keep = dao.product(id)
                 val withType = if (o.has("product_type")) pe else pe.copy(productType = keep?.productType ?: "")
                 dao.putProduct(if (o.has("sub_category")) withType else withType.copy(subCategory = keep?.subCategory ?: ""))
+                // every change the server brings in (qty, or a barcode this phone does not have yet) is written to this phone's history too
+                val nowMs = System.currentTimeMillis()
+                val oldSizes = dao.sizesOf(id).associateBy { it.colour + "|" + it.size }
+                for (z in ss) {
+                    val was = oldSizes[z.colour + "|" + z.size] ?: continue
+                    if (was.qty != z.qty) dao.putLog(StockLogE(UUID.randomUUID().toString(), id, keep?.article ?: "", z.colour, z.size,
+                        z.qty - was.qty, z.qty, "FROM_SERVER", nowMs, true))
+                }
+                for (pc in parsePieces(o).filter { it.barcode !in soldHere && it.barcode !in away })
+                    if (dao.pieceByBarcode(pc.barcode) == null) logBarcodeHistory(id, pc.colour, pc.size, listOf(pc.barcode), "BARCODE_FROM_SERVER")
                 dao.putVariants(vs); dao.putSizes(ss.map { if (it.barcode.isNotBlank() && (it.barcode in soldHere || it.barcode in away)) it.copy(barcode = "") else it })
                 // upsert only: pieces this phone already has stay; the server's list adds the rest
                 val pieces = parsePieces(o).filter { it.barcode !in soldHere && it.barcode !in away }   // sold here: not back in stock
