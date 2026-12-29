@@ -123,11 +123,13 @@ fun BulkPriceScreen(app: App) {
             ask = false; busy = true
             scope.launch {
                 var done = 0
+                var failed = 0
                 for (p in chosen) {
-                    try { app.repo.saveProduct(changed(p), isNew = false, stockDeltas = false); done++ } catch (e: Exception) { }
+                    try { app.repo.saveProduct(changed(p), isNew = false, stockDeltas = false); done++ } catch (e: Exception) { failed++ }
                 }
                 busy = false; picked = emptySet()
-                toast(ctx, "New prices saved on $done items")
+                toast(ctx, if (failed == 0) "New prices saved on $done items"
+                    else "Saved on $done items. $failed items NOT saved, check them and try again")
             }
         }) { Text("Apply") } },
         dismissButton = { TextButton(onClick = { ask = false }) { Text("Cancel") } }
