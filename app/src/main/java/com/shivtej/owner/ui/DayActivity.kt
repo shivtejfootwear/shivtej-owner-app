@@ -39,6 +39,7 @@ fun DayActivityScreen(app: App, nav: Nav) {
     var open by remember { mutableStateOf<String?>(null) }   // tapped box: everything inside it
     var day by remember { mutableLongStateOf(startOfDay(System.currentTimeMillis())) }
     var picking by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }   // search box: shows only the boxes whose text has every word typed
     val stockTick by app.repo.stockLog.collectAsStateWithLifecycle(emptyList())
     val changeTick by app.repo.changeLog.collectAsStateWithLifecycle(emptyList())
     val billTick by app.repo.bills.collectAsStateWithLifecycle(emptyList())
@@ -72,12 +73,27 @@ fun DayActivityScreen(app: App, nav: Nav) {
             SummaryCard("Bills", rows.count { it.kind == "BILL" }, Color(0xFF1565C0), Modifier.weight(1f), filter == "BILL") { tap("BILL") }
             SummaryCard("Deleted", rows.count { kindOf(it.kind) == "DELETE" }, RedOut, Modifier.weight(1f), filter == "DELETE") { tap("DELETE") }
         }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Search article, colour, size, bill no.", fontSize = 14.sp) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear search") }
+            }
+        )
+        Spacer(Modifier.height(6.dp))
+
         if (filter != null) Text("Showing only: " + mapOf("ADD" to "Stock added", "REMOVE" to "Stock removed", "BILL" to "Bills (created, edited, restored)",
             "DELETE" to "Deleted")[filter] + " · tap the card again to see all", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         if (loaded && rows.isEmpty()) EmptyState("Nothing changed on this day.")
+        val shown = boxes.filter { (filter == null || kindOf(it.kind) == filter) && matchesSearch(it, query) }
+        if (loaded && rows.isNotEmpty() && shown.isEmpty()) EmptyState("No line matches \"${query.trim()}\" on this day.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(boxes.filter { filter == null || kindOf(it.kind) == filter }) { b ->
+            items(shown) { b ->
                 DayBoxCard(b, b.key == open, nav) { open = if (open == b.key) null else b.key }
             }
             item { Spacer(Modifier.height(16.dp)) }
@@ -97,6 +113,25 @@ fun DayActivityScreen(app: App, nav: Nav) {
             dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } }
         ) { DatePicker(state = state) }
     }
+}
+
+/** True when every word typed in the search box is found somewhere in the box (any case). Empty search = all boxes. */
+private fun matchesSearch(b: DayBox, query: String): Boolean {
+    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return true
+    val text = buildString {
+        append(b.title).append(' ').append(b.detail).append(' ').append(activityStyle(b.kind).label).append(' ')
+        b.notes.forEach { append(it).append(' ') }
+        b.parts.forEach { p ->
+            append(p.name).append(' ')
+            p.sizes.forEach { z -> append(z.article).append(' ').append(z.colour).append(' ').append(z.size).append(' ') }
+        }
+        b.rows.forEach { r ->
+            append(r.title).append(' ').append(r.detail).append(' ').append(r.billId).append(' ')
+            append(r.article).append(' ').append(r.colour).append(' ').append(r.size).append(' ').append(r.why).append(' ')
+        }
+    }.lowercase()
+    return words.all { text.contains(it) }
 }
 
 private fun kindOf(k: String): String = when (k) {
