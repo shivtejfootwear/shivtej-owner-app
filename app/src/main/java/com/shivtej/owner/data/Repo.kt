@@ -1431,8 +1431,11 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             }
             lines.forEachIndexed { i, l ->
                 val before = dao.qtyOf(l.productId, l.colour, l.size) ?: 0
+                // pieces with no label go out first when no label was scanned for them: the labelled pieces (with their barcodes) stay
+                // on the shelf. Same rule as the bill-edit restore above. Read before the stock is taken.
+                val free = withoutBox(l.productId, l.colour, l.size, l.qty - codeList(l.barcode).size)
                 dao.adjust(l.productId, l.colour, l.size, -l.qty)
-                val chosen = consumePieces(l.productId, l.colour, l.size, l.qty, l.barcode) { code ->
+                val chosen = consumePieces(l.productId, l.colour, l.size, l.qty - free, l.barcode) { code ->
                     SoldInfo(code, no.toString(), id, now, l.productId, l.colour, l.size, l.article, l.price)
                 }
                 items.put(billLineJson(l, chosen))
