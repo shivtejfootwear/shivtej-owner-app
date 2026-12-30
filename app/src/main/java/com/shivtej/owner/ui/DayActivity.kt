@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,8 +38,12 @@ import java.util.TimeZone
 fun DayActivityScreen(app: App, nav: Nav) {
     var filter by remember { mutableStateOf<String?>(null) }   // tapped card: only that kind of line
     var open by remember { mutableStateOf<String?>(null) }   // tapped box: everything inside it
-    var day by remember { mutableLongStateOf(startOfDay(System.currentTimeMillis())) }
+    var mode by remember { mutableStateOf(DayMode.SINGLE) }   // single day, a custom range of dates, or all data
+    var day by remember { mutableLongStateOf(startOfDay(System.currentTimeMillis())) }   // the day, in single-day mode
+    var rangeFrom by remember { mutableLongStateOf(startOfDay(System.currentTimeMillis())) }   // custom range: first day
+    var rangeTo by remember { mutableLongStateOf(startOfDay(System.currentTimeMillis())) }     // custom range: last day
     var picking by remember { mutableStateOf(false) }
+    var pickingRange by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }   // search box: shows only the boxes whose text has every word typed
     val stockTick by app.repo.stockLog.collectAsStateWithLifecycle(emptyList())
     val changeTick by app.repo.changeLog.collectAsStateWithLifecycle(emptyList())
@@ -47,23 +52,43 @@ fun DayActivityScreen(app: App, nav: Nav) {
     val boxes = remember(rows) { DayGroups.boxes(rows) }
     var loaded by remember { mutableStateOf(false) }
     // reloads for the chosen day, and again whenever a stock, bill or change is saved while the screen is open
-    LaunchedEffect(day, stockTick.size, stockTick.firstOrNull()?.opId, changeTick.size, changeTick.firstOrNull()?.id, billTick.size) {
-        rows = app.repo.activityBetween(day, nextDay(day))
+    // the period shown: one day, the custom range (first day to last day), or everything (from the first ever to the far future)
+    val fromMs = when (mode) { DayMode.SINGLE -> day; DayMode.RANGE -> rangeFrom; DayMode.ALL -> 0L }
+    val toMs = when (mode) { DayMode.SINGLE -> nextDay(day); DayMode.RANGE -> nextDay(rangeTo); DayMode.ALL -> Long.MAX_VALUE }
+    LaunchedEffect(mode, fromMs, toMs, stockTick.size, stockTick.firstOrNull()?.opId, changeTick.size, changeTick.firstOrNull()?.id, billTick.size) {
+        rows = app.repo.activityBetween(fromMs, toMs)
         loaded = true
     }
-    LaunchedEffect(day) { open = null }      // another day starts with closed boxes
+    LaunchedEffect(mode, fromMs, toMs) { open = null }      // another period starts with closed boxes
     val today = startOfDay(System.currentTimeMillis())
     val dayFmt = remember { SimpleDateFormat("EEE, dd MMM yyyy", Locale.ENGLISH) }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
+        val shortFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { day = shiftDay(day, -1) }) { Icon(Icons.Filled.ChevronLeft, "Previous day") }
+            if (mode == DayMode.SINGLE) IconButton(onClick = { day = shiftDay(day, -1) }) { Icon(Icons.Filled.ChevronLeft, "Previous day") }
+            else Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(dayFmt.format(Date(day)), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                if (day == today) Text("TODAY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GreenOk)
+                val caption = when (mode) {
+                    DayMode.SINGLE -> dayFmt.format(Date(day))
+                    DayMode.RANGE -> if (rangeFrom == rangeTo) dayFmt.format(Date(rangeFrom))
+                        else "${shortFmt.format(Date(rangeFrom))} to ${shortFmt.format(Date(rangeTo))}"
+                    DayMode.ALL -> "All days"
+                }
+                Text(caption, fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center)
+                if (mode == DayMode.SINGLE && day == today) Text("TODAY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GreenOk)
             }
-            IconButton(onClick = { day = shiftDay(day, 1) }, enabled = day < today) { Icon(Icons.Filled.ChevronRight, "Next day") }
-            IconButton(onClick = { picking = true }) { Icon(Icons.Filled.CalendarMonth, "Pick a date") }
+            if (mode == DayMode.SINGLE) IconButton(onClick = { day = shiftDay(day, 1) }, enabled = day < today) { Icon(Icons.Filled.ChevronRight, "Next day") }
+            else Spacer(Modifier.width(48.dp))
+            if (mode == DayMode.ALL) Spacer(Modifier.width(48.dp))
+            else IconButton(onClick = { if (mode == DayMode.RANGE) pickingRange = true else picking = true }) {
+                Icon(Icons.Filled.CalendarMonth, "Pick a date")
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = mode == DayMode.SINGLE, onClick = { mode = DayMode.SINGLE }, label = { Text("Single day") })
+            FilterChip(selected = mode == DayMode.RANGE, onClick = { mode = DayMode.RANGE; pickingRange = true }, label = { Text("Custom range") })
+            FilterChip(selected = mode == DayMode.ALL, onClick = { mode = DayMode.ALL }, label = { Text("All data") })
         }
 
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -89,7 +114,7 @@ fun DayActivityScreen(app: App, nav: Nav) {
         if (filter != null) Text("Showing only: " + mapOf("ADD" to "Stock added", "REMOVE" to "Stock removed", "BILL" to "Bills (created, edited, restored)",
             "DELETE" to "Deleted")[filter] + " · tap the card again to see all", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-        if (loaded && rows.isEmpty()) EmptyState("Nothing changed on this day.")
+        if (loaded && rows.isEmpty()) EmptyState(if (mode == DayMode.SINGLE) "Nothing changed on this day." else "Nothing changed in this period.")
         val shown = boxes.filter { (filter == null || kindOf(it.kind) == filter) && matchesSearch(it, query) }
         if (loaded && rows.isNotEmpty() && shown.isEmpty()) EmptyState("No line matches \"${query.trim()}\" on this day.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -113,7 +138,32 @@ fun DayActivityScreen(app: App, nav: Nav) {
             dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } }
         ) { DatePicker(state = state) }
     }
+
+    if (pickingRange) {
+        val state = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = utcMidnightOf(rangeFrom),
+            initialSelectedEndDateMillis = utcMidnightOf(rangeTo)
+        )
+        DatePickerDialog(
+            onDismissRequest = { pickingRange = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    // one date picked = that single day; two = the range from the first to the last
+                    state.selectedStartDateMillis?.let { s ->
+                        rangeFrom = localDayOf(s)
+                        rangeTo = localDayOf(state.selectedEndDateMillis ?: s)
+                        mode = DayMode.RANGE
+                    }
+                    pickingRange = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { pickingRange = false }) { Text("Cancel") } }
+        ) { DateRangePicker(state = state, showModeToggle = false, title = { Text("Select date range") }) }
+    }
 }
+
+/** Which period the Day activity shows: one day, a custom range of dates, or all data. */
+private enum class DayMode { SINGLE, RANGE, ALL }
 
 /** True when every word typed in the search box is found somewhere in the box (any case). Empty search = all boxes. */
 private fun matchesSearch(b: DayBox, query: String): Boolean {
