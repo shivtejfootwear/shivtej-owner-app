@@ -54,6 +54,11 @@ object Api {
     fun catalog(token: String, device: String): JSONArray =
         (rpc("staff_catalog", JSONObject().put("p_token", token).put("p_device", device)) as? JSONArray) ?: JSONArray()
 
+    /** A short version of the catalog: it changes when a product changes, is added or removed, or the day changes. */
+    fun catalogVersion(token: String, device: String): String =
+        rpc("staff_catalog_version", JSONObject().put("p_token", token).put("p_device", device)) as? String
+            ?: throw ApiFail("catalog version missing")
+
     // ---- Make Bill (pending bills the manager sends to the owner) ----
     fun lookup(token: String, device: String, code: String): JSONObject =
         rpc("staff_lookup", JSONObject().put("p_token", token).put("p_device", device).put("p_code", code)) as JSONObject

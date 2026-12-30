@@ -89,7 +89,7 @@ fun MakeBillScreen(store: Store, onBack: () -> Unit, onClosed: () -> Unit) {
         scope.launch {
             try {
                 val (cat, pend) = withContext(Dispatchers.IO) {
-                    parseCatalog(Api.catalog(t, store.deviceId)) to Api.billsList(t, store.deviceId)
+                    Offline.refresh(ctx, t, store.deviceId) to Api.billsList(t, store.deviceId)
                 }
                 products = cat
                 pending = (0 until pend.length()).mapNotNull { i ->

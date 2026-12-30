@@ -63,11 +63,18 @@ object Offline {
         if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
     }
 
-    /** Gets the catalog from the server and saves it on the phone. Throws NotAllowed when the access is closed. */
+    /** Gets the catalog from the server and saves it on the phone. Throws NotAllowed when the access is closed.
+     *  If the server's catalog version is the same as the last download, the saved catalog is used (no full download). */
     suspend fun refresh(ctx: Context, token: String, device: String): List<SProduct> = withContext(Dispatchers.IO) {
+        // an older server without the version function: null here, and the full catalog is downloaded as before
+        val version = try { Api.catalogVersion(token, device) } catch (e: ApiFail) { null }
+        val prefs = ctx.getSharedPreferences("catalog_version", Context.MODE_PRIVATE)
+        val saved = loadCatalog(ctx)
+        if (version != null && saved != null && version == prefs.getString("v", null)) return@withContext saved
         val a = Api.catalog(token, device)
         val list = parseCatalog(a)
         saveCatalog(ctx, a)
+        if (version != null) prefs.edit().putString("v", version).apply()
         list
     }
 
