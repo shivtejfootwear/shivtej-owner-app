@@ -74,6 +74,14 @@ class Prefs(ctx: Context) {
     var lastSync: Long
         get() = sp.getLong("last_sync", 0L)
         set(v) = sp.edit().putLong("last_sync", v).apply()
+    /** Newest product change the server has shown this phone (server time), minus a 10-minute overlap. Blank = full list next time. */
+    var productWatermark: String
+        get() = sp.getString("product_watermark", "") ?: ""
+        set(v) = sp.edit().putString("product_watermark", v).apply()
+    /** When the full product list was last downloaded (checked at 9:00 and 18:00). */
+    var lastFullProductPull: Long
+        get() = sp.getLong("last_full_product_pull", 0L)
+        set(v) = sp.edit().putLong("last_full_product_pull", v).apply()
     var lastLogId: Long
         get() = sp.getLong("last_log_id", 0L)
         set(v) = sp.edit().putLong("last_log_id", v).apply()

@@ -479,10 +479,59 @@ class SyncManager(
         }
     }
 
+    // Products: the full list at 9:00 and 18:00 (and the first time); between them only what changed since the last pull.
+    private suspend fun pullProducts(code: String) {
+        val full = prefs.productWatermark.isBlank() || fullCheckDue(prefs.lastFullProductPull)
+        val arr = if (full) {
+            Api.rpc("owner_list_products", a(code)) as? JSONArray
+        } else {
+            try {
+                Api.rpc("owner_list_products_since", a(code).put("p_since", prefs.productWatermark)) as? JSONArray
+            } catch (e: ApiError) {
+                // the new SQL is not installed yet: the full list still works
+                if (e.code == "PGRST202") Api.rpc("owner_list_products", a(code)) as? JSONArray else throw e
+            }
+        }
+        if (arr == null) return
+        repo.applyServerProducts(arr)
+        if (full) prefs.lastFullProductPull = System.currentTimeMillis()
+        // the next pull starts 10 minutes before the newest change seen, so a row saved a little late is not missed
+        newestUpdatedAt(arr)?.let { prefs.productWatermark = java.time.Instant.ofEpochMilli(it - 600_000L).toString() }
+    }
+
+    /** True when a 9:00 or 18:00 check has come since [lastFull]. */
+    private fun fullCheckDue(lastFull: Long): Boolean {
+        val now = System.currentTimeMillis()
+        fun at(hour: Int, daysAgo: Int): Long = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            add(java.util.Calendar.DAY_OF_MONTH, -daysAgo)
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val latest = listOf(at(9, 0), at(18, 0), at(9, 1), at(18, 1)).filter { it <= now }.maxOrNull() ?: 0L
+        return lastFull < latest
+    }
+
+    /** The newest updated_at in a product list (server time), or null when none can be read. */
+    private fun newestUpdatedAt(arr: JSONArray): Long? {
+        var best: Long? = null
+        for (i in 0 until arr.length()) {
+            val s = arr.optJSONObject(i)?.optString("updated_at").orEmpty()
+            if (s.isBlank()) continue
+            val t = runCatching { java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() }
+                .recoverCatching { java.time.LocalDateTime.parse(s).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() }
+                .getOrNull() ?: continue
+            if (best == null || t > best) best = t
+        }
+        return best
+    }
+
     // ------------------------------------------------------------------ pull
     private suspend fun pull() {
         val code = prefs.ownerCode
-        (Api.rpc("owner_list_products", a(code)) as? JSONArray)?.let { repo.applyServerProducts(it) }
+        pullProducts(code)
         (Api.rpc("owner_list_orders", a(code)) as? JSONArray)?.let { repo.applyServerOrders(it) }
         (Api.rpc("owner_list_customers", a(code)) as? JSONArray)?.let { repo.applyServerCustomers(it) }
         // bills and returns together: only both show which pieces are still out
