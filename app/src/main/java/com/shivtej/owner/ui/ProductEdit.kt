@@ -187,6 +187,9 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
             }
         }
     }
+    // the stock of each size as this screen loaded it ("colour|size" -> qty). Save applies only the owner's own change
+    // on top of the stock that is current at save time, so a sync that happened while this screen was open is not undone
+    val loadedQty = remember { HashMap<String, Int>() }
     // the defaults shown as green dots (only on a NEW item); null = no default for that box
     var defaults by remember {
         mutableStateOf(if (id == null) listOf("brand", "type", "subcat", "category").associateWith { ItemDefaults.get(ctx, it) } else emptyMap())
@@ -235,7 +238,16 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
         scope.launch {
             try {
                 draft.mergeRenamed()
-                app.repo.saveProduct(draft.build(), isNew = id == null && pickedFrom == null, moves = draft.renames.toMap())
+                val built = draft.build()
+                val toSave = if (id == null) built else built.copy(variants = built.variants.map { v ->
+                    v.copy(sizes = v.sizes.map { s ->
+                        val base = loadedQty[v.colour + "|" + s.size]
+                        val now = app.repo.stockNow(built.id, v.colour, s.size)
+                        // the owner's change = typed qty minus the qty this screen loaded; applied on the stock that is current now
+                        if (base == null || now == null) s else s.copy(qty = (now + (s.qty - base)).coerceAtLeast(0))
+                    })
+                })
+                app.repo.saveProduct(toSave, isNew = id == null && pickedFrom == null, moves = draft.renames.toMap())
                 toast(ctx, "Saved")
                 nav.back()
             } catch (e: IllegalArgumentException) {
@@ -255,7 +267,14 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     var plusText by remember { mutableStateOf("") }                  // what was typed in that box
 
     LaunchedEffect(id) {
-        if (id != null) { app.repo.load(id)?.let { draft.fill(it) }; loaded = true }
+        if (id != null) {
+            app.repo.load(id)?.let { p ->
+                draft.fill(p)
+                loadedQty.clear()
+                p.variants.forEach { v -> v.sizes.forEach { s -> loadedQty[v.colour + "|" + s.size] = s.qty } }
+            }
+            loaded = true
+        }
     }
     LaunchedEffect(Unit) {
         brandList = app.repo.knownBrands()

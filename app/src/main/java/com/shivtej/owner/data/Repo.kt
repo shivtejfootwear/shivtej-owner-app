@@ -839,6 +839,9 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         onChanged()
     }
 
+    /** The stock of one size on this phone right now (null = no such size). */
+    suspend fun stockNow(pid: String, colour: String, size: String): Int? = dao.qtyOf(pid, colour, size)
+
     suspend fun adjustStock(pid: String, colour: String, size: String, delta: Int, reason: String): Int {
         var after = 0
         db.withTransaction {
