@@ -1357,6 +1357,19 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         prefs.boxTied0166 = true
     }
 
+    /** Once per phone, and only when nothing made here is still waiting to be sent: the "sold" list of this phone is cleared
+     *  and every bill is asked for again, so the sold pieces come from the same server bills on every phone. Returns false
+     *  (tried again at the next sync) while a change is still waiting. */
+    suspend fun resetSoldFromServer(): Boolean {
+        if (prefs.soldResetV1) return true
+        if (dao.openOps().isNotEmpty()) return false
+        synchronized(soldLock) { soldCache = null; prefs.soldJson = "" }
+        prefs.billWatermark = ""
+        prefs.soldResetV1 = true
+        onChanged()
+        return true
+    }
+
     /** Once per phone: every barcode on the bills already made is marked sold (and taken out of the piece list here).
      *  Bills whose items came back to stock keep their barcodes in stock. */
     suspend fun backfillSold() {
@@ -2716,10 +2729,12 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
     /**
      * Downloads products and overwrites the local copy of the products the server sends back. A product that is
      * missing from the response is NEVER deleted here: an empty, partial (for example a row limit) or failed download
-     * must not remove stock. Products are only removed on this phone by the owner's own Delete action.
+     * must not remove stock. Products are removed on this phone only when the server says they are gone (a delete record or the full product list), never by an upsert.
      * An invalid row makes the whole transaction fail, so nothing is half-written.
      */
-    suspend fun applyServerProducts(arr: JSONArray) {
+    /** Returns how many products were left out because this phone still has an unsent change for them. */
+    suspend fun applyServerProducts(arr: JSONArray): Int {
+        var skipped = 0
         change {
             // read the open queue INSIDE the transaction so a change made while we were downloading is never overwritten
             val protectedIds = dao.openOps().flatMap { listOf(it.refId) + productsTouchedBy(it) }.toSet()
@@ -2727,7 +2742,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val id = o.str("id")
-                if (id.isBlank() || id in protectedIds) continue
+                if (id.isBlank()) continue
+                if (id in protectedIds) { skipped++; continue }
                 // every product the server sends (and no open change holds) is written, even if its row looks the same
                 // as the last download: a skip here kept old quantities on this phone after the server had changed
                 val (pe, vs, ss) = parseProduct(o)
@@ -2758,10 +2774,30 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 // upsert only: pieces this phone already has stay; the server's list adds the rest
                 val pieces = parsePieces(o).filter { it.barcode !in soldHere && it.barcode !in away }   // sold here: not back in stock
                 if (pieces.isNotEmpty()) dao.putPieces(pieces)
+                // a barcode the server no longer lists is taken off this phone too (a sold piece must not be sold again here).
+                // Only a size whose "barcodes" list the server actually sent is judged: a size without that list is left alone.
+                val listed = HashMap<Pair<String, String>, HashSet<String>>()
+                val cols = o.optJSONArray("colours")
+                if (cols != null) for (ci in 0 until cols.length()) {
+                    val c = cols.opt(ci) as? JSONObject ?: continue
+                    val cname = c.str("name").ifBlank { c.str("colour") }
+                    val sa = c.optJSONArray("sizes") ?: continue
+                    for (sj in 0 until sa.length()) {
+                        val s = sa.opt(sj) as? JSONObject ?: continue
+                        val codes = s.optJSONArray("barcodes") ?: continue
+                        val set = listed.getOrPut(cname to s.str("size")) { HashSet() }
+                        for (k in 0 until codes.length()) codes.optString(k, "").trim().takeIf { it.isNotEmpty() && it != "null" }?.let { set.add(it) }
+                    }
+                }
+                for (old in dao.piecesOf(id)) {
+                    val known = listed[old.colour to old.size] ?: continue
+                    if (old.barcode !in known) dao.delPiece(old.barcode)
+                }
                 for (z in ss) if (z.barcode in soldHere || z.barcode in away)
                     dao.piecesOfSize(id, z.colour, z.size).minOfOrNull { it.barcode }?.let { dao.setSizeBarcode(id, z.colour, z.size, it) }
             }
         }
+        return skipped
     }
 
     /** Server product rows already written in this app run (by id). */
@@ -2814,11 +2850,57 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             dao.setSizeBarcode(z.productId, z.colour, z.size, dao.piecesOfSize(z.productId, z.colour, z.size).minOfOrNull { it.barcode } ?: "")
     }
 
+    /** Removes one product from this phone the way a local delete does: its stock goes to the stock history first. Nothing is sent back. */
+    private suspend fun removeProductHere(id: String) {
+        val pr = dao.product(id) ?: return
+        val now = System.currentTimeMillis()
+        for (s in dao.sizesOf(id)) if (s.qty != 0) dao.putLog(StockLogE(UUID.randomUUID().toString(), id, pr.article,
+            s.colour, s.size, -s.qty, 0, "PRODUCT_DELETED", now, true))
+        dao.putChange(ChangeE(UUID.randomUUID().toString(), now, "PRODUCT", "DELETED ${pr.article} · ${pr.brand} (from the server)"))
+        dao.delProduct(id); dao.delVariants(id); dao.delSizes(id); dao.delPieces(id)
+    }
+
+    /** Products the server took off (Recycle Bin, here or on another phone). Returns how many were left for later because this phone has an unsent change for them. */
+    suspend fun applyServerProductDeletes(ids: List<String>): Int {
+        var held = 0
+        change {
+            val protectedIds = dao.openOps().flatMap { listOf(it.refId) + productsTouchedBy(it) }.toSet()
+            for (id in ids) {
+                if (id.isBlank()) continue
+                if (id in protectedIds) { held++; continue }
+                removeProductHere(id)
+            }
+        }
+        if (ids.isNotEmpty()) onChanged()
+        return held
+    }
+
+    /** The full product list from the server: a product this phone still has that the server does not list is removed here too.
+     *  An empty list, or one much smaller than this phone's copy, is refused (a broken answer must never empty the shop). */
+    suspend fun applyServerProductIds(serverIds: Set<String>): Int {
+        if (serverIds.isEmpty()) return 0
+        var held = 0
+        change {
+            val local = dao.allProductIds()
+            if (serverIds.size * 2 < local.size) return@change
+            val protectedIds = dao.openOps().flatMap { listOf(it.refId) + productsTouchedBy(it) }.toSet()
+            for (id in local) {
+                if (id in serverIds) continue
+                if (id in protectedIds) { held++; continue }
+                removeProductHere(id)
+            }
+        }
+        onChanged()
+        return held
+    }
+
     /**
      * Bills and returns are taken over together, because only both show which pieces are still out. (Before, the bills came first,
      * so a newly installed phone could take a sold piece for one in stock, or the other way round.)
      */
-    suspend fun applyServerBills(arr: JSONArray, returns: JSONArray) {
+    /** Returns how many bills were left for later because this phone has an unsent change for them. */
+    suspend fun applyServerBills(arr: JSONArray, returns: JSONArray): Int {
+        var held = 0
         change {
             // A bill made on this phone keeps its customer / sales person / design even when the server row has no such
             // details (for example the update SQL was not installed when it was uploaded): server values win only when present.
@@ -2835,6 +2917,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 fun num(k: String, cur: Double?, def: Double): Double = if (!o.isNull(k) && o.has(k)) o.optDouble(k, def) else cur ?: def
                 val meta = if (!o.isNull("meta") && o.has("meta")) o.opt("meta").toString() else l?.metaJson ?: ""
                 val deleted = if (id in inFlight && l != null) l.deleted else o.optBoolean("deleted", false)
+                if (id in inFlight && l != null) held++
                 list.add(BillE(
                     id, o.str("bill_no"), o.optDouble("total", 0.0), o.str("payment_method"),
                     o.jsonText("items", "[]"), parseTime(o.str("created_at")), true,
@@ -2885,6 +2968,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 }
             }
         }
+        return held
     }
 
     suspend fun applyServerStaff(arr: JSONArray) = db.withTransaction {

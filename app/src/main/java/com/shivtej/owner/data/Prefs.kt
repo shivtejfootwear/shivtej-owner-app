@@ -74,14 +74,23 @@ class Prefs(ctx: Context) {
     var lastSync: Long
         get() = sp.getLong("last_sync", 0L)
         set(v) = sp.edit().putLong("last_sync", v).apply()
-    /** Newest product change the server has shown this phone (server time), minus a 10-minute overlap. Blank = full list next time. */
+    /** Newest product change the server has shown this phone (server time), minus a 10-minute overlap. Blank = full list next time.
+     *  Key is _2 so the first sync after this update downloads the full list once and puts right any drift from before. */
     var productWatermark: String
-        get() = sp.getString("product_watermark", "") ?: ""
-        set(v) = sp.edit().putString("product_watermark", v).apply()
+        get() = sp.getString("product_watermark_2", "") ?: ""
+        set(v) = sp.edit().putString("product_watermark_2", v).apply()
     /** When the full product list was last downloaded (checked at 9:00 and 18:00). */
     var lastFullProductPull: Long
         get() = sp.getLong("last_full_product_pull", 0L)
         set(v) = sp.edit().putLong("last_full_product_pull", v).apply()
+    /** Newest bill change the server has shown this phone, minus a 10-minute overlap. Blank = all bills next time. */
+    var billWatermark: String
+        get() = sp.getString("bill_watermark", "") ?: ""
+        set(v) = sp.edit().putString("bill_watermark", v).apply()
+    /** Newest product delete the server has shown this phone, minus a 10-minute overlap. Blank = all deletes next time. */
+    var productDeleteWatermark: String
+        get() = sp.getString("product_delete_watermark", "") ?: ""
+        set(v) = sp.edit().putString("product_delete_watermark", v).apply()
     var lastLogId: Long
         get() = sp.getLong("last_log_id", 0L)
         set(v) = sp.edit().putLong("last_log_id", v).apply()
@@ -235,6 +244,10 @@ class Prefs(ctx: Context) {
     var soldBackfillDone: Boolean
         get() = sp.getBoolean("sold_backfill_v2", false)
         set(v) = sp.edit().putBoolean("sold_backfill_v2", v).apply()
+    /** Once: the "sold" list of this phone is rebuilt from the bills the server sends (so every phone ends up the same). */
+    var soldResetV1: Boolean
+        get() = sp.getBoolean("sold_reset_v1", false)
+        set(v) = sp.edit().putBoolean("sold_reset_v1", v).apply()
     var stockCheckSound: Boolean        // sounds during the stock check (on by default)
         get() = sp.getBoolean("stock_check_sound", true)
         set(v) = sp.edit().putBoolean("stock_check_sound", v).apply()

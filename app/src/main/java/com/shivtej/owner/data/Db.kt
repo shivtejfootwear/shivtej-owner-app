@@ -284,6 +284,7 @@ interface AppDao {
     @Query("SELECT * FROM size_stock") fun observeSizes(): Flow<List<SizeE>>
     @Query("SELECT * FROM piece_barcodes") fun observePieces(): Flow<List<PieceBarcodeE>>
     @Query("SELECT * FROM products WHERE id = :id") suspend fun product(id: String): ProductE?
+    @Query("SELECT id FROM products") suspend fun allProductIds(): List<String>
     @Query("SELECT * FROM products") suspend fun allProducts(): List<ProductE>
     @Query("SELECT * FROM variants WHERE productId = :id") suspend fun variantsOf(id: String): List<VariantE>
     @Query("SELECT * FROM size_stock WHERE productId = :id") suspend fun sizesOf(id: String): List<SizeE>

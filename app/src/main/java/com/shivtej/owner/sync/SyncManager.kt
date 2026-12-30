@@ -481,6 +481,7 @@ class SyncManager(
 
     // Products: the full list at 9:00 and 18:00 (and the first time); between them only what changed since the last pull.
     private suspend fun pullProducts(code: String) {
+        // the whole product list at the 9:00 and 18:00 stock checks (and on the first run); between them only the changed products come
         val full = prefs.productWatermark.isBlank() || fullCheckDue(prefs.lastFullProductPull)
         val arr = if (full) {
             Api.rpc("owner_list_products", a(code)) as? JSONArray
@@ -493,10 +494,59 @@ class SyncManager(
             }
         }
         if (arr == null) return
-        repo.applyServerProducts(arr)
+        val skipped = repo.applyServerProducts(arr)
+        // a full list is the whole truth about which products exist: any product still on this phone that the list lacks was removed on the server
+        if (full) repo.applyServerProductIds(idsOf(arr))
         if (full) prefs.lastFullProductPull = System.currentTimeMillis()
-        // the next pull starts 10 minutes before the newest change seen, so a row saved a little late is not missed
-        newestUpdatedAt(arr)?.let { prefs.productWatermark = java.time.Instant.ofEpochMilli(it - 600_000L).toString() }
+        // a product left out because this phone has an unsent change keeps the watermark where it was,
+        // so that change is asked for again next time; otherwise the next pull starts 10 minutes before the newest change seen
+        if (skipped == 0) newestUpdatedAt(arr)?.let { prefs.productWatermark = java.time.Instant.ofEpochMilli(it - 600_000L).toString() }
+    }
+
+    /** Bills changed since the last pull (the server sends the time of each change). Falls back to the full bill list if the new SQL is not installed. */
+    private suspend fun pullBills(code: String) {
+        val since = prefs.billWatermark.ifBlank { "1970-01-01T00:00:00Z" }
+        val bills = (try {
+            Api.rpc("owner_list_bills_since", a(code).put("p_since", since)) as? JSONArray
+        } catch (e: ApiError) {
+            if (e.code == "PGRST202") Api.rpc("owner_list_bills", a(code)) as? JSONArray else throw e
+        }) ?: return
+        // returns still come as a list: only the bills and returns together show which pieces are still out
+        val returns = Api.rpc("owner_list_returns", a(code)) as? JSONArray
+        val held = repo.applyServerBills(bills, returns ?: JSONArray())
+        // a bill with an unsent change here keeps the watermark where it was, so that bill is asked for again later
+        if (held == 0) newestAt(bills, "updated_at")?.let { prefs.billWatermark = java.time.Instant.ofEpochMilli(it - 600_000L).toString() }
+    }
+
+    /** Products the server took off (Recycle Bin, here or on another phone) since the last pull. */
+    private suspend fun pullProductDeletes(code: String) {
+        val since = prefs.productDeleteWatermark.ifBlank { "1970-01-01T00:00:00Z" }
+        val arr = (try {
+            Api.rpc("owner_list_product_deletes_since", a(code).put("p_since", since)) as? JSONArray
+        } catch (e: ApiError) {
+            if (e.code == "PGRST202") null else throw e   // the new SQL is not installed yet: nothing to take off
+        }) ?: return
+        val ids = (0 until arr.length()).map { arr.optJSONObject(it)?.optString("product_id").orEmpty() }
+        val held = repo.applyServerProductDeletes(ids)
+        if (held == 0) newestAt(arr, "removed_at")?.let { prefs.productDeleteWatermark = java.time.Instant.ofEpochMilli(it - 600_000L).toString() }
+    }
+
+    /** The product ids in a server list. */
+    private fun idsOf(arr: JSONArray): Set<String> =
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("id")?.takeIf { s -> s.isNotBlank() } }.toSet()
+
+    /** The newest time in [field] across a server list, or null. */
+    private fun newestAt(arr: JSONArray, field: String): Long? {
+        var best: Long? = null
+        for (i in 0 until arr.length()) {
+            val s = arr.optJSONObject(i)?.optString(field).orEmpty()
+            if (s.isBlank()) continue
+            val t = runCatching { java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() }
+                .recoverCatching { java.time.LocalDateTime.parse(s).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() }
+                .getOrNull() ?: continue
+            if (best == null || t > best) best = t
+        }
+        return best
     }
 
     /** True when a 9:00 or 18:00 check has come since [lastFull]. */
@@ -531,13 +581,12 @@ class SyncManager(
     // ------------------------------------------------------------------ pull
     private suspend fun pull() {
         val code = prefs.ownerCode
+        pullProductDeletes(code)   // first: removed products go before the product list is applied
         pullProducts(code)
         (Api.rpc("owner_list_orders", a(code)) as? JSONArray)?.let { repo.applyServerOrders(it) }
         (Api.rpc("owner_list_customers", a(code)) as? JSONArray)?.let { repo.applyServerCustomers(it) }
-        // bills and returns together: only both show which pieces are still out
-        val bills = Api.rpc("owner_list_bills", a(code)) as? JSONArray
-        val returns = Api.rpc("owner_list_returns", a(code)) as? JSONArray
-        if (bills != null) repo.applyServerBills(bills, returns ?: JSONArray())
+        repo.resetSoldFromServer()   // once: the sold list is rebuilt from the server bills (waits while a change is still to be sent)
+        pullBills(code)
         (Api.rpc("owner_stock_log", a(code).put("p_after", prefs.lastLogId)) as? JSONArray)?.let {
             val max = repo.applyServerLog(it)
             if (max > prefs.lastLogId) prefs.lastLogId = max
