@@ -2722,9 +2722,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 val o = arr.getJSONObject(i)
                 val id = o.str("id")
                 if (id.isBlank() || id in protectedIds) continue
-                // the same server row as the last download (and nothing changed here since): nothing to write
-                val rowHash = o.toString().hashCode()
-                if (synchronized(productRowHash) { productRowHash[id] } == rowHash) continue
+                // every product the server sends (and no open change holds) is written, even if its row looks the same
+                // as the last download: a skip here kept old quantities on this phone after the server had changed
                 val (pe, vs, ss) = parseProduct(o)
                 // boxes used again (saved by this phone or another one): their old bills do not say "sold" any more
                 for ((c, bills) in parseOldBills(o)) {
@@ -2755,7 +2754,6 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 if (pieces.isNotEmpty()) dao.putPieces(pieces)
                 for (z in ss) if (z.barcode in soldHere || z.barcode in away)
                     dao.piecesOfSize(id, z.colour, z.size).minOfOrNull { it.barcode }?.let { dao.setSizeBarcode(id, z.colour, z.size, it) }
-                synchronized(productRowHash) { productRowHash[id] = rowHash }
             }
         }
     }
