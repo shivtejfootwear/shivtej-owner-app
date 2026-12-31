@@ -2774,25 +2774,6 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 // upsert only: pieces this phone already has stay; the server's list adds the rest
                 val pieces = parsePieces(o).filter { it.barcode !in soldHere && it.barcode !in away }   // sold here: not back in stock
                 if (pieces.isNotEmpty()) dao.putPieces(pieces)
-                // a barcode the server no longer lists is taken off this phone too (a sold piece must not be sold again here).
-                // Only a size whose "barcodes" list the server actually sent is judged: a size without that list is left alone.
-                val listed = HashMap<Pair<String, String>, HashSet<String>>()
-                val cols = o.optJSONArray("colours")
-                if (cols != null) for (ci in 0 until cols.length()) {
-                    val c = cols.opt(ci) as? JSONObject ?: continue
-                    val cname = c.str("name").ifBlank { c.str("colour") }
-                    val sa = c.optJSONArray("sizes") ?: continue
-                    for (sj in 0 until sa.length()) {
-                        val s = sa.opt(sj) as? JSONObject ?: continue
-                        val codes = s.optJSONArray("barcodes") ?: continue
-                        val set = listed.getOrPut(cname to s.str("size")) { HashSet() }
-                        for (k in 0 until codes.length()) codes.optString(k, "").trim().takeIf { it.isNotEmpty() && it != "null" }?.let { set.add(it) }
-                    }
-                }
-                for (old in dao.piecesOf(id)) {
-                    val known = listed[old.colour to old.size] ?: continue
-                    if (old.barcode !in known) dao.delPiece(old.barcode)
-                }
                 for (z in ss) if (z.barcode in soldHere || z.barcode in away)
                     dao.piecesOfSize(id, z.colour, z.size).minOfOrNull { it.barcode }?.let { dao.setSizeBarcode(id, z.colour, z.size, it) }
             }
