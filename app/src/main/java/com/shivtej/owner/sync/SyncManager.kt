@@ -152,6 +152,35 @@ class SyncManager(
 
     private fun a(code: String) = JSONObject().put("p_code", code)
 
+    /**
+     * Reads a whole server list in pages of 500. The server gives at most 1000 rows per call and cuts the rest without an error,
+     * so one call is never the whole list. [since] keeps only the rows changed after that time; [keyField] is the key the next page starts after.
+     */
+    private suspend fun pagedList(fn: String, code: String, keyField: String, since: String? = null): JSONArray {
+        val all = JSONArray()
+        var after = ""
+        var pages = 0
+        while (pages++ < 200) {
+            val args = a(code).put("p_after", after).put("p_limit", 500)
+            if (since != null) args.put("p_since", since)
+            val page = Api.rpc(fn, args) as? JSONArray ?: break
+            for (i in 0 until page.length()) all.put(page.get(i))
+            if (page.length() < 500) break
+            val next = page.getJSONObject(page.length() - 1).optString(keyField)
+            if (next.isBlank() || next == after) break
+            after = next
+        }
+        return all
+    }
+
+    /** A full list read in pages. Until its paged SQL is installed, the old single call is used (it only adds and updates, never removes). */
+    private suspend fun readFullList(paged: String, old: String, keyField: String): JSONArray? =
+        try {
+            pagedList(paged, prefs.ownerCode, keyField)
+        } catch (e: ApiError) {
+            if (e.code == "PGRST202") Api.rpc(old, a(prefs.ownerCode)) as? JSONArray else throw e
+        }
+
     // ------------------------------------------------------------------ push
     private suspend fun push() {
         val code = prefs.ownerCode
@@ -482,37 +511,31 @@ class SyncManager(
     // Products: the full list at 9:00 and 18:00 (and the first time); between them only what changed since the last pull.
     private suspend fun pullProducts(code: String) {
         // the whole product list at the 9:00 and 18:00 stock checks (and on the first run); between them only the changed products come
-        val full = prefs.productWatermark.isBlank() || fullCheckDue(prefs.lastFullProductPull)
-        val arr = if (full) {
-            Api.rpc("owner_list_products", a(code)) as? JSONArray
-        } else {
-            try {
-                Api.rpc("owner_list_products_since", a(code).put("p_since", prefs.productWatermark)) as? JSONArray
-            } catch (e: ApiError) {
-                // the new SQL is not installed yet: the full list still works
-                if (e.code == "PGRST202") Api.rpc("owner_list_products", a(code)) as? JSONArray else throw e
-            }
+        val full = prefs.productWatermark.isBlank() || !prefs.productsPagedV1 || fullCheckDue(prefs.lastFullProductPull)
+        val arr = try {
+            pagedList("owner_list_products_page", code, "id", if (full) null else prefs.productWatermark)
+        } catch (e: ApiError) {
+            // the paged SQL is not installed yet: nothing changes on this phone, the next pull tries again
+            if (e.code == "PGRST202") return else throw e
         }
-        if (arr == null) return
         val skipped = repo.applyServerProducts(arr)
-        // a full list is the whole truth about which products exist: any product still on this phone that the list lacks was removed on the server
-        if (full) repo.applyServerProductIds(idsOf(arr))
-        if (full) prefs.lastFullProductPull = System.currentTimeMillis()
+        // removals come only from the server's delete events (pullProductDeletes), never from a list that may be incomplete
+        if (full) { prefs.lastFullProductPull = System.currentTimeMillis(); prefs.productsPagedV1 = true }
         // a product left out because this phone has an unsent change keeps the watermark where it was,
         // so that change is asked for again next time; otherwise the next pull starts 10 minutes before the newest change seen
         if (skipped == 0) newestUpdatedAt(arr)?.let { prefs.productWatermark = java.time.Instant.ofEpochMilli(it - 600_000L).toString() }
     }
 
-    /** Bills changed since the last pull (the server sends the time of each change). Falls back to the full bill list if the new SQL is not installed. */
+    /** Bills changed since the last pull (the server sends the time of each change), read in pages. Waits if the paged SQL is not installed yet. */
     private suspend fun pullBills(code: String) {
         val since = prefs.billWatermark.ifBlank { "1970-01-01T00:00:00Z" }
-        val bills = (try {
-            Api.rpc("owner_list_bills_since", a(code).put("p_since", since)) as? JSONArray
+        val bills = try {
+            pagedList("owner_list_bills_page", code, "id", since)
         } catch (e: ApiError) {
-            if (e.code == "PGRST202") Api.rpc("owner_list_bills", a(code)) as? JSONArray else throw e
-        }) ?: return
+            if (e.code == "PGRST202") return else throw e
+        }
         // returns still come as a list: only the bills and returns together show which pieces are still out
-        val returns = Api.rpc("owner_list_returns", a(code)) as? JSONArray
+        val returns = readFullList("owner_list_returns_page", "owner_list_returns", "id")
         val held = repo.applyServerBills(bills, returns ?: JSONArray())
         // a bill with an unsent change here keeps the watermark where it was, so that bill is asked for again later
         if (held == 0) newestAt(bills, "updated_at")?.let { prefs.billWatermark = java.time.Instant.ofEpochMilli(it - 600_000L).toString() }
@@ -583,8 +606,8 @@ class SyncManager(
         val code = prefs.ownerCode
         pullProductDeletes(code)   // first: removed products go before the product list is applied
         pullProducts(code)
-        (Api.rpc("owner_list_orders", a(code)) as? JSONArray)?.let { repo.applyServerOrders(it) }
-        (Api.rpc("owner_list_customers", a(code)) as? JSONArray)?.let { repo.applyServerCustomers(it) }
+        readFullList("owner_list_orders_page", "owner_list_orders", "id")?.let { repo.applyServerOrders(it) }
+        readFullList("owner_list_customers_page", "owner_list_customers", "mobile")?.let { repo.applyServerCustomers(it) }
         repo.resetSoldFromServer()   // once: the sold list is rebuilt from the server bills (waits while a change is still to be sent)
         pullBills(code)
         (Api.rpc("owner_stock_log", a(code).put("p_after", prefs.lastLogId)) as? JSONArray)?.let {
@@ -593,7 +616,7 @@ class SyncManager(
         }
         // update 2 lists: when the extra SQL is not installed yet they are simply skipped (a normal state, not an error)
         pullUpdate2("owner_list_staff") { repo.applyServerStaff(it) }
-        pullUpdate2("owner_list_pos_customers") { repo.applyServerPosCustomers(it) }
+        pullUpdate2("owner_list_pos_customers", "mobile") { repo.applyServerPosCustomers(it) }
         pullUpdate2("owner_list_suppliers") { repo.applyServerSuppliers(it) }
         pullUpdate2("owner_list_purchases") { repo.applyServerPurchases(it) }
         pullUpdate2("owner_list_supplier_payments") { repo.applyServerSupplierPayments(it) }
@@ -603,17 +626,17 @@ class SyncManager(
         catch (e: ApiError) { if (e.code != "PGRST202") throw e }
     }
 
-    private suspend fun pullUpdate2(fn: String, apply: suspend (JSONArray) -> Unit) {
+    private suspend fun pullUpdate2(fn: String, keyField: String = "id", apply: suspend (JSONArray) -> Unit) {
         try {
-            (Api.rpc(fn, a(prefs.ownerCode)) as? JSONArray)?.let { apply(it) }
+            readFullList("${fn}_page", fn, keyField)?.let { apply(it) }
         } catch (e: ApiError) {
             if (e.code == "PGRST202") update2Missing = true else throw e
         }
     }
 
-    private suspend fun pullUpdate4(fn: String, apply: suspend (JSONArray) -> Unit) {
+    private suspend fun pullUpdate4(fn: String, keyField: String = "id", apply: suspend (JSONArray) -> Unit) {
         try {
-            (Api.rpc(fn, a(prefs.ownerCode)) as? JSONArray)?.let { apply(it) }
+            readFullList("${fn}_page", fn, keyField)?.let { apply(it) }
         } catch (e: ApiError) {
             if (e.code == "PGRST202") update4Missing = true else throw e
         }

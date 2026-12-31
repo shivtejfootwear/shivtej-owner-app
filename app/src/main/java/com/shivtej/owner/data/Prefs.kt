@@ -248,6 +248,10 @@ class Prefs(ctx: Context) {
     var soldResetV1: Boolean
         get() = sp.getBoolean("sold_reset_v1", false)
         set(v) = sp.edit().putBoolean("sold_reset_v1", v).apply()
+    /** Once: the full product list was read in pages from the server (the first full read after this version restores products the old read had dropped). */
+    var productsPagedV1: Boolean
+        get() = sp.getBoolean("products_paged_v1", false)
+        set(v) = sp.edit().putBoolean("products_paged_v1", v).apply()
     var stockCheckSound: Boolean        // sounds during the stock check (on by default)
         get() = sp.getBoolean("stock_check_sound", true)
         set(v) = sp.edit().putBoolean("stock_check_sound", v).apply()

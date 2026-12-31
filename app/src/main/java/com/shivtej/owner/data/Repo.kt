@@ -1466,8 +1466,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                 .put("total_mrp", t.totalMrp).put("total_discount", t.totalDiscount).put("sub_total", t.subTotal)
                 .put("tax_percent", t.taxPercent).put("tax_amount", t.taxAmount)
                 .put("amount_paid", paid).put("balance", balance).put("meta", JSONObject(meta)))
-            // The sale only lowers qty on the server. Its barcode list is sent too, so the server keeps only the pieces still in stock.
-            lines.map { it.productId }.distinct().forEach { pid -> load(pid)?.let { enqueue("BARCODE_ASSIGNMENT", pid, productJson(it)) } }
+            // No separate product change for the barcodes: the server takes the sold barcodes off in the same step as the qty
+            // (owner_create_bill, SQL owner_update_sale_barcodes). Two separate changes could leave one without the other.
             // A customer who is already saved keeps the name and address on the phone (the bill only fills blanks).
             // Photo, opening balance and created date are copied, never rebuilt, so nothing is lost.
             // A NEW customer is not saved here: the receipt screen offers to save them (see SaveCustomerOffer).
