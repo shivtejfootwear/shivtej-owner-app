@@ -2462,6 +2462,8 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
                     val after = dao.qtyOf(l.productId, l.colour, l.size) ?: before
                     dao.putLog(StockLogE("RET:$id:in:${i + 1}", l.productId, l.article, l.colour, l.size,
                         after - before, after, if (kind == "EXCHANGE") "EXCHANGE_IN" else "RETURN", now, false))
+                    // the returned pieces are back in stock WITH their barcodes, and no longer sold on their bill (same as the server)
+                    codeList(l.barcode).forEach { c -> returnPiece(l.productId, l.colour, l.size, c) }
                 }
             }
             outLines.forEachIndexed { i, l ->
@@ -2807,6 +2809,23 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         dao.putCustomers(list)
     }
 
+    /**
+     * Every download: a sold mark goes when its bill was deleted, or when its piece came back in a restocked return of that bill.
+     * The server's bills and returns decide. A return made on this phone used to keep its mark, so the piece showed as sold
+     * and the next download took its barcode away again (the item came back in "No barcode" after each assign).
+     */
+    private suspend fun clearReturnedSoldMarks() {
+        val backOn = HashMap<String, String>()      // barcode -> the bill whose restocked return brought it back
+        for (r in dao.allReturns()) if (r.status != "REJECTED" && r.restock && r.refType == "BILL")
+            parseRetLines(r.itemsInJson).forEach { l -> codeList(l.barcode).forEach { backOn[it] = r.refId } }
+        val deleted = dao.allBillsWithDeleted().filter { it.deleted }.map { it.id }.toHashSet()
+        for (s in soldAll()) {
+            if (s.billId !in deleted && backOn[s.code] != s.billId) continue
+            unmarkSold(s.code)
+            returnPiece(s.pid, s.colour, s.size, s.code)
+        }
+    }
+
     /** Saves the returns of the server. Returns the ones this phone did not know. */
     private suspend fun saveServerReturns(arr: JSONArray): List<ReturnE> {
         val list = ArrayList<ReturnE>()
@@ -2920,6 +2939,7 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
             for (r in newReturns.filter { it.refType == "BILL" && it.restock }.sortedBy { it.createdAt })
                 parseRetLines(r.itemsInJson).forEach { l -> codeList(l.barcode).forEach { c ->
                     if (soldInfo(c)?.billId == r.refId) returnPiece(l.productId, l.colour, l.size, c) } }
+            clearReturnedSoldMarks()
             // a bill made or changed on ANOTHER phone: its pieces are sold here too, so this phone can never sell them again
             val busyBills = dao.openOps().map { it.refId }.toSet()   // changes of this phone still going up: not touched
             val rets = billReturns()
