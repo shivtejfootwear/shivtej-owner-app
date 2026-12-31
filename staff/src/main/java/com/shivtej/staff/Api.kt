@@ -54,6 +54,11 @@ object Api {
     fun catalog(token: String, device: String): JSONArray =
         (rpc("staff_catalog", JSONObject().put("p_token", token).put("p_device", device)) as? JSONArray) ?: JSONArray()
 
+    /** The products changed since [since] (null = the whole catalog), the ids that left the catalog, and the server time to ask from next. */
+    fun catalogChanges(token: String, device: String, since: String?): JSONObject =
+        rpc("staff_catalog_changes", JSONObject().put("p_token", token).put("p_device", device)
+            .put("p_since", since ?: JSONObject.NULL)) as JSONObject
+
     /** A short version of the catalog: it changes when a product changes, is added or removed, or the day changes. */
     fun catalogVersion(token: String, device: String): String =
         rpc("staff_catalog_version", JSONObject().put("p_token", token).put("p_device", device)) as? String

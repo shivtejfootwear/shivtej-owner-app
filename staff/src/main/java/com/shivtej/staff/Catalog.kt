@@ -422,20 +422,26 @@ private fun CatalogCard(p: SProduct, onOpen: () -> Unit) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (p.brand.isNotBlank()) BrandMark(p.brand, 18.dp, 10.sp)
             Text(p.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // only sizes with stock are shown (zero stock is hidden); tap a size: its colours with the pieces show,
+            // and its own MRP (if it has one) becomes the shown MRP; tap again to go back
+            val sizes = p.stockSizes()
+            var picked by remember(p.id) { mutableStateOf<String?>(null) }
+            Text("MRP ${money(p.mrpOfSize(picked) ?: p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
             val cols = p.colours.map { it.colour }.filter { it.isNotBlank() }
-            if (cols.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                cols.take(6).forEach { ColourDot(it, 12) }
-                if (cols.size > 6) Text("+${cols.size - 6}", fontSize = 10.sp)
+            val pickedCols = picked?.let { p.coloursFor(it) }
+            if (pickedCols == null) {
+                if (cols.isNotEmpty()) Text("Colours in stock: ${cols.joinToString(", ")}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("Size $picked - colours in stock", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PICK_BLUE)
+                pickedCols.forEach { (col, n) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(col, fontSize = 12.sp)
+                        Text(pcs(n), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
-            val sizeSet = SizeSets.setFor(p.setCategory.ifBlank { p.category })
-            val sz = (c?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
-            // tap a size: this MRP becomes that size's MRP; tap again: back to the product MRP (as in the owner app)
-            var picked by remember(p.id, c?.colour) { mutableStateOf<String?>(null) }
-            val ps = sz.firstOrNull { it.size == picked }
-            Text("MRP ${money(if (ps != null && ps.mrp > 0) ps.mrp else p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-            if (ps != null) Text("Size ${ps.size}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PICK_BLUE)
-            if (sz.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                sz.forEach { s -> SizeBox(s.size, s.inStock, s.size == picked, small = true) { picked = if (picked == s.size) null else s.size } }
+            if (sizes.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                sizes.forEach { s -> SizeBox(s, true, s == picked, small = true) { picked = if (picked == s) null else s } }
             }
         }
     }
@@ -453,6 +459,8 @@ private fun SizePill(size: String, inStock: Boolean, small: Boolean) {
 }
 
 private val PICK_BLUE = Color(0xFF1F6FEB)
+
+private fun pcs(n: Int): String = if (n == 1) "1 pc" else "$n pcs"
 
 /** One size: black box = in stock, red dashed and crossed = not in stock, blue = the size tapped. No piece count for managers. */
 @Composable
@@ -476,10 +484,9 @@ private fun CatalogDetail(p: SProduct, onClose: () -> Unit) {
     var ci by remember(p.id) { mutableStateOf(first) }
     val c = p.colours.getOrNull(ci)
     val photos: List<String?> = ((c?.images ?: emptyList()) + p.images).distinct().ifEmpty { listOf(null) }
-    val sizeSet = SizeSets.setFor(p.setCategory.ifBlank { p.category })
-    val sz = (c?.sizes ?: emptyList()).sortedBy { SizeSets.rank(sizeSet, it.size) }
-    var picked by remember(p.id, ci) { mutableStateOf<String?>(null) }
-    val ps = sz.firstOrNull { it.size == picked }
+    val sizes = p.stockSizes()
+    var picked by remember(p.id) { mutableStateOf<String?>(null) }
+    val pickedCols = picked?.let { p.coloursFor(it) }
     var zoom by remember { mutableStateOf<String?>(null) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
@@ -514,8 +521,8 @@ private fun CatalogDetail(p: SProduct, onClose: () -> Unit) {
                             }
                         }
                     }
-                    Text("MRP ${money(if (ps != null && ps.mrp > 0) ps.mrp else p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                    if (ps != null) Text("Size ${ps.size} selected", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PICK_BLUE)
+                    Text("MRP ${money(p.mrpOfSize(picked) ?: p.mrp)}", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                    if (picked != null) Text("Size $picked selected", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PICK_BLUE)
                     val info = listOf(p.type, p.cats.joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · ")
                     if (info.isNotBlank()) Text(info, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (p.colours.isNotEmpty()) {
@@ -527,12 +534,23 @@ private fun CatalogDetail(p: SProduct, onClose: () -> Unit) {
                             }
                         }
                     }
-                    if (sz.isNotEmpty()) {
-                        Text("Sizes", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (sizes.isNotEmpty()) {
+                        Text("Sizes in stock", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            sz.forEach { s -> SizeBox(s.size, s.inStock, s.size == picked, small = false) { picked = if (picked == s.size) null else s.size } }
+                            sizes.forEach { s -> SizeBox(s, true, s == picked, small = false) { picked = if (picked == s) null else s } }
                         }
-                        Text("Black = in stock · Red = not in stock", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (pickedCols == null) {
+                        val cols = p.colours.map { it.colour }.filter { it.isNotBlank() }
+                        if (cols.isNotEmpty()) Text("Colours in stock: ${cols.joinToString(", ")}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("Size $picked - colours in stock", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PICK_BLUE)
+                        pickedCols.forEach { (col, n) ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(col, fontSize = 14.sp)
+                                Text(pcs(n), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     if (p.description.isNotBlank()) Text(p.description, fontSize = 13.sp)
                     Spacer(Modifier.height(16.dp))

@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -51,10 +52,12 @@ object Offline {
     fun photoFile(ctx: Context, name: String): File? =
         File(photoDir(ctx), localName(name)).takeIf { it.isFile && it.length() > 0 }
 
-    fun loadCatalog(ctx: Context): List<SProduct>? = runCatching {
+    private fun loadCatalogJson(ctx: Context): JSONArray? = runCatching {
         val f = catalogFile(ctx)
-        if (!f.isFile) null else parseCatalog(JSONArray(f.readText()))
+        if (!f.isFile) null else JSONArray(f.readText())
     }.getOrNull()
+
+    fun loadCatalog(ctx: Context): List<SProduct>? = loadCatalogJson(ctx)?.let { runCatching { parseCatalog(it) }.getOrNull() }
 
     private fun saveCatalog(ctx: Context, a: JSONArray) {
         val f = catalogFile(ctx)
@@ -63,19 +66,27 @@ object Offline {
         if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
     }
 
-    /** Gets the catalog from the server and saves it on the phone. Throws NotAllowed when the access is closed.
-     *  If the server's catalog version is the same as the last download, the saved catalog is used (no full download). */
+    /** Gets the catalog changes from the server and saves them on the phone. Throws NotAllowed when the access is closed.
+     *  The first time (nothing saved yet) the whole catalog comes. After that only the products that changed since
+     *  the last update come, and the products that left the catalog are removed (by id). Nothing else is downloaded. */
     suspend fun refresh(ctx: Context, token: String, device: String): List<SProduct> = withContext(Dispatchers.IO) {
-        // an older server without the version function: null here, and the full catalog is downloaded as before
-        val version = try { Api.catalogVersion(token, device) } catch (e: ApiFail) { null }
-        val prefs = ctx.getSharedPreferences("catalog_version", Context.MODE_PRIVATE)
-        val saved = loadCatalog(ctx)
-        if (version != null && saved != null && version == prefs.getString("v", null)) return@withContext saved
-        val a = Api.catalog(token, device)
-        val list = parseCatalog(a)
-        saveCatalog(ctx, a)
-        if (version != null) prefs.edit().putString("v", version).apply()
-        list
+        val prefs = ctx.getSharedPreferences("catalog_sync", Context.MODE_PRIVATE)
+        val since = prefs.getString("since", null)
+        val saved = loadCatalogJson(ctx)
+        val res = Api.catalogChanges(token, device, if (saved != null) since else null)
+        val now = res.getString("now")
+        val changed = res.optJSONArray("products") ?: JSONArray()
+        val merged: JSONArray = if (saved == null || since == null) changed else {
+            val byId = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until saved.length()) saved.optJSONObject(i)?.let { byId[it.optString("id")] = it }
+            for (i in 0 until changed.length()) changed.optJSONObject(i)?.let { byId[it.optString("id")] = it }
+            val removed = res.optJSONArray("removed") ?: JSONArray()
+            for (i in 0 until removed.length()) byId.remove(removed.optString(i))
+            JSONArray(byId.values.toList())
+        }
+        saveCatalog(ctx, merged)
+        prefs.edit().putString("since", now).apply()
+        parseCatalog(merged)
     }
 
     // A photo moved to Supabase is a public link ".../product-images/products/<id>/<file>". It keeps its

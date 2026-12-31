@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
-data class SSize(val size: String, val inStock: Boolean, val mrp: Double = 0.0)
+data class SSize(val size: String, val inStock: Boolean, val mrp: Double = 0.0, val qty: Int = 0)
 data class SColour(val colour: String, val images: List<String>, val sizes: List<SSize>)
 data class SProduct(
     val id: String,
@@ -62,12 +62,27 @@ fun parseCatalog(a: JSONArray): List<SProduct> = (0 until a.length()).mapNotNull
                 c.optString("colour").trim(), c.optJSONArray("images").strings(),
                 (0 until sz.length()).mapNotNull { k ->
                     val s = sz.optJSONObject(k) ?: return@mapNotNull null
-                    SSize(s.optString("size"), s.optBoolean("in", false), s.optDouble("mrp", 0.0))
+                    SSize(s.optString("size"), s.optBoolean("in", false), s.optDouble("mrp", 0.0), s.optInt("qty", 0))
                 }
             )
         }
     )
 }
+
+/** The sizes with stock in any colour, in the order of the product's size set. */
+fun SProduct.stockSizes(): List<String> {
+    val set = SizeSets.setFor(setCategory.ifBlank { category })
+    return colours.flatMap { c -> c.sizes.filter { it.inStock && it.qty > 0 }.map { it.size } }
+        .distinct().sortedBy { SizeSets.rank(set, it) }
+}
+
+/** The colours that have this size in stock, with the pieces (qty) of that size. */
+fun SProduct.coloursFor(size: String): List<Pair<String, Int>> =
+    colours.mapNotNull { c -> c.sizes.firstOrNull { it.size == size && it.inStock && it.qty > 0 }?.let { c.colour to it.qty } }
+
+/** The MRP of this size when it has its own MRP, otherwise null (the product MRP is used). */
+fun SProduct.mrpOfSize(size: String?): Double? =
+    if (size == null) null else colours.asSequence().flatMap { it.sizes.asSequence() }.firstOrNull { it.size == size && it.mrp > 0 }?.mrp
 
 private val inr: NumberFormat = NumberFormat.getNumberInstance(Locale("en", "IN")).apply { maximumFractionDigits = 2 }
 fun money(v: Double): String = "₹" + inr.format(v)
