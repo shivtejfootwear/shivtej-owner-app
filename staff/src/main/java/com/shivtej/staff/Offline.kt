@@ -69,7 +69,11 @@ object Offline {
     /** Gets the catalog changes from the server and saves them on the phone. Throws NotAllowed when the access is closed.
      *  The first time (nothing saved yet) the whole catalog comes. After that only the products that changed since
      *  the last update come, and the products that left the catalog are removed (by id). Nothing else is downloaded. */
-    suspend fun refresh(ctx: Context, token: String, device: String): List<SProduct> = withContext(Dispatchers.IO) {
+    // One refresh at a time: the catalog screen (every minute), Make Bill and the background job can ask together.
+    // The saved catalog and the saved time must be written as one step, or a change could be skipped.
+    private val refreshLock = Mutex()
+
+    suspend fun refresh(ctx: Context, token: String, device: String): List<SProduct> = withContext(Dispatchers.IO) { refreshLock.withLock {
         val prefs = ctx.getSharedPreferences("catalog_sync", Context.MODE_PRIVATE)
         val since = prefs.getString("since", null)
         val saved = loadCatalogJson(ctx)
@@ -87,7 +91,7 @@ object Offline {
         saveCatalog(ctx, merged)
         prefs.edit().putString("since", now).apply()
         parseCatalog(merged)
-    }
+    } }
 
     // A photo moved to Supabase is a public link ".../product-images/products/<id>/<file>". It keeps its
     // "products/<id>/<file>" name on the phone, so the copy already saved here is still used.
