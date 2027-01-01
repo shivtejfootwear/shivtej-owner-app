@@ -70,7 +70,9 @@ fun DashboardScreen(app: App, nav: Nav) {
     val outCount = sizes.count { it.qty <= 0 }
     val sales = remember(bills) { bills.toSales() }
     val todayBills = bills.filter { it.createdAt >= start }
-    val todaySales = Reports.total(sales, start, Long.MAX_VALUE)
+    val todayRets = returnRows.filter { it.createdAt >= start && it.status != "REJECTED" }.sortedByDescending { it.createdAt }
+    // today's sales after returns: a return takes its refund away, an exchange adds what the customer paid more
+    val todaySales = BillMath.round2(Reports.total(sales, start, Long.MAX_VALUE) - todayRets.sumOf { it.refund })
     val todayDiscount = Reports.discount(sales, start, Long.MAX_VALUE)
     val pending = orders.count { it.orderStatus == "New" }
     val activeStaff = staff.count { it.active }
@@ -320,6 +322,16 @@ fun DashboardScreen(app: App, nav: Nav) {
                         Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Receipt(b.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(b.billNo, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             Text(moneyG(app, b.total), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    todayRets.forEach { r ->
+                        val refNo = if (r.refType == "BILL") (bills.firstOrNull { it.id == r.refId }?.billNo ?: "") else ""
+                        Row(Modifier.fillMaxWidth().clickable { nav.go(Route.TodayBills) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text((if (r.kind == "EXCHANGE") "Exchange" else "Return") + " · " + refNo.ifBlank { r.refId.takeLast(6).uppercase() },
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(signedMoney(app, -r.refund), fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                color = if (r.refund < 0.0) GreenOk else RedOut)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }

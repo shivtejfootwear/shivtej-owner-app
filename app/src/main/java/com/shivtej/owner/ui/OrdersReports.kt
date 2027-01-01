@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shivtej.owner.App
 import com.shivtej.owner.data.*
+import com.shivtej.owner.util.BillMath
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -365,7 +366,7 @@ private fun BillRowsList(app: App, list: List<BillE>, nav: Nav, fmt: SimpleDateF
 
 /** One bill on its own: number, time, its own total and pieces, and the items in it. Tap = this bill only. */
 @Composable
-private fun BillCard(app: App, bill: BillE, fmt: SimpleDateFormat, highlight: ((BillItem) -> Boolean)? = null, onClick: () -> Unit) {
+private fun BillCard(app: App, bill: BillE, fmt: SimpleDateFormat, highlight: ((BillItem) -> Boolean)? = null, amountColor: Color? = null, onClick: () -> Unit) {
     val items = remember(bill.itemsJson) { parseBillItems(bill.itemsJson) }
     val pcs = items.sumOf { it.qty }
     val marked = highlight != null
@@ -382,7 +383,7 @@ private fun BillCard(app: App, bill: BillE, fmt: SimpleDateFormat, highlight: ((
                     Text("${fmt.format(Date(bill.createdAt))} · ${bill.method}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(money(app, bill.total), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(money(app, bill.total), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = amountColor ?: MaterialTheme.colorScheme.primary)
                     Text("$pcs ${if (pcs == 1) "pc" else "pcs"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!bill.synced) Text("waiting to sync", fontSize = 10.sp, color = AmberLow)
                 }
@@ -402,22 +403,98 @@ private fun BillCard(app: App, bill: BillE, fmt: SimpleDateFormat, highlight: ((
     }
 }
 
-/** Dashboard "Today's Bills" / "Today's POS Sales": today's bills straight away, each bill separate. */
+/**
+ * Dashboard "Today's Bills" / "Today's POS Sales": today's bills, returns and exchanges, each on its own.
+ * A bill adds its total; a return takes its refund away; an exchange adds what the customer paid more.
+ * Green with plus = money in, red with minus = money out.
+ */
 @Composable
 fun TodayBillsScreen(app: App, nav: Nav) {
     val bills by app.repo.bills.collectAsStateWithLifecycle(emptyList())
+    val returnRows by app.repo.returns.collectAsStateWithLifecycle(emptyList())
     val fmt = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
-    val today = bills.filter { it.createdAt >= startOfToday() }.sortedByDescending { it.createdAt }
+    val start = startOfToday()
+    val today = bills.filter { it.createdAt >= start }.sortedByDescending { it.createdAt }
+    val todayRets = returnRows.filter { it.createdAt >= start && it.status != "REJECTED" }.sortedByDescending { it.createdAt }
+    val billNos = remember(bills) { bills.associate { it.id to it.billNo } }
+    val exchanges = todayRets.filter { it.kind == "EXCHANGE" }
+    val returns = todayRets.filter { it.kind != "EXCHANGE" }
+    val billsTotal = today.sumOf { it.total }
+    val exchangeIn = exchanges.sumOf { -it.refund }     // customer paid more = money in
+    val returnsOut = returns.sumOf { it.refund }         // money given back = money out
+    val netTotal = BillMath.round2(billsTotal + exchangeIn - returnsOut)
+    val merged: List<Any> = buildList<Any> { addAll(today); addAll(todayRets) }.sortedByDescending { createdOf(it) }
+    val summary = buildList {
+        add("${today.size} ${if (today.size == 1) "bill" else "bills"}")
+        if (exchanges.isNotEmpty()) add("${exchanges.size} exchange")
+        if (returns.isNotEmpty()) add("${returns.size} return")
+    }.joinToString(" · ")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-            Text("${today.size} ${if (today.size == 1) "bill" else "bills"}", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(money(app, today.sumOf { it.total }), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Row(Modifier.fillMaxWidth()) {
+            Text(summary, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(money(app, netTotal), fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
-        if (today.isEmpty()) Text("No bills today.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        BillRowsList(app, today, nav, fmt)
+        Text(
+            "Bills ${money(app, billsTotal)} · Exchange ${signedMoney(app, exchangeIn)} · Returns ${signedMoney(app, -returnsOut)}",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp)
+        )
+        if (merged.isEmpty()) Text("No bills today.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        merged.forEach { x ->
+            when (x) {
+                is BillE -> BillCard(app, x, fmt, amountColor = GreenOk) { nav.go(Route.Receipt(x.id)) }
+                is ReturnE -> ReturnTodayCard(app, x, fmt, billNos)
+            }
+        }
         TextButton(onClick = { nav.go(Route.Reports) }, modifier = Modifier.padding(top = 8.dp)) { Text("Full reports →") }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/** A return or an exchange made today: the bill it came from, the items back and given, and the money. */
+@Composable
+private fun ReturnTodayCard(app: App, r: ReturnE, fmt: SimpleDateFormat, billNos: Map<String, String>) {
+    val isEx = r.kind == "EXCHANGE"
+    val back = remember(r.itemsInJson) { parseBillItems(r.itemsInJson) }
+    val given = remember(r.itemsOutJson) { parseBillItems(r.itemsOutJson) }
+    val ref = if (r.refType == "BILL") billNos[r.refId].orEmpty() else ""
+    val refText = ref.ifBlank { r.refId.takeLast(6).uppercase() }
+    val kindWord = if (isEx) "Exchange" else "Return"
+    val moneyIn = r.refund < 0.0                          // customer paid more
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        border = androidx.compose.foundation.BorderStroke(if (isEx) 2.dp else 1.dp,
+            if (isEx) Color(0xFF00838F) else MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("$kindWord · ${if (r.refType == "BILL") "Bill" else "Order"} $refText", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("${fmt.format(Date(r.createdAt))} · ${r.reason}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                Text(signedMoney(app, -r.refund), fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                    color = if (moneyIn) GreenOk else RedOut)
+            }
+            back.forEach { l -> Text("Back · ${itemLine(app, l)}", fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp)) }
+            given.forEach { l -> Text("Given · ${itemLine(app, l)}", fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp)) }
+        }
+    }
+}
+
+private fun itemLine(app: App, l: BillItem): String =
+    listOf(l.article.ifBlank { l.name }, l.colour, l.size).filter { it.isNotBlank() }.joinToString(" · ") +
+        (if (l.qty > 1) " × ${l.qty}" else "") + "   " + money(app, l.price * l.qty)
+
+/** +₹200 for money in, −₹200 for money out, ₹0 for none. */
+internal fun signedMoney(app: App, v: Double): String = when {
+    v > 0.0 -> "+" + money(app, v)
+    v < 0.0 -> "−" + money(app, -v)
+    else -> money(app, 0.0)
+}
+
+private fun createdOf(x: Any): Long = when (x) {
+    is BillE -> x.createdAt
+    is ReturnE -> x.createdAt
+    else -> 0L
 }
 
 @Composable
