@@ -300,6 +300,10 @@ class Prefs(ctx: Context) {
     var productsPagedV1: Boolean
         get() = sp.getBoolean("products_paged_v1", false)
         set(v) = sp.edit().putBoolean("products_paged_v1", v).apply()
+    /** Once: a full product read dropped the products this phone had that the server no longer has (stale stock counts). */
+    var productsReconciledV1: Boolean
+        get() = sp.getBoolean("products_reconciled_v1", false)
+        set(v) = sp.edit().putBoolean("products_reconciled_v1", v).apply()
     var stockCheckSound: Boolean        // sounds during the stock check (on by default)
         get() = sp.getBoolean("stock_check_sound", true)
         set(v) = sp.edit().putBoolean("stock_check_sound", v).apply()

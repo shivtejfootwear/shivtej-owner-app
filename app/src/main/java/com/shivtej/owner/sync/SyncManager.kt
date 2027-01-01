@@ -64,6 +64,8 @@ class SyncManager(
     private var update21Missing = false
     /** Set while a sync run finds that the update-24 SQL (categories under product types, capital letters) is not installed yet. */
     private var update24Missing = false
+    /** Set when a product pull left some products for later (an unsent change here): the marks are not saved, so the next check asks again. */
+    private var productsHeld = false
 
     private val UPDATE2_OPS = setOf("UPSERT_STAFF", "UPSERT_CUSTOMER", "UPSERT_SUPPLIER", "CREATE_PURCHASE", "ADD_SUPPLIER_PAYMENT")
     private val UPDATE4_OPS = setOf("ADD_CUSTOMER_PAYMENT", "SET_CUSTOMER_PHOTO", "SET_SUPPLIER_PHOTO")
@@ -102,7 +104,8 @@ class SyncManager(
         } ?: return
         val now = marks.toString()
         if (now == prefs.lastMarks) return
-        if (syncNow()) prefs.lastMarks = now
+        // when a product was left for later, the marks are not saved: the next minute asks again until it is written
+        if (syncNow() && !productsHeld) prefs.lastMarks = now
     }
 
     /** A quick refresh before a bill: skipped when a sync is running now or finished in the last [maxAgeMs]. */
@@ -122,6 +125,7 @@ class SyncManager(
         update10Missing = false
         update21Missing = false
         update24Missing = false
+        productsHeld = false
         try {
             withContext(Dispatchers.IO) {
                 // settings, size groups and categories: read at most every 10 minutes and at the 9:00 / 18:00 checks.
@@ -536,16 +540,19 @@ class SyncManager(
     // Products: the full list at 9:00 and 18:00 (and the first time); between them only what changed since the last pull.
     private suspend fun pullProducts(code: String) {
         // the whole product list at the 9:00 and 18:00 stock checks (and on the first run); between them only the changed products come
-        val full = prefs.productWatermark.isBlank() || !prefs.productsPagedV1 || fullCheckDue(prefs.lastFullProductPull)
+        // once after this version: a full read, so a phone that kept products the server no longer has is cleaned now
+        val full = prefs.productWatermark.isBlank() || !prefs.productsPagedV1 || !prefs.productsReconciledV1 || fullCheckDue(prefs.lastFullProductPull)
         val arr = try {
             pagedList("owner_list_products_page", code, "id", if (full) null else prefs.productWatermark)
         } catch (e: ApiError) {
             // the paged SQL is not installed yet: nothing changes on this phone, the next pull tries again
             if (e.code == "PGRST202") return else throw e
         }
-        val skipped = repo.applyServerProducts(arr)
-        // removals come only from the server's delete events (pullProductDeletes), never from a list that may be incomplete
-        if (full) { prefs.lastFullProductPull = System.currentTimeMillis(); prefs.productsPagedV1 = true }
+        // a full list is the whole catalogue (read in complete pages), so products it does not have are dropped here;
+        // between the checks only the delete events remove products (pullProductDeletes)
+        val skipped = if (full) repo.applyServerProductsComplete(arr) else repo.applyServerProducts(arr)
+        if (skipped > 0) productsHeld = true
+        if (full) { prefs.lastFullProductPull = System.currentTimeMillis(); prefs.productsPagedV1 = true; prefs.productsReconciledV1 = true }
         // a product left out because this phone has an unsent change keeps the watermark where it was,
         // so that change is asked for again next time; otherwise the next pull starts 10 minutes before the newest change seen
         if (skipped == 0) newestUpdatedAt(arr)?.let { prefs.productWatermark = java.time.Instant.ofEpochMilli(it - 600_000L).toString() }

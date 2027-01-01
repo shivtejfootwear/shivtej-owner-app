@@ -2860,6 +2860,43 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         return skipped
     }
 
+    /**
+     * A complete product list (every product, no filter): the same writes as applyServerProducts, and then this phone also
+     * drops each product the server no longer has. Incremental pulls only hear about deletes that were recorded, so a product
+     * removed on the server earlier stayed on an old phone for ever. A product with an unsent change here is never dropped.
+     */
+    suspend fun applyServerProductsComplete(arr: JSONArray): Int {
+        val skipped = applyServerProducts(arr)
+        val serverIds = HashSet<String>()
+        for (i in 0 until arr.length()) arr.optJSONObject(i)?.optString("id")?.takeIf { it.isNotBlank() }?.let { serverIds.add(it) }
+        var dropped = 0
+        var trimmed = 0
+        change {
+            val protectedIds = dao.openOps().flatMap { listOf(it.refId) + productsTouchedBy(it) }.toSet()
+            for (id in dao.allProductIds()) {
+                if (id in serverIds || id in protectedIds) continue
+                removeProductHere(id)
+                dropped++
+            }
+            // colours and sizes the server no longer has, for the products it does have (a product with an unsent change is left alone)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                if (id.isBlank() || id in protectedIds) continue
+                val (_, vs, ss) = parseProduct(o)
+                if (vs.isEmpty()) continue   // no colour sent for it: keep what this phone has rather than clear it
+                val sizeKeys = ss.map { it.colour + "|" + it.size }.toSet()
+                for (s in dao.sizesOf(id)) if (s.colour + "|" + s.size !in sizeKeys) {
+                    dao.delSizeRow(id, s.colour, s.size); dao.delPiecesRow(id, s.colour, s.size); trimmed++
+                }
+                val colours = vs.map { it.colour }.toSet()
+                for (v in dao.variantsOf(id)) if (v.colour !in colours) { dao.delVariantRow(id, v.colour); trimmed++ }
+            }
+        }
+        if (dropped > 0 || trimmed > 0) onChanged()
+        return skipped
+    }
+
     /** Server product rows already written in this app run (by id). */
     private val productRowHash = HashMap<String, Int>()
 
