@@ -1058,8 +1058,21 @@ fun ReceiptScreen(app: App, nav: Nav, billId: String, focus: String = "") {
         Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Image(r.bmp.asImageBitmap(), "Receipt", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
         }
-        Text(if (b.synced) "Saved and synced" else "Saved on this phone - will sync when online",
-            color = if (b.synced) GreenOk else AmberLow, modifier = Modifier.padding(vertical = 8.dp))
+        // the phone that made this bill, shown right here on the receipt screen (not printed on paper)
+        val madeOn = BillMeta.deviceOf(b.metaJson)
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (b.synced) "Saved and synced" else "Saved on this phone - will sync when online",
+                color = if (b.synced) GreenOk else AmberLow, modifier = Modifier.weight(1f))
+            if (madeOn.isNotBlank()) {
+                Surface(shape = RoundedCornerShape(50), color = Color(0xFFEEEEEE)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Smartphone, null, Modifier.size(18.dp), tint = Color(0xFF333333))
+                        Spacer(Modifier.width(6.dp))
+                        Text(madeOn, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF222222))
+                    }
+                }
+            }
+        }
         // bill history: created, deleted, restored, edited (with what it was)
         run {
             val hf = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.ENGLISH) }
