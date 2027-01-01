@@ -134,6 +134,8 @@ class SyncManager(
                     prefs.lastSlowPull = System.currentTimeMillis()
                 }
                 queueShopBackupIfDue()
+                // a fresh block of bill numbers before this phone runs short (only works with internet)
+                repo.fetchBillBlockIfLow()
                 push()
                 pull(slow)
                 // after the products are downloaded: categories saved on products go back into the list (and up to the server)
@@ -550,8 +552,9 @@ class SyncManager(
     }
 
     /** Bills changed since the last pull (the server sends the time of each change), read in pages. Waits if the paged SQL is not installed yet. */
-    private suspend fun pullBills(code: String) {
-        val since = prefs.billWatermark.ifBlank { "1970-01-01T00:00:00Z" }
+    private suspend fun pullBills(code: String, full: Boolean) {
+        // bills of EVERY phone come here; the whole list comes at the 9:00 / 18:00 checks so no bill can be missed
+        val since = if (full) null else prefs.billWatermark.ifBlank { "1970-01-01T00:00:00Z" }
         val bills = try {
             pagedList("owner_list_bills_page", code, "id", since)
         } catch (e: ApiError) {
@@ -634,7 +637,7 @@ class SyncManager(
         pullSince("owner_list_orders_page", "orders", "id", full) { repo.applyServerOrders(it) }
         pullSince("owner_list_customers_page", "customers", "mobile", full) { repo.applyServerCustomers(it) }
         repo.resetSoldFromServer()   // once: the sold list is rebuilt from the server bills (waits while a change is still to be sent)
-        pullBills(code)
+        pullBills(code, full)
         (Api.rpc("owner_stock_log", a(code).put("p_after", prefs.lastLogId)) as? JSONArray)?.let {
             val max = repo.applyServerLog(it)
             if (max > prefs.lastLogId) prefs.lastLogId = max

@@ -441,6 +441,12 @@ object Invoice {
             val fp = paint(22f, grey, false, Paint.Align.CENTER)
             for (l in wrap(d.shop.footer, fp, inner - 40f)) { c.drawText(l, W / 2f, y + 22f, fp); y += 29f }
         }
+        // the phone name: only on this picture (PDF / WhatsApp), the printed bill is drawn by layoutThermal, which does not show it
+        if (d.madeBy.isNotBlank()) {
+            val mp = paint(20f, grey, false, Paint.Align.CENTER)
+            c.drawText(fit(d.madeBy, mp, inner), W / 2f, y + 22f, mp)
+            y += 36f
+        }
         return y + 24f
     }
 

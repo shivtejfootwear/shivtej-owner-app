@@ -20,6 +20,7 @@ import java.time.OffsetDateTime
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import com.shivtej.owner.net.Api
 import com.shivtej.owner.util.BillMath
 import com.shivtej.owner.util.Ledger
 import com.shivtej.owner.util.MathLine
@@ -869,19 +870,95 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
      * on this phone (bills from other phones and the server included) and the saved counter (Bill settings).
      */
     private suspend fun nextBillNo(): String {
-        val n = highestBillSerial() + 1
+        val n = takeBillSerial()
         prefs.billCounter = n
-        return billPrefix() + SimpleDateFormat("yyMMdd", Locale.US).format(Date()) + "-" + n.toString().padStart(4, '0')
+        return n.toString()
     }
 
-    private fun billPrefix(): String = prefs.billPrefix.trim().uppercase().ifBlank { "B" }
+    /**
+     * Bill numbers are plain numbers (343). They come from a block the SERVER gives this phone: blocks of 5000 numbers
+     * (343-5000, then 5001-10000, ...). No two phones get the same block, so two phones can not print the same number,
+     * even when both were offline. When the block is used up and there is no internet, billing stops with a message.
+     */
+    private suspend fun takeBillSerial(): Int {
+        if (prefs.billBlockNext > prefs.billBlockEnd) {
+            if (prefs.billQueuedNext <= prefs.billQueuedEnd) {   // a block was fetched in advance: use it now
+                prefs.billBlockNext = prefs.billQueuedNext
+                prefs.billBlockEnd = prefs.billQueuedEnd
+                prefs.billQueuedNext = 0
+                prefs.billQueuedEnd = -1
+            } else fetchBillBlock()
+        }
+        val n = prefs.billBlockNext
+        if (n > prefs.billBlockEnd) throw IllegalStateException("No bill numbers left on this phone. Connect to the internet once, then bill again.")
+        prefs.billBlockNext = n + 1
+        return n
+    }
+
+    /** Asks the server for a new block of bill numbers. It becomes the current block if that one is used up, otherwise the queued one. Offline it does nothing. */
+    suspend fun fetchBillBlock() = withContext(Dispatchers.IO) {
+        runCatching {
+            val r = Api.rpc("owner_bill_block", JSONObject().put("p_code", prefs.ownerCode)
+                .put("p_device", prefs.billDeviceId).put("p_name", prefs.billDeviceName)) as? JSONObject ?: return@runCatching
+            val start = r.getInt("start")
+            val end = r.getInt("end")
+            r.optString("name").takeIf { it.isNotBlank() }?.let { prefs.billDeviceName = it }
+            if (prefs.billBlockNext > prefs.billBlockEnd) {
+                prefs.billBlockNext = start
+                prefs.billBlockEnd = end
+            } else {
+                prefs.billQueuedNext = start
+                prefs.billQueuedEnd = end
+            }
+        }
+    }
+
+    /**
+     * Called on every sync (while there is internet). Once an hour this phone tells the server it is online. If the server
+     * gave this phone's open numbers to another phone (not seen for 45 days), the numbers left here are dropped.
+     * Then the next block is fetched before the current one runs short.
+     */
+    suspend fun fetchBillBlockIfLow() {
+        val now = System.currentTimeMillis()
+        if (now - prefs.billLastSeenPing > 3_600_000L) {
+            val open = withContext(Dispatchers.IO) {
+                runCatching {
+                    (Api.rpc("owner_bill_device_seen", JSONObject().put("p_code", prefs.ownerCode)
+                        .put("p_device", prefs.billDeviceId)) as? JSONObject)?.optInt("open", -1) ?: -1
+                }.getOrDefault(-1)
+            }
+            if (open >= 0) prefs.billLastSeenPing = now
+            if (open == 0) {
+                prefs.billBlockNext = 0; prefs.billBlockEnd = -1
+                prefs.billQueuedNext = 0; prefs.billQueuedEnd = -1
+            }
+        }
+        val queued = prefs.billQueuedNext <= prefs.billQueuedEnd
+        if (!queued && prefs.billBlockEnd - prefs.billBlockNext < 50) fetchBillBlock()
+    }
+
+    /** Saves the phone name (Shop & Bill Settings). The server makes it unique ("OnePlus 2") and gives back the name kept. Needs internet. */
+    suspend fun renameBillDevice(name: String): String = withContext(Dispatchers.IO) {
+        val want = name.trim().ifBlank { prefs.billDeviceName }
+        val r = Api.rpc("owner_bill_device_rename", JSONObject().put("p_code", prefs.ownerCode)
+            .put("p_device", prefs.billDeviceId).put("p_name", want)) as? JSONObject
+        val kept = r?.optString("name").orEmpty().ifBlank { want }
+        prefs.billDeviceName = kept
+        kept
+    }
 
     suspend fun highestBillSerial(): Int =
         maxOf(prefs.billCounter, dao.allBillNos().maxOfOrNull { it.substringAfterLast('-').toIntOrNull() ?: 0 } ?: 0)
 
-    /** The number the NEXT bill will get (shown on the billing screen; the counter itself only moves when a bill is saved). */
-    suspend fun peekBillNo(): String =
-        billPrefix() + SimpleDateFormat("yyMMdd", Locale.US).format(Date()) + "-" + (highestBillSerial() + 1).toString().padStart(4, '0')
+    /** The number the NEXT bill will get (shown on the billing screen; the counter itself only moves when a bill is saved). "-" when this phone has no block yet. */
+    suspend fun peekBillNo(): String {
+        val n = when {
+            prefs.billBlockNext <= prefs.billBlockEnd -> prefs.billBlockNext
+            prefs.billQueuedNext <= prefs.billQueuedEnd -> prefs.billQueuedNext
+            else -> return "-"
+        }
+        return n.toString()
+    }
 
     /**
      * Saves a POS bill. The stock part is exactly what it always was (one atomic change per line, log id "<billId>#<line>",

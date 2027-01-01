@@ -64,7 +64,9 @@ data class ReceiptData(
     /** the pieces that came back (EXCHANGE / RETURN), at the rate of the old bill */
     val returnLines: List<RLine> = emptyList(),
     /** cash given back (positive) or, negative, the difference the customer paid (EXCHANGE / RETURN) */
-    val refund: Double = 0.0
+    val refund: Double = 0.0,
+    /** the phone name the bill was made on. Shown at the bottom of the PDF / share picture only, never on the printed bill */
+    val madeBy: String = ""
 ) {
     /** A GST bill (TAX INVOICE): a normal sale with GST. Only then the GSTIN and CGST / SGST are shown. */
     val isGst: Boolean get() = kind == "SALE" && (taxAmount > 0.005 || taxPercent > 0.0)

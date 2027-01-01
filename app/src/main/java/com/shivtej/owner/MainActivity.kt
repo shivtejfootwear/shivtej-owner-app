@@ -109,10 +109,54 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun Root(app: App) {
     var code by remember { mutableStateOf(app.prefs.ownerCode) }
+    var named by remember { mutableStateOf(app.prefs.billNameSaved) }
     when {
         code.isBlank() -> SetupScreen(app) { code = it }
+        !named -> PhoneNameScreen(app) { named = true }
         AppLock.locked.value -> PinScreen(app) { AppLock.locked.value = false }
         else -> Shell(app)
+    }
+}
+
+/** Asked once after login: the name of this phone on its bills (the phone make, e.g. OnePlus, is filled in). */
+@Composable
+fun PhoneNameScreen(app: App, onDone: () -> Unit) {
+    var name by remember { mutableStateOf(app.prefs.billDeviceName) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("Name of this phone", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(12.dp))
+        Text("This name is shown at the bottom of the bills made on this phone (PDF / WhatsApp). It is not printed on paper. " +
+            "You can change it later in Shop & Bill Settings.")
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = name, onValueChange = { name = it.take(30) },
+            label = { Text("Phone name (e.g. OnePlus)") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(
+            enabled = name.isNotBlank() && !busy,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            onClick = {
+                busy = true
+                scope.launch {
+                    // the server makes the name unique ("OnePlus 2" when another phone has it). Offline: the name typed is kept here.
+                    try {
+                        app.repo.renameBillDevice(name)
+                    } catch (e: Exception) {
+                        app.prefs.billDeviceName = name.trim()
+                    }
+                    app.prefs.billNameSaved = true
+                    busy = false
+                    onDone()
+                }
+            }
+        ) { Text(if (busy) "Saving..." else "Save and continue") }
     }
 }
 
@@ -290,6 +334,7 @@ fun Shell(app: App) {
             DrawerItem("Dashboard", Icons.Filled.Dashboard, Route.Dashboard, DrawerRed),
             DrawerItem("Day close", Icons.Filled.AccountBalanceWallet, Route.DayClose, DrawerRed),
             DrawerItem("POS Billing", Icons.Filled.PointOfSale, Route.Pos, DrawerRed),
+            DrawerItem("All bills (by number)", Icons.Filled.Receipt, Route.AllBills, DrawerRed),
             DrawerItem("Online Orders", Icons.Filled.ShoppingCart, Route.Orders("all"), DrawerRed),
             DrawerItem("Shipping", Icons.Filled.LocalShipping, Route.Orders("shipping"), DrawerRed)
         )),
@@ -396,6 +441,7 @@ fun Shell(app: App) {
         Route.AdminPortal -> "Admin Portal"
         Route.CustomerNumbers -> "Customer numbers"
         Route.DeletedBills -> "Deleted bills"
+        Route.AllBills -> "All bills"
         Route.Catalog -> "Catalog"
         Route.StaffBills -> "Staff Bills"
         Route.StockCheck -> "Stock check"
@@ -549,6 +595,7 @@ fun Shell(app: App) {
                     Route.AdminPortal -> AdminPortalScreen(app, nav)
                     Route.CustomerNumbers -> CustomerNumbersScreen(app)
                     Route.DeletedBills -> DeletedBillsScreen(app, nav)
+                    Route.AllBills -> AllBillsScreen(app, nav)
                     Route.Catalog -> CatalogScreen(app)
                     Route.StaffBills -> StaffBillsScreen(app, nav)
                     Route.StockCheck -> StockCheckPage(app)

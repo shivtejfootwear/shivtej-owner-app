@@ -38,7 +38,7 @@ import java.time.format.DateTimeFormatter
  * Owner app > Staff > "Managers app": who may use the Shivtej Managers app (catalog), and where they were in shop hours.
  *  - Give access: a 6-digit code for one staff member (works once, 24 hours, one phone).
  *  - Close access: the staff app logs out at once and can not open the catalog again (a new code gives access again).
- *  - Location: last point and today's points, opened in Google Maps. Only shop hours are recorded.
+ *  - Location: only the last point is kept (one row per staff). It is shown in Google Maps when you press Show location. Only shop hours are recorded.
  */
 
 private data class AppAccess(
@@ -48,10 +48,6 @@ private data class AppAccess(
     val intervalSec: Int
 )
 
-/** How often the location is sent (seconds) -> label. Live = every 15 seconds. */
-private val INTERVALS = listOf(15 to "Live (every 15 sec)", 60 to "Every 1 min", 300 to "Every 5 min", 600 to "Every 10 min",
-    1800 to "Every 30 min", 3600 to "Every 1 hour", 7200 to "Every 2 hours")
-private fun intervalLabel(sec: Int) = INTERVALS.firstOrNull { it.first == sec }?.second ?: "Every ${sec / 60} min"
 
 private fun JSONObject.dbl(k: String): Double? = if (isNull(k) || !has(k)) null else optDouble(k).takeIf { !it.isNaN() }
 private fun JSONObject.txt(k: String): String = if (isNull(k)) "" else optString(k, "")
@@ -102,7 +98,6 @@ fun StaffAppTab(app: App) {
     var error by remember { mutableStateOf<String?>(null) }
     var newCode by remember { mutableStateOf<Pair<String, String>?>(null) }   // staff name to code
     var closing by remember { mutableStateOf<StaffE?>(null) }
-    var trailOf by remember { mutableStateOf<StaffE?>(null) }
     var editHours by remember { mutableStateOf(false) }
 
     fun msg(e: Exception): String {
@@ -128,22 +123,12 @@ fun StaffAppTab(app: App) {
         } catch (e: Exception) { if (!quiet) error = msg(e) } finally { loading = false }
     }
     LaunchedEffect(Unit) { load() }
-    // keeps the locations fresh while this screen is open: every 15 seconds when someone is on Live, else every minute
+    // keeps the list fresh while this screen is open: every minute
     LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(if (access.values.any { it.active && it.intervalSec <= 15 }) 15_000L else 60_000L)
+            kotlinx.coroutines.delay(60_000L)
             load(quiet = true)
         }
-    }
-
-    fun setInterval(s: StaffE, sec: Int) = scope.launch {
-        try {
-            withContext(Dispatchers.IO) {
-                Api.rpc("owner_staff_app_interval", JSONObject().put("p_code", code).put("p_staff_id", s.id).put("p_sec", sec))
-            }
-            toast(ctx, "${s.name}: ${intervalLabel(sec)}. The phone switches within about 2 minutes.")
-            load(quiet = true)
-        } catch (e: Exception) { toast(ctx, msg(e)) }
     }
 
     fun giveCode(s: StaffE) = scope.launch {
@@ -158,6 +143,19 @@ fun StaffAppTab(app: App) {
     }
 
     fun open(url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+
+    /** Live on click: asks the server for the newest point of this staff and opens it in Google Maps. */
+    fun showLocation(s: StaffE) = scope.launch {
+        try {
+            val r = withContext(Dispatchers.IO) { Api.rpc("owner_staff_app_list", JSONObject().put("p_code", code)) } as JSONObject
+            val arr = r.optJSONArray("staff") ?: JSONArray()
+            val fresh = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parseAccess) }.firstOrNull { it.staffId == s.id }
+            val lat = fresh?.lat
+            val lng = fresh?.lng
+            if (lat != null && lng != null) open(mapUrl(lat, lng)) else toast(ctx, "No location yet for ${s.name}.")
+            load(quiet = true)
+        } catch (e: Exception) { toast(ctx, msg(e)) }
+    }
 
     val people = staff.filter { it.active || access[it.id]?.let { a -> a.active } == true }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -206,31 +204,10 @@ fun StaffAppTab(app: App) {
                         Text(line, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                             color = if (a.status == "ok") MaterialTheme.colorScheme.onSurface else RedOut)
                     }
-                    if (a != null && a.active) {
-                        var menu by remember { mutableStateOf(false) }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Location: ", fontSize = 13.sp)
-                            Box {
-                                AssistChip(
-                                    onClick = { menu = true },
-                                    label = { Text(intervalLabel(a.intervalSec), fontWeight = FontWeight.Bold,
-                                        color = if (a.intervalSec <= 15) RedOut else Color.Unspecified) },
-                                    trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) }
-                                )
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    INTERVALS.forEach { (sec, label) ->
-                                        DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; setInterval(s, sec) })
-                                    }
-                                }
-                            }
-                            if (a.intervalSec <= 15) Text("  ● LIVE", color = RedOut, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                        }
-                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        if (a?.lat != null && a.lng != null) OutlinedButton(onClick = { open(mapUrl(a.lat, a.lng)) }) {
-                            Icon(Icons.Filled.Place, null, Modifier.size(18.dp)); Text(" Map")
+                        if (a != null && a.active) OutlinedButton(onClick = { showLocation(s) }) {
+                            Icon(Icons.Filled.Place, null, Modifier.size(18.dp)); Text(" Show location")
                         }
-                        if (a != null) OutlinedButton(onClick = { trailOf = s }) { Text("Today") }
                         if (a != null && a.active) TextButton(onClick = { closing = s }) { Text("Close access", color = RedOut) }
                     }
                     Button(
@@ -275,7 +252,6 @@ fun StaffAppTab(app: App) {
         )
     }
 
-    trailOf?.let { s -> TrailDialog(app, s, ::open) { trailOf = null } }
 
     if (editHours) HoursDialog(startMin, endMin, onDismiss = { editHours = false }) { st, en ->
         scope.launch {
@@ -287,75 +263,6 @@ fun StaffAppTab(app: App) {
             } catch (e: Exception) { toast(ctx, msg(e)) }
         }
     }
-}
-
-/** Location points of one day, with a Map link for each. */
-@Composable
-private fun TrailDialog(app: App, s: StaffE, open: (String) -> Unit, onClose: () -> Unit) {
-    var day by remember { mutableStateOf(LocalDate.now()) }
-    var points by remember { mutableStateOf<List<JSONObject>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(day) {
-        points = null; error = null
-        try {
-            val a = withContext(Dispatchers.IO) {
-                Api.rpc("owner_staff_app_trail", JSONObject().put("p_code", app.prefs.ownerCode).put("p_staff_id", s.id)
-                    .put("p_day", day.toString()))
-            } as? JSONArray ?: JSONArray()
-            // Live saves a point every 15 seconds: the list shows at most one point per minute (GPS-off rows always)
-            var last = 0L
-            points = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { p ->
-                val t = runCatching { OffsetDateTime.parse(p.optString("at")).toInstant().toEpochMilli() }.getOrDefault(0L)
-                val keep = p.optString("status") != "ok" || t - last >= 60_000L
-                if (keep) last = t
-                keep
-            }
-        } catch (e: Exception) { error = "Could not load. Check the internet." }
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = {
-            Column {
-                Text(s.name, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { day = day.minusDays(1) }) { Icon(Icons.Filled.ChevronLeft, "Previous day") }
-                    Text(if (day == LocalDate.now()) "Today" else day.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
-                        fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { day = day.plusDays(1) }, enabled = day.isBefore(LocalDate.now())) {
-                        Icon(Icons.Filled.ChevronRight, "Next day")
-                    }
-                }
-            }
-        },
-        text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                val list = points
-                when {
-                    error != null -> Text(error ?: "", color = MaterialTheme.colorScheme.error)
-                    list == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    list.isEmpty() -> Text("No location saved on this day.")
-                    else -> list.forEach { p ->
-                        val t = runCatching {
-                            OffsetDateTime.parse(p.optString("at")).atZoneSameInstant(ZoneId.systemDefault()).format(timeFmt)
-                        }.getOrDefault("")
-                        val lat = p.dbl("lat"); val lng = p.dbl("lng")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(t, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(78.dp))
-                            Text(when (p.optString("status")) {
-                                "gps_off" -> "GPS OFF"
-                                "no_permission" -> "Permission off"
-                                else -> if (p.isNull("acc")) "Location" else "Location (±${p.optInt("acc")} m)"
-                            }, fontSize = 13.sp, modifier = Modifier.weight(1f),
-                                color = if (p.optString("status") == "ok") Color.Unspecified else RedOut)
-                            if (lat != null && lng != null) TextButton(onClick = { open(mapUrl(lat, lng)) }) { Text("Map") }
-                        }
-                        HorizontalDivider()
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } }
-    )
 }
 
 @Composable

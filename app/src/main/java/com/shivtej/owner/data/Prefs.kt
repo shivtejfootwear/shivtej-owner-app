@@ -116,6 +116,38 @@ class Prefs(ctx: Context) {
     var billCounter: Int
         get() = sp.getInt("bill_counter", 0)
         set(v) = sp.edit().putInt("bill_counter", v).apply()
+    /** This phone's own id for bill numbers. Made once and kept. */
+    var billDeviceId: String
+        get() = sp.getString("bill_device_id", null) ?: java.util.UUID.randomUUID().toString().also { sp.edit().putString("bill_device_id", it).apply() }
+        set(v) = sp.edit().putString("bill_device_id", v).apply()
+    /** The block of bill numbers the server gave this phone: the next number to use, and the last number of the block. */
+    var billBlockNext: Int
+        get() = sp.getInt("bill_block_next", 0)
+        set(v) = sp.edit().putInt("bill_block_next", v).apply()
+    var billBlockEnd: Int
+        get() = sp.getInt("bill_block_end", -1)
+        set(v) = sp.edit().putInt("bill_block_end", v).apply()
+    /** The next block, fetched early, used as soon as the current block is used up (no number is thrown away). */
+    var billQueuedNext: Int
+        get() = sp.getInt("bill_queued_next", 0)
+        set(v) = sp.edit().putInt("bill_queued_next", v).apply()
+    var billQueuedEnd: Int
+        get() = sp.getInt("bill_queued_end", -1)
+        set(v) = sp.edit().putInt("bill_queued_end", v).apply()
+    /** The name of this phone on its bills: the phone make at first (OnePlus, Samsung), changed in Shop & Bill Settings. */
+    var billDeviceName: String
+        get() = sp.getString("bill_device_name", null)?.takeIf { it.isNotBlank() } ?: defaultDeviceName()
+        set(v) = sp.edit().putString("bill_device_name", v).apply()
+    /** The phone name was asked at login (once). Phones that update the app are asked again once. */
+    var billNameSaved: Boolean
+        get() = sp.getBoolean("bill_name_saved", false)
+        set(v) = sp.edit().putBoolean("bill_name_saved", v).apply()
+    /** When this phone last told the server that it is online (millis). Done about once an hour, not on every sync. */
+    var billLastSeenPing: Long
+        get() = sp.getLong("bill_last_seen_ping", 0L)
+        set(v) = sp.edit().putLong("bill_last_seen_ping", v).apply()
+    private fun defaultDeviceName(): String =
+        android.os.Build.MANUFACTURER.orEmpty().trim().replaceFirstChar { it.uppercaseChar() }.ifBlank { "Phone" }
     /** Bill settings: the letters before the bill number (B261221-0169) */
     /** Google account (email) where customer numbers are saved as contacts. "" = not chosen yet. */
     var gContactsAccount: String

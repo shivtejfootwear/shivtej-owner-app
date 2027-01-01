@@ -210,39 +210,44 @@ private fun QrPreview(title: String, text: String) {
 
 
 /**
- * Bill settings (like myBillBook): the letters before the bill number, the next number (it can only go up, so a number
- * never repeats), and the UPI ID for the "Scan to pay" QR printed on the bill.
+ * Bill settings: the name of this phone on its bills (shown on the PDF / WhatsApp picture, never on the printed paper),
+ * the bill numbers this phone has now (plain numbers, blocks of 5000 from the server), and the UPI ID for "Scan to pay".
  */
 @Composable
 private fun BillNumberSettings(app: App) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var prefix by remember { mutableStateOf(app.prefs.billPrefix) }
-    var next by remember { mutableStateOf("") }
-    var lowest by remember { mutableIntStateOf(1) }
+    var phoneName by remember { mutableStateOf(app.prefs.billDeviceName) }
     var upi by remember { mutableStateOf(app.prefs.upiId) }
-    LaunchedEffect(Unit) { lowest = app.repo.highestBillSerial() + 1; next = lowest.toString() }
+    var busy by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(prefix, { prefix = it.uppercase().filter { c -> c.isLetter() }.take(4) }, label = { Text("Prefix") },
-                singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(next, { next = it.filter { c -> c.isDigit() }.take(5) }, label = { Text("Next number") },
-                singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-        }
-        Text("Next bill: ${prefix.ifBlank { "B" }}" + java.text.SimpleDateFormat("yyMMdd", java.util.Locale.US).format(java.util.Date()) +
-            "-" + (next.toIntOrNull() ?: lowest).toString().padStart(4, '0') + " · the number never goes back and never repeats (lowest now: $lowest)",
+        OutlinedTextField(phoneName, { phoneName = it.take(30) }, label = { Text("Phone name on bills (e.g. OnePlus)") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        val from = app.prefs.billBlockNext
+        val to = app.prefs.billBlockEnd
+        Text(
+            if (from <= to) "Bill numbers on this phone now: $from to $to" else "This phone has no bill numbers left. Connect to the internet once.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text("The phone name is printed on the PDF / WhatsApp bill, not on the paper bill. Same name on two phones becomes \"OnePlus 2\".",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(upi, { upi = it.trim().take(60) }, label = { Text("UPI ID for \"Scan to pay\" QR on the bill (empty = no QR)") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(onClick = {
-            val n = next.toIntOrNull() ?: lowest
-            if (n < lowest) { toast(ctx, "Next number can not be lower than $lowest"); return@Button }
             if (upi.isNotBlank() && !upi.contains('@')) { toast(ctx, "A UPI ID looks like name@bank"); return@Button }
-            app.prefs.billPrefix = prefix.ifBlank { "B" }
-            app.prefs.billCounter = n - 1
             app.prefs.upiId = upi
-            scope.launch { lowest = app.repo.highestBillSerial() + 1 }
-            toast(ctx, "Bill settings saved")
-        }, modifier = Modifier.fillMaxWidth()) { Text("Save bill number and UPI") }
+            if (phoneName.isNotBlank() && phoneName.trim() != app.prefs.billDeviceName) {
+                busy = true
+                scope.launch {
+                    try {
+                        val kept = app.repo.renameBillDevice(phoneName)
+                        phoneName = kept
+                        toast(ctx, "Saved. This phone's name on bills: $kept")
+                    } catch (e: Exception) {
+                        toast(ctx, "Phone name not saved. Connect to the internet and try again.")
+                    } finally { busy = false }
+                }
+            } else toast(ctx, "Bill settings saved")
+        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Save phone name and UPI") }
     }
 }

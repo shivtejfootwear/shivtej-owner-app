@@ -70,7 +70,12 @@ object BillMeta {
 
     /** The text stored in a new bill. */
     fun snapshot(p: Prefs): String =
-        JSONObject().put("shop", shopToJson(currentShop(p))).put("theme", themeToJson(currentTheme(p))).toString()
+        JSONObject().put("shop", shopToJson(currentShop(p))).put("theme", themeToJson(currentTheme(p)))
+            .put("device", p.billDeviceName).put("device_id", p.billDeviceId).toString()
+
+    /** The phone name a bill was made on ("" for bills made before phone names). Shown at the bottom of the PDF / share picture only. */
+    fun deviceOf(metaJson: String): String =
+        try { JSONObject(metaJson).optString("device") } catch (e: Exception) { "" }
 
     /**
      * Bills made before this update were saved without shop details. They are shown with the name / address / phone
@@ -113,7 +118,8 @@ object BillMeta {
             salesPerson = bill.salesPerson, lines = lines,
             totalMrp = mrp, totalDiscount = disc, subTotal = sub, taxPercent = bill.taxPercent, taxAmount = tax,
             grandTotal = bill.total, method = bill.method, amountPaid = bill.paid,
-            balance = if (bill.amountPaid < 0.0) 0.0 else bill.balance
+            balance = if (bill.amountPaid < 0.0) 0.0 else bill.balance,
+            madeBy = deviceOf(bill.metaJson)
         )
         return data to theme.copy(upiId = if (bill.deleted) "" else p.upiId.trim())
     }

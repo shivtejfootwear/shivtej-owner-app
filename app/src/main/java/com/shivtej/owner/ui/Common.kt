@@ -58,6 +58,7 @@ sealed interface Route {
     object ExportData : Route       // Excel (CSV) export
     object MoveMedia : Route        // move product photos between Backblaze B2 and Supabase
     object TodayBills : Route       // today's POS bills, each bill on its own with its own total
+    object AllBills : Route         // every bill by its number; a deleted bill keeps its number and shows dimmed
     object Website : Route          // the shop website opened inside the app, same login
     object WebsiteMrp : Route       // Website MRP switch: brands whose website MRP = selling price
     object Discount : Route         // Discount shortcut: company discount % and the Website MRP switch
