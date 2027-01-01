@@ -87,6 +87,22 @@ class Prefs(ctx: Context) {
     var billWatermark: String
         get() = sp.getString("bill_watermark", "") ?: ""
         set(v) = sp.edit().putString("bill_watermark", v).apply()
+    /** Newest change of one owner list (orders, customers, staff, suppliers, purchases, payments) the server has shown this phone,
+     *  minus a 10-minute overlap. Blank = the whole list next time. */
+    fun listWatermark(name: String): String = sp.getString("list_wm_$name", "") ?: ""
+    fun setListWatermark(name: String, v: String) { sp.edit().putString("list_wm_$name", v).apply() }
+    /** When the whole owner lists were last downloaded (checked at 9:00 and 18:00). */
+    var lastFullListPull: Long
+        get() = sp.getLong("last_full_list_pull", 0L)
+        set(v) = sp.edit().putLong("last_full_list_pull", v).apply()
+    /** When the shop settings, size groups, categories and the bin were last read (at most every 10 minutes). */
+    var lastSlowPull: Long
+        get() = sp.getLong("last_slow_pull", 0L)
+        set(v) = sp.edit().putLong("last_slow_pull", v).apply()
+    /** The change marks the server showed at the last sync that finished (see SyncManager.checkMarks). */
+    var lastMarks: String
+        get() = sp.getString("last_marks", "") ?: ""
+        set(v) = sp.edit().putString("last_marks", v).apply()
     /** Newest product delete the server has shown this phone, minus a 10-minute overlap. Blank = all deletes next time. */
     var productDeleteWatermark: String
         get() = sp.getString("product_delete_watermark", "") ?: ""

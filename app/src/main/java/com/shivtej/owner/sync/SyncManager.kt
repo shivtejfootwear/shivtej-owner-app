@@ -73,6 +73,9 @@ class SyncManager(
     private val UPDATE21_OPS = setOf("SAVE_SIZE_PRESETS")
     private val UPDATE24_OPS = setOf("SAVE_CATEGORY_TREE")
 
+    /** Settings, size groups, categories and the bin are read at most this often (and at the 9:00 / 18:00 checks). */
+    private val SLOW_EVERY_MS = 10 * 60_000L
+
     init {
         scope.launch {
             for (k in kicks) {
@@ -85,6 +88,21 @@ class SyncManager(
     fun kick() {
         kicks.trySend(Unit)
         if (prefs.ownerCode.isNotBlank()) SyncWorker.enqueueNow(ctx)
+    }
+
+    /**
+     * Runs every minute while the app is open: one small call asks the server which lists changed.
+     * A full sync runs only when something did, so an idle phone costs one call a minute.
+     */
+    suspend fun checkMarks() {
+        if (prefs.ownerCode.isBlank() || state.value.running || mutex.isLocked) return
+        // the call blocks, so it runs on the IO thread; a failed check just waits for the next minute
+        val marks = withContext(Dispatchers.IO) {
+            runCatching { Api.rpc("owner_sync_marks", a(prefs.ownerCode)) }.getOrNull()
+        } ?: return
+        val now = marks.toString()
+        if (now == prefs.lastMarks) return
+        if (syncNow()) prefs.lastMarks = now
     }
 
     /** A quick refresh before a bill: skipped when a sync is running now or finished in the last [maxAgeMs]. */
@@ -106,13 +124,18 @@ class SyncManager(
         update24Missing = false
         try {
             withContext(Dispatchers.IO) {
-                // first: a new phone gets the saved shop details before anything is sent, so blank details never overwrite them
-                pullShopSettings()
-                pullSizePresets()
-                pullCategoryTree()
+                // settings, size groups and categories: read at most every 10 minutes and at the 9:00 / 18:00 checks.
+                // A new phone reads them first (nothing saved yet), so blank details never overwrite the saved ones.
+                val slow = System.currentTimeMillis() - prefs.lastSlowPull >= SLOW_EVERY_MS || fullCheckDue(prefs.lastSlowPull)
+                if (slow) {
+                    pullShopSettings()
+                    pullSizePresets()
+                    pullCategoryTree()
+                    prefs.lastSlowPull = System.currentTimeMillis()
+                }
                 queueShopBackupIfDue()
                 push()
-                pull()
+                pull(slow)
                 // after the products are downloaded: categories saved on products go back into the list (and up to the server)
                 repo.restoreCategoriesFromProducts()
             }
@@ -602,44 +625,51 @@ class SyncManager(
     }
 
     // ------------------------------------------------------------------ pull
-    private suspend fun pull() {
+    private suspend fun pull(slow: Boolean) {
         val code = prefs.ownerCode
+        // the lists come as "changed since the last pull"; the whole list comes at the 9:00 and 18:00 checks and the first time
+        val full = fullCheckDue(prefs.lastFullListPull)
         pullProductDeletes(code)   // first: removed products go before the product list is applied
         pullProducts(code)
-        readFullList("owner_list_orders_page", "owner_list_orders", "id")?.let { repo.applyServerOrders(it) }
-        readFullList("owner_list_customers_page", "owner_list_customers", "mobile")?.let { repo.applyServerCustomers(it) }
+        pullSince("owner_list_orders_page", "orders", "id", full) { repo.applyServerOrders(it) }
+        pullSince("owner_list_customers_page", "customers", "mobile", full) { repo.applyServerCustomers(it) }
         repo.resetSoldFromServer()   // once: the sold list is rebuilt from the server bills (waits while a change is still to be sent)
         pullBills(code)
         (Api.rpc("owner_stock_log", a(code).put("p_after", prefs.lastLogId)) as? JSONArray)?.let {
             val max = repo.applyServerLog(it)
             if (max > prefs.lastLogId) prefs.lastLogId = max
         }
-        // update 2 lists: when the extra SQL is not installed yet they are simply skipped (a normal state, not an error)
-        pullUpdate2("owner_list_staff") { repo.applyServerStaff(it) }
-        pullUpdate2("owner_list_pos_customers", "mobile") { repo.applyServerPosCustomers(it) }
-        pullUpdate2("owner_list_suppliers") { repo.applyServerSuppliers(it) }
-        pullUpdate2("owner_list_purchases") { repo.applyServerPurchases(it) }
-        pullUpdate2("owner_list_supplier_payments") { repo.applyServerSupplierPayments(it) }
-        pullUpdate4("owner_list_customer_payments") { repo.applyServerCustomerPayments(it) }
-        // Recycle Bin (update 44): skipped until that SQL is installed
-        try { (Api.rpc("owner_bin_list", a(prefs.ownerCode)) as? JSONArray)?.let { repo.applyServerBin(it) } }
-        catch (e: ApiError) { if (e.code != "PGRST202") throw e }
+        // update 2 / 4 lists: when the extra SQL is not installed yet they are simply skipped (a normal state, not an error)
+        pullSince("owner_list_staff_page", "staff", "id", full, { update2Missing = true }) { repo.applyServerStaff(it) }
+        pullSince("owner_list_pos_customers_page", "pos_customers", "mobile", full, { update2Missing = true }) { repo.applyServerPosCustomers(it) }
+        pullSince("owner_list_suppliers_page", "suppliers", "id", full, { update2Missing = true }) { repo.applyServerSuppliers(it) }
+        pullSince("owner_list_purchases_page", "purchases", "id", full, { update2Missing = true }) { repo.applyServerPurchases(it) }
+        pullSince("owner_list_supplier_payments_page", "supplier_payments", "id", full, { update2Missing = true }) { repo.applyServerSupplierPayments(it) }
+        pullSince("owner_list_customer_payments_page", "customer_payments", "id", full, { update4Missing = true }) { repo.applyServerCustomerPayments(it) }
+        if (slow) {
+            // Recycle Bin (update 44): skipped until that SQL is installed. The bin has no change time, so it is read on the slow pass.
+            try { (Api.rpc("owner_bin_list", a(code)) as? JSONArray)?.let { repo.applyServerBin(it) } }
+            catch (e: ApiError) { if (e.code != "PGRST202") throw e }
+        }
+        if (full) prefs.lastFullListPull = System.currentTimeMillis()
     }
 
-    private suspend fun pullUpdate2(fn: String, keyField: String = "id", apply: suspend (JSONArray) -> Unit) {
-        try {
-            readFullList("${fn}_page", fn, keyField)?.let { apply(it) }
+    /**
+     * One owner list, read as "changed since" this phone's last pull (the whole list when [full] or the first time).
+     * The watermark moves only after the rows are saved and keeps a 10-minute overlap, the same as products.
+     * A deleted row is taken off by the full read at the 9:00 / 18:00 checks.
+     */
+    private suspend fun pullSince(fn: String, name: String, keyField: String, full: Boolean,
+                                  onMissing: () -> Unit = {}, apply: suspend (JSONArray) -> Unit) {
+        val wm = prefs.listWatermark(name)
+        val since = if (full || wm.isBlank()) null else wm
+        val arr = try {
+            pagedList(fn, prefs.ownerCode, keyField, since)
         } catch (e: ApiError) {
-            if (e.code == "PGRST202") update2Missing = true else throw e
+            if (e.code == "PGRST202") { onMissing(); return } else throw e
         }
-    }
-
-    private suspend fun pullUpdate4(fn: String, keyField: String = "id", apply: suspend (JSONArray) -> Unit) {
-        try {
-            readFullList("${fn}_page", fn, keyField)?.let { apply(it) }
-        } catch (e: ApiError) {
-            if (e.code == "PGRST202") update4Missing = true else throw e
-        }
+        apply(arr)
+        newestUpdatedAt(arr)?.let { prefs.setListWatermark(name, java.time.Instant.ofEpochMilli(it - 600_000L).toString()) }
     }
 
     /** Validates the owner code against the server. */

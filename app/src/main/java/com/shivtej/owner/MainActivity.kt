@@ -77,12 +77,12 @@ class MainActivity : ComponentActivity() {
         // lock at start when the PIN is set and the app was away for a day (checked once per app start, not on rotation)
         AppLock.checkAtStart(app.prefs)
 
-        // near real-time: while the app is on screen, sync every 15 seconds when online
+        // while the app is on screen: one small check a minute; a full sync runs only when the server says something changed
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    if (app.net.online.value && app.prefs.ownerCode.isNotBlank()) app.sync.kick()
-                    delay(15_000)
+                    if (app.net.online.value && app.prefs.ownerCode.isNotBlank()) app.sync.checkMarks()
+                    delay(60_000)
                 }
             }
         }

@@ -59,13 +59,16 @@ object Api {
 
     /** Uploads one file (image or PDF) to a public bucket and returns its public URL. */
     fun uploadFile(bucket: String, path: String, bytes: ByteArray, mime: String): String {
-        val req = Request.Builder()
+        val b = Request.Builder()
             .url("$base/storage/v1/object/$bucket/$path")
             .header("apikey", key)
             .header("Content-Type", mime)
             .header("x-upsert", "true")
-            .post(bytes.toRequestBody(mime.toMediaType()))
-            .build()
+        // every upload path carries a new random id, so the file never changes: browsers and the CDN may keep it for a year.
+        // Paths without an id keep the default cache setting.
+        if (Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").containsMatchIn(path))
+            b.header("cache-control", "public, max-age=31536000, immutable")
+        val req = b.post(bytes.toRequestBody(mime.toMediaType())).build()
         client.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) throw fail(resp.code, text)
