@@ -77,11 +77,14 @@ class MainActivity : ComponentActivity() {
         // lock at start when the PIN is set and the app was away for a day (checked once per app start, not on rotation)
         AppLock.checkAtStart(app.prefs)
 
-        // while the app is on screen: one small check a minute; a full sync runs only when the server says something changed
+        // while the app is on screen: a sync of what changed when it opens, then one small check a minute
+        // (the whole product list only at the 9:00 and 18:00 checks)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var opening = true
                 while (true) {
-                    if (app.net.online.value && app.prefs.ownerCode.isNotBlank()) app.sync.checkMarks()
+                    if (app.net.online.value && app.prefs.ownerCode.isNotBlank()) app.sync.checkMarks(force = opening)
+                    opening = false
                     delay(60_000)
                 }
             }

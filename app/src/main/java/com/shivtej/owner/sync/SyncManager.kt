@@ -93,17 +93,19 @@ class SyncManager(
     }
 
     /**
-     * Runs every minute while the app is open: one small call asks the server which lists changed.
-     * A full sync runs only when something did, so an idle phone costs one call a minute.
+     * Runs when the app opens (force = true) and every minute while it is open: one small call asks the server which lists changed.
+     * Only what changed is pulled. The whole product list is read at the 9:00 and 18:00 checks (even when nothing changed),
+     * and once after an update.
      */
-    suspend fun checkMarks() {
+    suspend fun checkMarks(force: Boolean = false) {
         if (prefs.ownerCode.isBlank() || state.value.running || mutex.isLocked) return
         // the call blocks, so it runs on the IO thread; a failed check just waits for the next minute
         val marks = withContext(Dispatchers.IO) {
             runCatching { Api.rpc("owner_sync_marks", a(prefs.ownerCode)) }.getOrNull()
         } ?: return
         val now = marks.toString()
-        if (now == prefs.lastMarks) return
+        val fullDue = !prefs.productsReconciledV1 || fullCheckDue(prefs.lastFullProductPull)
+        if (!force && !fullDue && now == prefs.lastMarks) return
         // when a product was left for later, the marks are not saved: the next minute asks again until it is written
         if (syncNow() && !productsHeld) prefs.lastMarks = now
     }
