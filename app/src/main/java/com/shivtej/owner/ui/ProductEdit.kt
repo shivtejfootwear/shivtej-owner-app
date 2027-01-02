@@ -418,6 +418,18 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                             keepHere(size)
                         }
                     }
+                    // one finished scan: with Barcode check ON a code that is not a valid 13-digit barcode is refused
+                    fun finishScan(size: SizeDraft, code: String) {
+                        if (code.isEmpty()) return
+                        if (app.repo.prefs.barcodeCheck && !isValidEan13(code)) {
+                            Beeps.notScanned(ctx)
+                            toast(ctx, if (code.length != 13 || code.any { it !in '0'..'9' }) "Not 13 digits: scan again" else "Wrong check digit: scan again")
+                            size.scanText = ""
+                            keepHere(size)
+                            return
+                        }
+                        acceptScan(size, code)
+                    }
                     v.sizes.forEach { s ->
                         Column(Modifier.padding(top = 6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -435,22 +447,27 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                                     else v.sizes.remove(s)
                                 }) { Icon(Icons.Filled.Close, "Remove size") }
                             }
-                            // the scanner types here. A full code is added to this size after a short pause (or Enter)
+                            // the scanner types here. Barcode check ON: a valid 13-digit code is added at once; otherwise the
+                            // code is judged after a short pause (or Enter). Barcode check OFF: any scan, as before
                             OutlinedTextField(
                                 s.scanText,
                                 { typed ->
                                     s.scanText = typed
                                     s.scanJob?.cancel()
                                     val code = typed.trim()
-                                    if (isScannedCode(code))
-                                        s.scanJob = scope.launch { delay(500); acceptScan(s, code) }
+                                    val on = app.repo.prefs.barcodeCheck
+                                    if (on && isValidEan13(code)) {
+                                        finishScan(s, code)
+                                    } else if (on && code.isNotEmpty() || isScannedCode(code)) {
+                                        s.scanJob = scope.launch { delay(500); finishScan(s, code) }
+                                    }
                                 },
                                 label = { Text("Scan barcode for this size") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = {
                                     s.scanJob?.cancel()
-                                    acceptScan(s, s.scanText.trim())
+                                    finishScan(s, s.scanText.trim())
                                 }),
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp).focusRequester(s.scanFocus)
                                     .onFocusChanged { if (it.isFocused) openColour = v }
@@ -561,6 +578,7 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
             val c = code.trim()
             when {
                 c.isEmpty() -> Unit
+                app.repo.prefs.barcodeCheck && !isValidEan13(c) -> { Beeps.notScanned(ctx); toast(ctx, "Not scanned: a valid 13-digit barcode is needed") }
                 s.codes.contains(c) -> { Beeps.again(ctx); toast(ctx, "This barcode is already on this size") }
                 draft.takenCodes().contains(c) -> { Beeps.fail(ctx); toast(ctx, "This barcode is already used on this product") }
                 else -> scope.launch {
@@ -594,6 +612,13 @@ internal fun Field(
 
 /** A scanner's code: no spaces, 8 or more characters, with a digit. A typed name is never looked up as a code. */
 internal fun isScannedCode(t: String): Boolean = t.length >= 8 && t.none { it.isWhitespace() } && t.any { it.isDigit() }
+
+/** Barcode check: exactly 13 digits and a right EAN-13 check digit (weights 1,3,1,3 ...). */
+internal fun isValidEan13(t: String): Boolean {
+    if (t.length != 13 || t.any { it !in '0'..'9' }) return false
+    val sum = (0 until 12).sumOf { i -> (t[i] - '0') * (if (i % 2 == 0) 1 else 3) }
+    return (10 - sum % 10) % 10 == (t[12] - '0')
+}
 
 /** Colours offered while typing; the colours already saved on products are added to these. */
 private val COLOUR_START = listOf("BLACK", "BROWN", "TAN", "OLIVE", "WHITE", "NAVY", "BLUE", "RED", "MAROON", "GREY", "BEIGE", "GREEN", "CREAM", "MUSTARD", "PINK", "ORANGE", "YELLOW", "PURPLE", "LAVENDER", "WINE", "D.BRN", "W.CREAM")

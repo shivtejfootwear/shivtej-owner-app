@@ -521,6 +521,7 @@ fun Shell(app: App) {
                         if (route is Route.SupplierDetail) IconButton(onClick = { nav.go(Route.SupplierAbout(route.id)) }) {
                             Icon(Icons.Filled.Info, "Supplier info")
                         }
+                        if (route is Route.ProductEdit && route.id == null) BarcodeCheckSwitch(app)
                         StatusChip(app)
                         IconButton(onClick = { app.sync.kick(); toast(ctx, "Syncing...") }) {
                             Icon(Icons.Filled.Sync, "Sync")
@@ -609,6 +610,23 @@ fun Shell(app: App) {
                 }
             }
         }
+    }
+}
+
+/** Add Item only: "Barcode check" ON/OFF, saved on this phone. ON = a stock scan must be a valid 13-digit barcode. */
+@Composable
+fun BarcodeCheckSwitch(app: App) {
+    var on by remember { mutableStateOf(app.repo.prefs.barcodeCheck) }
+    Row(Modifier.padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Barcode check", color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Switch(
+            checked = on,
+            onCheckedChange = { on = it; app.repo.prefs.barcodeCheck = it },
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = Color(0xFF66BB6A), checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
+                uncheckedTrackColor = Color(0xFFBDBDBD), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent
+            )
+        )
     }
 }
 

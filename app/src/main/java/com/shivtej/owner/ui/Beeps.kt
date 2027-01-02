@@ -95,4 +95,43 @@ object Beeps {
     fun ok(ctx: Context) = play(ctx, OK)
     fun again(ctx: Context) = play(ctx, AGAIN)
     fun fail(ctx: Context) = play(ctx, FAIL)
+
+    /** Barcode check refused a scan: the fail buzz, then the spoken line after it. */
+    fun notScanned(ctx: Context) {
+        fail(ctx)
+        android.os.Handler(android.os.Looper.getMainLooper())
+            .postDelayed({ Speech.say(ctx, "Not scanned. Scan again properly.") }, 500)
+    }
+}
+
+/** Spoken line from the phone's own text-to-speech (built in, free, works offline). */
+object Speech {
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ready = false
+    private var waiting: String? = null
+
+    fun say(ctx: Context, text: String) {
+        if (tts == null) {
+            tts = android.speech.tts.TextToSpeech(ctx.applicationContext) { status ->
+                if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                    runCatching {
+                        tts?.setLanguage(java.util.Locale.US)
+                        tts?.setAudioAttributes(AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    }
+                    ready = true
+                    waiting?.let { speak(it) }
+                    waiting = null
+                } else {
+                    tts = null
+                }
+            }
+        }
+        if (ready) speak(text) else waiting = text
+    }
+
+    private fun speak(text: String) {
+        runCatching { tts?.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "scan") }
+    }
 }

@@ -307,6 +307,9 @@ class Prefs(ctx: Context) {
     var stockCheckSound: Boolean        // sounds during the stock check (on by default)
         get() = sp.getBoolean("stock_check_sound", true)
         set(v) = sp.edit().putBoolean("stock_check_sound", v).apply()
+    var barcodeCheck: Boolean           // Add Item: only a valid 13-digit barcode is added (on by default); off = any scan
+        get() = sp.getBoolean("barcode_check", true)
+        set(v) = sp.edit().putBoolean("barcode_check", v).apply()
     var notOrderKeys: Set<String>       // supplier order list: pieces the owner chose NOT to order (supplier|article|colour|size)
         get() = sp.getStringSet("supplier_not_order", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("supplier_not_order", v).apply()
