@@ -2411,6 +2411,45 @@ class Repo(private val db: AppDb, val prefs: Prefs) {
         onChanged()
     }
 
+    // ---------------------------------------------------------- custom materials (update 51)
+    /** The materials added with "+ Add custom", oldest first, as kept on this phone. */
+    fun customMaterials(): List<CustomMaterial> =
+        CustomMaterials.parse(prefs.customMaterialsJson).sortedBy { it.updatedMs }
+
+    /**
+     * Adds a material on this phone and queues it for the server (ADD_MATERIAL), so every phone gets it.
+     * A name already in the list (any letter case) is not added twice: the one already there is returned.
+     */
+    suspend fun addCustomMaterial(name: String): CustomMaterial {
+        val clean = name.trim()
+        customMaterials().firstOrNull { CustomMaterials.sameName(it.name, clean) }?.let { return it }
+        val m = CustomMaterial(UUID.randomUUID().toString(), clean, System.currentTimeMillis())
+        prefs.customMaterialsJson = CustomMaterials.toJson(customMaterials() + m)
+        enqueue("ADD_MATERIAL", "material", JSONObject().put("id", m.id).put("name", m.name))
+        onChanged()
+        return m
+    }
+
+    /** Material rows read from the server (only the ones changed since the last pull). A name already on this phone is kept once. */
+    fun applyServerMaterials(rows: JSONArray) {
+        val list = customMaterials().toMutableList()
+        var changed = false
+        for (i in 0 until rows.length()) {
+            val o = rows.optJSONObject(i) ?: continue
+            val id = o.optString("id").trim()
+            val name = o.optString("name").trim()
+            if (id.isEmpty() || name.isEmpty()) continue
+            val at = runCatching { java.time.OffsetDateTime.parse(o.optString("updated_at")).toInstant().toEpochMilli() }
+                .getOrDefault(0L)
+            val known = list.indexOfFirst { it.id == id }
+            when {
+                known < 0 && list.none { CustomMaterials.sameName(it.name, name) } -> { list.add(CustomMaterial(id, name, at)); changed = true }
+                known >= 0 && list[known].name != name -> { list[known] = list[known].copy(name = name); changed = true }
+            }
+        }
+        if (changed) prefs.customMaterialsJson = CustomMaterials.toJson(list)
+    }
+
     // ---------------------------------------------------------- categories under product types (update 24)
     fun categoryTree(): List<CatType> =
         if (prefs.categoryTreeJson.isBlank()) CategoryTree.defaults() else CategoryTree.parse(prefs.categoryTreeJson)

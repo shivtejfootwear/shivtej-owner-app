@@ -64,6 +64,8 @@ class SyncManager(
     private var update21Missing = false
     /** Set while a sync run finds that the update-24 SQL (categories under product types, capital letters) is not installed yet. */
     private var update24Missing = false
+    /** Set while a sync run finds that the update-51 SQL (custom materials) is not installed yet. */
+    private var update51Missing = false
     /** Set when a product pull left some products for later (an unsent change here): the marks are not saved, so the next check asks again. */
     private var productsHeld = false
 
@@ -74,6 +76,7 @@ class SyncManager(
     private val UPDATE10_OPS = setOf("SAVE_PURCHASE")
     private val UPDATE21_OPS = setOf("SAVE_SIZE_PRESETS")
     private val UPDATE24_OPS = setOf("SAVE_CATEGORY_TREE")
+    private val UPDATE51_OPS = setOf("ADD_MATERIAL")
 
     /** Settings, size groups, categories and the bin are read at most this often (and at the 9:00 / 18:00 checks). */
     private val SLOW_EVERY_MS = 10 * 60_000L
@@ -127,6 +130,7 @@ class SyncManager(
         update10Missing = false
         update21Missing = false
         update24Missing = false
+        update51Missing = false
         productsHeld = false
         try {
             withContext(Dispatchers.IO) {
@@ -157,6 +161,7 @@ class SyncManager(
                 update10Missing -> "Purchase bill changes and deletions are saved on this phone. Run owner_update_10_purchase_edit.sql in Supabase to share them with the server."
                 update21Missing -> "Custom and extra size groups are saved on this phone. Run owner_update_21_size_presets.sql in Supabase to share them with the server."
                 update24Missing -> "Categories and capital letters are saved on this phone. Run owner_update_24_categories.sql in Supabase to share them with the server."
+                update51Missing -> "Custom materials are saved on this phone. Run owner_update_51_custom_materials.sql in Supabase to share them with the server."
                 else -> null
             }
             state.update { it.copy(running = false, lastSync = now, authError = false, lastError = null, notice = note) }
@@ -267,6 +272,11 @@ class SyncManager(
                     update24Missing = true
                     continue
                 }
+                if (e.code == "PGRST202" && op.type in UPDATE51_OPS) {
+                    // the update-51 SQL (custom materials) is not installed yet: same as above
+                    update51Missing = true
+                    continue
+                }
                 if (e.code == "PGRST202" && op.type in UPDATE10_OPS) {
                     // the update-10 SQL (purchase bill change and delete) is not installed yet: same as above
                     update10Missing = true
@@ -362,6 +372,7 @@ class SyncManager(
             "SAVE_SHOP" -> Api.rpc("owner_save_shop_settings", a(code).put("p", JSONObject(op.payload)))
             "SAVE_SIZE_PRESETS" -> Api.rpc("owner_save_size_presets", a(code).put("p", JSONObject(op.payload)))
             "SAVE_CATEGORY_TREE" -> Api.rpc("owner_save_category_tree", a(code).put("p", JSONObject(op.payload)))
+            "ADD_MATERIAL" -> Api.rpc("owner_add_material", a(code).put("p", JSONObject(op.payload)))
             "SAVE_PURCHASE" -> Api.rpc("owner_save_purchase", a(code).put("p", JSONObject(op.payload)))
             "UPDATE_ORDER" -> {
                 val p = JSONObject(op.payload)
@@ -658,6 +669,8 @@ class SyncManager(
         pullSince("owner_list_purchases_page", "purchases", "id", full, { update2Missing = true }) { repo.applyServerPurchases(it) }
         pullSince("owner_list_supplier_payments_page", "supplier_payments", "id", full, { update2Missing = true }) { repo.applyServerSupplierPayments(it) }
         pullSince("owner_list_customer_payments_page", "customer_payments", "id", full, { update4Missing = true }) { repo.applyServerCustomerPayments(it) }
+        // custom materials (update 51): only the ones added since the last pull, from every phone
+        pullSince("owner_list_materials_page", "materials", "id", full, { update51Missing = true }) { repo.applyServerMaterials(it) }
         if (slow) {
             // Recycle Bin (update 44): skipped until that SQL is installed. The bin has no change time, so it is read on the slow pass.
             try { (Api.rpc("owner_bin_list", a(code)) as? JSONArray)?.let { repo.applyServerBin(it) } }

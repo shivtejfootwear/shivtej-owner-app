@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -43,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shivtej.owner.App
 import com.shivtej.owner.data.CatType
+import com.shivtej.owner.data.CustomMaterial
+import com.shivtej.owner.data.CustomMaterials
+import com.shivtej.owner.data.ItemDescription
 import com.shivtej.owner.data.PRODUCT_TYPE_START
 import com.shivtej.owner.data.Product
 import com.shivtej.owner.data.capName
@@ -101,6 +105,8 @@ class ProductDraft(var id: String) {
     var productType by mutableStateOf("")
     var subCategory by mutableStateOf("")   // category under the product type (e.g. V BELT under चप्पल)
     var description by mutableStateOf("")
+    var use by mutableStateOf(ItemDescription.DEFAULT_USE)              // Add Item only: Regular or Fancy (function)
+    var material by mutableStateOf(ItemDescription.DEFAULT_MATERIAL)    // Add Item only: one material, built-in or custom
     var mrp by mutableStateOf("")
     var price by mutableStateOf("")
     var active by mutableStateOf(true)
@@ -184,6 +190,9 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                 d.productType = ItemDefaults.get(ctx, "type") ?: ""
                 d.subCategory = ItemDefaults.get(ctx, "subcat") ?: ""
                 d.category = ItemDefaults.get(ctx, "category") ?: ""
+                // the last Use and Material picked stay the default for the next new item (saved on this phone)
+                d.use = ItemDefaults.get(ctx, "use") ?: ItemDescription.DEFAULT_USE
+                d.material = ItemDefaults.get(ctx, "material") ?: ItemDescription.DEFAULT_MATERIAL
             }
         }
     }
@@ -257,6 +266,9 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
     }
     var colourList by remember { mutableStateOf<List<String>>(COLOUR_START) }
     var categories by remember { mutableStateOf(categoriesFrom(app.repo.prefs.categoryList)) }
+    var customMats by remember { mutableStateOf(app.repo.customMaterials()) }   // "+ Add custom" materials (update 51)
+    fun pickUse(u: String) { draft.use = u; ItemDefaults.set(ctx, "use", u) }
+    fun pickMaterial(m: String) { draft.material = m; ItemDefaults.set(ctx, "material", m) }
     var reorderingCategories by remember { mutableStateOf(false) }
     // update 21: the saved size groups ("+ Custom" / "+ Extra size") and the dialogs that use them
     var presets by remember { mutableStateOf(app.repo.sizePresets()) }
@@ -274,6 +286,14 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
                 p.variants.forEach { v -> v.sizes.forEach { s -> loadedQty[v.colour + "|" + s.size] = s.qty } }
             }
             loaded = true
+        }
+    }
+    // a NEW item's description is written from the boxes above, the Use and the Material.
+    // A saved article loaded from the suggestions keeps its own saved description.
+    LaunchedEffect(id, pickedFrom, draft.brand, draft.article, draft.productType, draft.category, draft.use, draft.material) {
+        if (id == null && pickedFrom == null) {
+            draft.description = ItemDescription.build(
+                draft.brand, draft.article, draft.productType, draft.category, draft.use, draft.material)
         }
     }
     LaunchedEffect(Unit) {
@@ -368,6 +388,26 @@ fun ProductEditScreen(app: App, nav: Nav, id: String?) {
             onChange = { draft.category = it },
             onChangeOrder = { reorderingCategories = true },
             dot = dotFor("category") { draft.category }, onFocus = onFocusClear("category"), bad = tried && draft.category.isBlank())
+        if (id == null) {
+            UseAndMaterialPicks(
+                use = draft.use, onUse = { pickUse(it) },
+                material = draft.material, custom = customMats, onMaterial = { pickMaterial(it) },
+                onAddCustom = { typed ->
+                    val clean = typed.trim()
+                    val builtIn = ItemDescription.BUILT_IN_MATERIALS.firstOrNull { CustomMaterials.sameName(it, clean) }
+                    when {
+                        clean.isEmpty() -> Unit
+                        clean.length > 40 -> toast(ctx, "A material name can be up to 40 letters")
+                        builtIn != null -> pickMaterial(builtIn)
+                        else -> scope.launch {
+                            // the same name already on the server comes back as it is: no copy is made
+                            val m = app.repo.addCustomMaterial(clean)
+                            customMats = app.repo.customMaterials()
+                            pickMaterial(m.name)
+                        }
+                    }
+                })
+        }
         Field("Description", draft.description, single = false) { draft.description = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Field("MRP", draft.mrp, Modifier.weight(1f), KeyboardType.Number) { draft.mrp = it }
@@ -947,6 +987,72 @@ private fun markedArticle(article: String, typed: String, colour: Color): Annota
     ArticleSearch.mark(article, typed)?.let { addStyle(SpanStyle(color = colour), it.first, it.last + 1) }
 }
 
+
+/**
+ * Add Item only. Use: two small boxes beside the word. Material: small chips in lines, then "+ Add custom"
+ * (a one-line box with Add and Cancel). A tap saves the pick as the default for the next new item.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UseAndMaterialPicks(
+    use: String, onUse: (String) -> Unit,
+    material: String, custom: List<CustomMaterial>, onMaterial: (String) -> Unit,
+    onAddCustom: (String) -> Unit
+) {
+    var adding by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    Spacer(Modifier.height(6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Use", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(10.dp))
+        ItemDescription.USES.forEach { u ->
+            PickBox(u, on = u == use, onClick = { onUse(u) })
+            Spacer(Modifier.width(6.dp))
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text("Material", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (ItemDescription.BUILT_IN_MATERIALS + custom.map { it.name }).forEach { m ->
+            PickBox(m, on = m == material, onClick = { onMaterial(m) })
+        }
+        PickBox("+ Add custom", on = false, addStyle = true, onClick = { adding = !adding })
+    }
+    if (adding) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            OutlinedTextField(
+                value = typed, onValueChange = { typed = it }, singleLine = true,
+                label = { Text("Material name") }, modifier = Modifier.weight(1f)
+            )
+            TextButton(enabled = typed.isNotBlank(), onClick = { onAddCustom(typed); typed = ""; adding = false }) { Text("Add") }
+            TextButton(onClick = { typed = ""; adding = false }) { Text("Cancel") }
+        }
+    }
+}
+
+/** A small tappable box: red when picked, outlined otherwise. "+ Add custom" has its own red outline. */
+@Composable
+private fun PickBox(label: String, on: Boolean, addStyle: Boolean = false, onClick: () -> Unit) {
+    val edge = if (on || addStyle) BrandRed else Color(0xFF8CA0AA)
+    Box(
+        Modifier.clip(RoundedCornerShape(8.dp))
+            .background(if (on) BrandRed else Color.White)
+            .border(1.dp, edge, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(
+            label, fontSize = 12.sp,
+            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+            color = when {
+                on -> Color.White
+                addStyle -> BrandRed
+                else -> Color(0xFF243440)
+            }
+        )
+    }
+}
 
 /** Green tick dot = this box is the default for new items. Red dot = no default. Small, inside the box at its right end. */
 @Composable

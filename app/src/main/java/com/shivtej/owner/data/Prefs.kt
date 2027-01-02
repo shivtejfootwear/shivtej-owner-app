@@ -402,6 +402,11 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("size_presets_edited_at", 0L)
         set(v) = sp.edit().putLong("size_presets_edited_at", v).apply()
 
+    // ---- custom materials (update 51): the "+ Add custom" materials of Add Item, as JSON. "" = none added on this phone yet.
+    var customMaterialsJson: String
+        get() = sp.getString("custom_materials", "") ?: ""
+        set(v) = sp.edit().putString("custom_materials", v).apply()
+
     // ---- categories under product types (update 24): the product types with their categories, as JSON. "" = never changed (built-in list).
     var categoryTreeJson: String
         get() = sp.getString("category_tree", "") ?: ""
